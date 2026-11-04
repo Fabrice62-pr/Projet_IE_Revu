@@ -27,6 +27,8 @@ var lumber: Node3D = null         # scierie et bûcherons
 var lumber_trucks: Array = []
 var poaching: Node3D = null       # braconniers, gardes forestiers et police
 var patrol_units: Array = []
+var waters: Node = null           # plans d'eau : glace, niveau du bassin DFCI (world/waters.gd)
+var visitors: Node = null         # visiteurs des parcs de loisirs (world/park_visitors.gd)
 
 
 func _ready() -> void:
@@ -81,11 +83,15 @@ func reset_runtime() -> void:
 	lumber_trucks = []
 	poaching = null
 	patrol_units = []
+	waters = null
+	visitors = null
 	terrain = null
 	fire = null
 	orchestrator = null
 	wind_speed = float(cfgv("wind", "speed", 4.0))
 	wind_dir_deg = float(cfgv("wind", "direction_deg", 180.0))
+	# environnement restauré : heure de départ, sol sec, pas de neige (dégâts effacés avec la carte)
+	Weather.reset()
 
 
 func _process(delta: float) -> void:
@@ -116,21 +122,26 @@ func set_wind(speed: float, dir_deg: float) -> void:
 	EventBus.emit_event("wind_changed", {"speed": snappedf(wind_speed, 0.1), "direction_deg": int(round(wind_dir_deg))})
 
 
-func set_rain(active: bool, duration: float) -> void:
+## intensity : bruine, pluie, averse ou orage ("" = intensité courante, voir Weather).
+func set_rain(active: bool, duration: float, intensity := "") -> void:
 	if active == raining and not active:
 		return
+	if active and intensity != "":
+		Weather.set_precip_kind(intensity)
 	raining = active
 	rain_left = duration if active else 0.0
-	EventBus.emit_event("rain_started" if active else "rain_stopped", {"duration": duration})
+	EventBus.emit_event("rain_started" if active else "rain_stopped", {"duration": duration, "intensity": Weather.precip_kind})
 
 
 ## duration <= 0 : précipitation sans fin (jusqu'à arrêt manuel).
-func set_snow(active: bool, duration: float) -> void:
+func set_snow(active: bool, duration: float, intensity := "") -> void:
 	if active == snowing and not active:
 		return
+	if active and intensity != "":
+		Weather.set_precip_kind(intensity)
 	snowing = active
 	snow_left = duration if active else 0.0
-	EventBus.emit_event("snow_started" if active else "snow_stopped", {"duration": duration})
+	EventBus.emit_event("snow_started" if active else "snow_stopped", {"duration": duration, "intensity": Weather.precip_kind})
 
 
 func get_drone(id: String):

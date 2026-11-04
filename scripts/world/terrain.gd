@@ -27,7 +27,12 @@ var base_radius := 36.0
 var basin_center := Vector2(390.0, 15.0)
 var basin_size := 30.0
 var basin_ground := INF    # altitude de la plateforme (calculée à la génération)
-var basin_water := 0.0
+var basin_water := 0.0       # surface du bassin plein
+var basin_level := 1.0        # remplissage actuel (voir world/waters.gd)
+var basin_mesh: MeshInstance3D
+var basin_material: ShaderMaterial
+var pond_materials: Array = []
+var fountain_material: ShaderMaterial
 # maison forestière (poste des gardes forestiers) à l'entrée de la forêt,
 # près du carrefour route d'accès / piste de lisière
 var ranger_center := Vector2(82.0, 37.0)
@@ -383,6 +388,10 @@ func _build_water() -> void:
 		mat.set_shader_parameter("wave_a" if k == 0 else "wave_b", nt)
 	m.material = mat
 	lake_material = mat
+	# chaque plan d'eau a son matériau : il peut geler indépendamment des autres
+	basin_material = mat.duplicate()
+	fountain_material = mat.duplicate()
+	pond_materials = [mat.duplicate(), mat.duplicate()]
 	mi.mesh = m
 	mi.position = Vector3(lake_center2.x, water_level, lake_center2.y)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -390,11 +399,24 @@ func _build_water() -> void:
 
 
 ## Points d'eau où les drones d'action se remplissent : [centre (y = surface), rayon de manœuvre].
+## L'ordre (lac, bassin, étangs) sert d'indice dans world/waters.gd (glace, niveau).
 func water_points() -> Array:
 	return [[Vector3(lake_center2.x, water_level, lake_center2.y), 14.0],
-		[Vector3(basin_center.x, basin_water, basin_center.y), 9.0],
+		[Vector3(basin_center.x, basin_surface(), basin_center.y), 9.0],
 		[Vector3(pond_center(0).x, pond_water[0], pond_center(0).y), pond_radius * 0.55],
 		[Vector3(pond_center(1).x, pond_water[1], pond_center(1).y), pond_radius * 0.55]]
+
+
+## Surface actuelle de l'eau du bassin DFCI (le fond est 1,95 m sous le niveau plein).
+func basin_surface() -> float:
+	return basin_water - 1.95 * (1.0 - basin_level)
+
+
+func set_basin_level(level: float) -> void:
+	basin_level = clampf(level, 0.0, 1.0)
+	if basin_mesh:
+		basin_mesh.position.y = basin_surface()
+		basin_mesh.visible = basin_level > 0.01
 
 
 func near_basin(x: float, z: float, margin: float) -> bool:
@@ -430,11 +452,12 @@ func _build_basin() -> void:
 	pm.size = Vector2(basin_size - 0.2, basin_size - 0.2)
 	pm.subdivide_width = 8
 	pm.subdivide_depth = 8
-	pm.material = lake_material
+	pm.material = basin_material
 	water.mesh = pm
 	water.position = Vector3(c.x, basin_water, c.z)
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
+	basin_mesh = water
 	var tag := Label3D.new()
 	tag.text = "BASSIN DFCI"
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -454,11 +477,11 @@ func _build_pond() -> void:
 	cm.height = 0.02
 	cm.radial_segments = 48
 	cm.rings = 1
-	cm.material = lake_material
 	for i in pond_water.size():
 		var water := MeshInstance3D.new()
 		water.name = "Pond%d" % i
 		water.mesh = cm
+		water.material_override = pond_materials[mini(i, pond_materials.size() - 1)]
 		var c := pond_center(i)
 		water.position = Vector3(c.x, pond_water[i], c.y)
 		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

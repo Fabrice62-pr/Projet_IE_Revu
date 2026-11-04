@@ -123,7 +123,7 @@ func world_state() -> Dictionary:
 		if d.role == "action" and is_available(d, 35.0):
 			avail += 1
 	var fire = GameState.fire
-	return {
+	var w := {
 		"time": snappedf(GameState.sim_time, 0.1),
 		"fire_active": fire_known,
 		"fire_position": [snappedf(fire_position.x, 0.1), snappedf(fire_position.y, 0.1), snappedf(fire_position.z, 0.1)],
@@ -137,7 +137,19 @@ func world_state() -> Dictionary:
 		"observing_drones": _count_state("OBSERVE"),
 		"available_fire_trucks": GameState.fire_service.available_count() if GameState.fire_service else 0,
 		"engaged_fire_trucks": GameState.fire_service.engaged_count() if GameState.fire_service else 0,
+		"blocked_tracks": fire.network.blockages.size() if fire and fire.network else 0,
+		"trees_broken": fire.total_broken if fire else 0,
+		"trees_uprooted": fire.total_uprooted if fire else 0,
 	}
+	# environnement : heure, jour/nuit, température, humidité, précipitations, risque feu
+	w.merge(Weather.state())
+	if GameState.waters:   # plans d'eau : glace, niveau du bassin DFCI
+		w.merge(GameState.waters.state())
+	if GameState.visitors:   # visiteurs des parcs de loisirs
+		w.merge(GameState.visitors.state())
+	if GameState.lumber:
+		w["lumber_stopped"] = GameState.lumber.wind_stop or GameState.lumber.mud_wait
+	return w
 
 
 func _count_state(st: String) -> int:
@@ -340,11 +352,11 @@ func execute_action(a: Dictionary, event: Dictionary = {}) -> void:
 			var dr := float(resolve(a.get("direction_deg", GameState.wind_dir_deg), event))
 			GameState.set_wind(sp, dr)
 		"rain":
-			GameState.set_rain(true, float(a.get("duration", 30.0)))
+			GameState.set_rain(true, float(a.get("duration", 30.0)), str(resolve(a.get("intensity", ""), event)))
 		"stop_rain":
 			GameState.set_rain(false, 0.0)
 		"snow":
-			GameState.set_snow(true, float(a.get("duration", 30.0)))
+			GameState.set_snow(true, float(a.get("duration", 30.0)), str(resolve(a.get("intensity", ""), event)))
 		"stop_snow":
 			GameState.set_snow(false, 0.0)
 		"dispatch_firefighters":
@@ -370,6 +382,20 @@ func execute_action(a: Dictionary, event: Dictionary = {}) -> void:
 		"recall_rangers", "recall_police":
 			if GameState.poaching:
 				GameState.poaching.recall("garde" if t == "recall_rangers" else "police")
+		"set_time":
+			Weather.set_time(float(resolve(a.get("hour", Weather.hour), event)))
+			EventBus.log_msg("Heure réglée : %s" % Weather.clock_text())
+		"set_time_scale":
+			Weather.set_minutes_per_hour(float(resolve(a.get("minutes_per_hour", 1.0), event)))
+		"set_temperature":
+			Weather.set_temp_offset(float(resolve(a.get("offset", 0.0), event)))
+		"evacuate_park":
+			if GameState.poaching:
+				GameState.poaching.evacuate_park(int(resolve(a.get("park", "event.park"), event)), int(a.get("count", 1)))
+		"clear_track":
+			if GameState.lumber:
+				var b = resolve(a.get("blockage", "event.blockage_id"), event)
+				GameState.lumber.cmd_clear(int(b) if b != null else -1)
 		"emit":
 			var payload = a.get("data", {})
 			EventBus.emit_event(str(a.get("event", "custom")), payload if typeof(payload) == TYPE_DICTIONARY else {})

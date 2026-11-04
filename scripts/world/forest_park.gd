@@ -6,6 +6,9 @@ extends Node3D
 ##   - pelouse de pique-nique (tables, abri couvert, nappes)
 ##   - espace détente (kiosque, transats, hamacs, massif fleuri)
 ## Les clairières sont aplanies et sans combustible (voir terrain.gd / forest.gd).
+## Les places (bancs, tables, nappes, transats, hamacs, balançoires, aire de jeux, ponton) sont
+## recensées dans `spots` pour les visiteurs (world/park_visitors.gd). Balançoires et hamacs
+## sont articulés (groupes park_swings / park_hammocks) : ils bougent au vent et avec leur occupant.
 
 const Look := preload("res://scripts/render/look.gd")
 const Vegetation := preload("res://scripts/render/vegetation.gd")
@@ -17,6 +20,9 @@ var wood: StandardMaterial3D
 var wood_dark: StandardMaterial3D
 var steel: StandardMaterial3D
 var tint_mat: StandardMaterial3D   # couleur par instance (MultiMesh)
+# places des visiteurs : {park, kind (bench, picnic, blanket, deckchair, hammock, swing, play, view),
+# pos (Vector3, sol ou siège), yaw (regard), seat (hauteur d'assise), node (support animé), busy}
+var spots: Array = []
 
 # instances regroupées en MultiMesh : [Transform3D, Color]
 var trees: Array = []
@@ -79,9 +85,17 @@ func _playground() -> void:
 	_cyl(sw, 0.07, 0.07, 6.4, Vector3(0, 2.55, 0), steel, Vector3(0, 0, PI * 0.5))
 	for k in 2:
 		var x := -1.3 + k * 2.6
+		# pivot sous la traverse : chaînes et siège oscillent autour de l'axe x
+		var piv := Node3D.new()
+		piv.name = "Seat%d" % k
+		piv.position = Vector3(x, 2.5, 0)
+		piv.set_meta("phase", rng.randf() * TAU)
+		piv.add_to_group("park_swings")
+		sw.add_child(piv)
 		for cx in [-0.24, 0.24]:
-			_box(sw, Vector3(0.025, 1.9, 0.025), Vector3(x + cx, 1.55, 0), steel)
-		_box(sw, Vector3(0.55, 0.06, 0.24), Vector3(x, 0.6, 0), red if k == 0 else blue)
+			_box(piv, Vector3(0.025, 1.9, 0.025), Vector3(cx, -0.95, 0), steel)
+		_box(piv, Vector3(0.55, 0.06, 0.24), Vector3(0, -1.9, 0), red if k == 0 else blue)
+		_spot("swing", sw.global_transform * Vector3(x, 0.0, 0), 0.0, 0.6, piv)
 	terrain.add_obstacle_box(Vector2(c.x - 8.0, c.y - 6.0), Vector2(6.6, 1.6), y + 2.7)
 
 	# toboggan : tour avec toit, échelle et glissière
@@ -135,6 +149,10 @@ func _playground() -> void:
 
 	# clôture basse (ouverte vers l'allée au sud) et bancs pour les parents
 	_fence(c, y, 17.0, PI * 0.5, 0.35)
+	for k in 6:   # points de jeu libres (les enfants courent de l'un à l'autre)
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(2.0, 12.0)
+		_spot("play", Vector3(c.x + cos(a) * d, y, c.y + sin(a) * d), rng.randf() * TAU, 0.0, null)
 	for a in [PI * 0.15, PI * 0.85, PI * 1.25, PI * 1.75]:
 		_bench_facing(c + Vector2(cos(a), sin(a)) * 14.0, y, c)
 	_trees_around(c, y, 19.5, 7)
@@ -158,6 +176,8 @@ func _pond() -> void:
 		for pz in [-3.8, -1.9, 0.0]:
 			_box(dk, Vector3(0.08, 0.9, 0.08), Vector3(side * 1.15, 0.85, pz), wood_dark)
 		_box(dk, Vector3(0.06, 0.06, 3.9), Vector3(side * 1.15, 1.28, -1.9), wood_dark)
+	for k in 2:   # au bout du ponton, on regarde les canards
+		_spot("view", dk.global_transform * Vector3(-0.5 + k, 0.42, -3.2), PI, 0.0, null)
 	# canards
 	var duck_body := Look.plastic(Color(0.45, 0.35, 0.22), 0.6)
 	var duck_head := Look.plastic(Color(0.08, 0.35, 0.15), 0.4)
@@ -217,6 +237,8 @@ func _picnic() -> void:
 		var nap := _group("Blanket%d" % k, Vector3(p.x, y, p.y), rng.randf() * TAU)
 		_box(nap, Vector3(2.0, 0.02, 1.6), Vector3(0, 0.01, 0), Look.plastic(cloth[k], 0.9))
 		_box(nap, Vector3(0.5, 0.3, 0.35), Vector3(0.5, 0.16, 0.3), wood)
+		for sx in [-0.5, 0.1]:   # assis sur la nappe
+			_spot("blanket", nap.global_transform * Vector3(sx, 0.0, -0.3), nap.rotation.y, 0.1, null)
 	# poubelles
 	for a in [PI * 0.5, PI * 1.1, PI * 1.9]:
 		var p := c + Vector2(cos(a), sin(a)) * 24.0
@@ -228,6 +250,8 @@ func _picnic() -> void:
 
 func _picnic_table(p: Vector3, yaw: float, node_name: String) -> void:
 	var g := _group(node_name, p, yaw)
+	for sz in [-1.0, 1.0]:   # une place de chaque côté, face à la table
+		_spot("picnic", g.global_transform * Vector3(0.45 * sz, 0.0, sz * 0.72), yaw + (PI if sz < 0.0 else 0.0), 0.47, null)
 	_box(g, Vector3(2.0, 0.06, 0.8), Vector3(0, 0.76, 0), wood)
 	for sz in [-0.68, 0.68]:
 		_box(g, Vector3(2.0, 0.05, 0.3), Vector3(0, 0.45, sz), wood)
@@ -260,15 +284,24 @@ func _relax() -> void:
 		_box(dc, Vector3(0.62, 0.04, 0.8), Vector3(0, 0.62, -0.5), m, Vector3(1.0, 0, 0))
 		for sx in [-0.32, 0.32]:
 			_box(dc, Vector3(0.04, 0.04, 1.6), Vector3(sx, 0.3, 0.0), wood, Vector3(-0.2, 0, 0))
+		_spot("deckchair", dc.global_transform * Vector3(0, 0.0, 0.1), dc.rotation.y + PI, 0.33, null)
 	# hamacs entre deux poteaux
 	for k in 2:
 		var hm := _group("Hammock%d" % k, Vector3(c.x + 10.0, y, c.y - 6.0 + k * 6.0), 0.3)
 		for sx in [-1.9, 1.9]:
 			_cyl(hm, 0.1, 0.12, 1.9, Vector3(sx, 0.95, 0), wood_dark)
 		var fab := Look.plastic(Color(0.85, 0.75, 0.45) if k == 0 else Color(0.35, 0.6, 0.45), 0.9)
-		_box(hm, Vector3(1.6, 0.04, 0.85), Vector3(0, 0.62, 0), fab)
+		# toile articulée : elle se balance autour de l'axe des poteaux
+		var cl := Node3D.new()
+		cl.name = "Cloth"
+		cl.position = Vector3(0, 1.6, 0)
+		cl.set_meta("phase", rng.randf() * TAU)
+		cl.add_to_group("park_hammocks")
+		hm.add_child(cl)
+		_box(cl, Vector3(1.6, 0.04, 0.85), Vector3(0, -0.98, 0), fab)
 		for sx in [-1.0, 1.0]:
-			_box(hm, Vector3(1.15, 0.04, 0.7), Vector3(sx * 1.32, 1.05, 0), fab, Vector3(0, 0, sx * 0.75))
+			_box(cl, Vector3(1.15, 0.04, 0.7), Vector3(sx * 1.32, -0.55, 0), fab, Vector3(0, 0, sx * 0.75))
+		_spot("hammock", hm.global_position, hm.rotation.y, 0.0, cl)
 	# massif fleuri entouré de bancs
 	var fc := c + Vector2(-9.0, -6.0)
 	var bed := _group("FlowerBed", Vector3(fc.x, y, fc.y), 0.0)
@@ -291,6 +324,8 @@ func _relax() -> void:
 func _bench_facing(p: Vector2, y: float, look_at_p: Vector2) -> void:
 	var d := look_at_p - p
 	var b := _group("Bench", Vector3(p.x, y, p.y), atan2(d.x, d.y))
+	for sx in [-0.45, 0.45]:   # deux places, face à ce que le banc regarde
+		_spot("bench", b.global_transform * Vector3(sx, 0.0, 0.05), b.rotation.y + PI, 0.47, null)
 	_box(b, Vector3(1.8, 0.06, 0.45), Vector3(0, 0.45, 0), wood)
 	_box(b, Vector3(1.8, 0.35, 0.05), Vector3(0, 0.78, -0.24), wood, Vector3(-0.15, 0, 0))
 	for sx in [-0.75, 0.75]:
@@ -329,10 +364,24 @@ func _trees_around(c: Vector2, y: float, r: float, count: int) -> void:
 		var s := rng.randf_range(2.8, 4.2)
 		var crown := Vector3(gx, gy + s * 0.75 + s * 0.55, gz)
 		trees.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * 1.05, s)), crown),
-			Vegetation.leaf_color(rng)])
+			Vegetation.leaf_color(rng), Vegetation.wind_data(s * 1.3, Vegetation.flex("feuillu"))])
 		trunks.append([Transform3D(Basis.from_scale(Vector3(0.9, s * 1.1, 0.9)), Vector3(gx, gy + s * 0.55, gz)),
-			Color(0.75, 0.68, 0.6)])
+			Color(0.75, 0.68, 0.6), Vegetation.wind_data(s * 0.55, Vegetation.flex("feuillu"))])
 		terrain.add_obstacle_disc(Vector2(gx, gz), s * 0.6, crown.y + s * 0.55)
+
+
+## Une place pour un visiteur (voir `spots`).
+func _spot(kind: String, pos: Vector3, yaw: float, seat: float, node: Node3D) -> void:
+	spots.append({"park": park, "kind": kind, "pos": pos, "yaw": yaw, "seat": seat, "node": node, "busy": null})
+
+
+## Centre du parc i (milieu des quatre clairières).
+func park_center(i: int) -> Vector3:
+	var s := Vector2.ZERO
+	for z in ["playground", "pond", "picnic", "relax"]:
+		s += terrain.park_center(i, z)
+	s /= 4.0
+	return Vector3(s.x, terrain.height_at(s.x, s.y), s.y)
 
 
 func _center(zone: String) -> Vector2:
@@ -410,11 +459,15 @@ func _multimesh(node_name: String, items: Array, mesh: Mesh, mat: Material) -> v
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	var custom: bool = (items[0] as Array).size() > 2   # arbres : données de vent (Vegetation.wind_data)
+	mm.use_custom_data = custom
 	mm.mesh = mesh
 	mm.instance_count = items.size()
 	for k in items.size():
 		mm.set_instance_transform(k, items[k][0])
 		mm.set_instance_color(k, items[k][1])
+		if custom:
+			mm.set_instance_custom_data(k, items[k][2])
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
 	mmi.multimesh = mm

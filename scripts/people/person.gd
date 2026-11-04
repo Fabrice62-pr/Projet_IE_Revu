@@ -1,8 +1,10 @@
 extends Node3D
 const Look := preload("res://scripts/render/look.gd")
-## Personnage à pied : bûcheron, braconnier, garde forestier ou policier (tenue `outfit`).
-## Marche / court, monte et descend de son véhicule, travaille à la tronçonneuse
-## (sciure), porte une grume sur l'épaule, replante à genoux, menotte ou est menotté.
+## Personnage à pied : bûcheron, braconnier, garde forestier, policier ou visiteur du parc
+## (tenue `outfit`, enfant si `child`). Marche / court, monte et descend de son véhicule,
+## travaille à la tronçonneuse (sciure), porte une grume sur l'épaule, replante à genoux,
+## menotte ou est menotté ; s'assoit (banc, table, nappe), s'allonge dans un hamac, se
+## balance (ride : il suit un support animé). Ses vêtements foncent sous la pluie.
 ##
 ## Il ne décide pas de sa mission : son véhicule lui donne ses ordres
 ## (go_to, board, saw, carry, plant, cuff, arrest...).
@@ -11,7 +13,8 @@ const WALK := 1.6
 const RUN := 3.6
 
 var person_name := "Bûcheron"
-var outfit := "bucheron"        # bucheron | braconnier | garde | policier
+var outfit := "bucheron"        # bucheron | braconnier | garde | policier | visiteur
+var child := false              # visiteur enfant (plus petit)
 var role := "abatteur"          # abatteur (tronçonneuse) | débardeur | agent
 var truck: Node3D = null        # véhicule de rattachement
 var state := "IDLE"             # IDLE, MOVING, ABOARD, SAW, PLANT, CUFF
@@ -24,6 +27,11 @@ var carrying := false
 var cuffed := false             # menotté (mains dans le dos)
 var escaped := false            # sorti de la carte (fuite réussie)
 var face_target = null          # Vector3 regardé pendant le travail
+var sit_drop := 0.0             # abaissement du corps assis (hanches à hauteur du siège)
+var ride: Node3D = null         # support animé suivi (balançoire, hamac)
+var ride_xf := Transform3D.IDENTITY
+var _cloth: Array = []          # [matériau, couleur sèche] des vêtements (assombris sous la pluie)
+var _wet_t := 0.0
 var rng := RandomNumberGenerator.new()
 
 var body: Node3D
@@ -104,6 +112,40 @@ func idle() -> void:
 	_tool(false)
 
 
+## Assis face à yaw, hanches à seat_h m au-dessus du sol (banc 0,45, nappe 0,1).
+func sit(at: Vector3, yaw: float, seat_h: float) -> void:
+	global_position = at
+	goal = at
+	rotation.y = yaw
+	sit_drop = seat_h - 0.9 * body.scale.y
+	state = "SIT"
+	_tool(false)
+
+
+## Allongé sur un support (hamac) : il suit son balancement.
+func lie_on(support: Node3D, xf: Transform3D) -> void:
+	ride = support
+	ride_xf = xf
+	state = "LIE"
+
+
+## Assis sur un support animé (balançoire).
+func sit_on(support: Node3D, xf: Transform3D, seat_h: float) -> void:
+	ride = support
+	ride_xf = xf
+	sit_drop = seat_h - 0.9 * body.scale.y
+	state = "SIT"
+
+
+## Se relève (fin d'une pause assise / allongée).
+func stand() -> void:
+	ride = null
+	rotation.x = 0.0
+	rotation.z = 0.0
+	sit_drop = 0.0
+	state = "IDLE"
+
+
 func set_carrying(on: bool) -> void:
 	carrying = on
 	if log_on_shoulder:
@@ -128,13 +170,22 @@ func _ground_y(x: float, z: float) -> float:
 func _physics_process(dt: float) -> void:
 	if aboard or dt <= 0.0:
 		return
+	_wet_t -= dt
+	if _wet_t <= 0.0:
+		_wet_t = 1.0
+		_update_wet()
+	if ride != null and is_instance_valid(ride):
+		global_transform = ride.global_transform * ride_xf
+		_animate(dt, false)
+		return
 	var pos := global_position
 	var moving := false
 	match state:
 		"MOVING":
 			var to := Vector2(goal.x - pos.x, goal.z - pos.z)
 			if to.length() > 0.3:
-				var step := minf(move_speed * dt, to.length())
+				# boue, neige, verglas : pas plus prudent
+				var step := minf(move_speed * Weather.walk_factor(pos.x, pos.z) * dt, to.length())
 				var d := to.normalized()
 				pos.x += d.x * step
 				pos.z += d.y * step
@@ -160,9 +211,16 @@ func _animate(dt: float, moving: bool) -> void:
 		phase += dt * move_speed * 4.0
 		swing = sin(phase) * (0.7 if move_speed > 2.0 else 0.45)
 	var kneel := state == "PLANT"
-	body.position.y = lerpf(body.position.y, -0.42 if kneel else 0.0, clampf(dt * 6.0, 0.0, 1.0))
+	var drop := -0.42 if kneel else (sit_drop if state == "SIT" else (0.15 if state == "LIE" else 0.0))
+	body.position.y = lerpf(body.position.y, drop, clampf(dt * 6.0, 0.0, 1.0))
+	# allongé sur le dos : le corps bascule en arrière autour des pieds
+	body.rotation.x = lerpf(body.rotation.x, 1.5 if state == "LIE" else 0.0, clampf(dt * 5.0, 0.0, 1.0))
 	for k in legs.size():
-		if kneel:
+		if state == "SIT":
+			legs[k].rotation.x = -1.45   # cuisses à l'horizontale
+		elif state == "LIE":
+			legs[k].rotation.x = 0.0
+		elif kneel:
 			legs[k].rotation.x = -1.4 if k == 0 else 0.1   # un genou à terre
 		else:
 			legs[k].rotation.x = swing if k == 0 else -swing
@@ -173,6 +231,9 @@ func _animate(dt: float, moving: bool) -> void:
 	elif state == "SAW":
 		for k in arms.size():   # bras tendus sur les poignées, vibrations de la machine
 			arms[k].rotation.x = -0.9 + sin(phase) * 0.03
+	elif state == "SIT" or state == "LIE":
+		for k in arms.size():   # bras au repos
+			arms[k].rotation.x = -0.35 if state == "SIT" else 0.15
 	elif state == "PLANT":
 		for k in arms.size():   # mains au sol : tasse la terre autour du plant
 			arms[k].rotation.x = -0.6 + sin(phase + k * PI) * 0.25
@@ -212,9 +273,24 @@ func _box(sz: Vector3) -> BoxMesh:
 	return b
 
 
+## Vêtements assombris par la pluie (et ressuyés ensuite).
+func _update_wet() -> void:
+	var k := 1.0 - float(Weather.val("personnes.vetements_mouilles", 0.3)) * Weather.ground_water \
+		* (1.0 if GameState.raining or Weather.ground_water > 0.3 else 0.0)
+	for c in _cloth:
+		(c[0] as StandardMaterial3D).albedo_color = (c[1] as Color) * k
+
+
 ## Couleurs de la tenue : [haut, bas, couvre-chef, détail].
 func _palette() -> Array:
 	match outfit:
+		"visiteur":     # tenue de promenade : couleurs variées
+			var tops := [Color(0.85, 0.2, 0.15), Color(0.2, 0.45, 0.8), Color(0.95, 0.85, 0.3), Color(0.9, 0.9, 0.88),
+				Color(0.3, 0.6, 0.35), Color(0.6, 0.3, 0.6), Color(0.95, 0.55, 0.65)]
+			var bottoms := [Color(0.15, 0.2, 0.35), Color(0.3, 0.28, 0.25), Color(0.55, 0.45, 0.3), Color(0.08, 0.08, 0.1)]
+			var hats := [Color(0.95, 0.95, 0.9), Color(0.85, 0.75, 0.5), Color(0.15, 0.15, 0.18)]
+			return [tops[rng.randi() % tops.size()], bottoms[rng.randi() % bottoms.size()], hats[rng.randi() % hats.size()],
+				Color(0.4, 0.3, 0.2)]
 		"braconnier":   # veste kaki sombre ou camouflage, bonnet noir
 			return [[Color(0.2, 0.23, 0.13), Color(0.16, 0.14, 0.1), Color(0.12, 0.13, 0.1)][rng.randi() % 3],
 				Color(0.08, 0.08, 0.08), Color(0.04, 0.04, 0.04), Color(0.3, 0.27, 0.18)]
@@ -231,9 +307,12 @@ func _build_visual() -> void:
 	body = Node3D.new()
 	body.scale = Vector3.ONE * rng.randf_range(0.97, 1.06)
 	add_child(body)
+	if child:
+		body.scale = Vector3.ONE * rng.randf_range(0.55, 0.7)
 	var pal := _palette()
 	var top := _mat(pal[0])
 	var bottom := _mat(pal[1], 0.85)
+	_cloth = [[top, pal[0]], [bottom, pal[1]]]
 	var hat := _mat(pal[2], 0.5)
 	var detail := _mat(pal[3], 0.45)
 	var dark := _mat(Color(0.03, 0.03, 0.03), 0.8)

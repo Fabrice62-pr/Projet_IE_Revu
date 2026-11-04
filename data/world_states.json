@@ -1,0 +1,159 @@
+{
+  "_note": "Catalogue des états du monde (lot 1 : environnement, arbres, vent, humidité, feu, nuit). Les durées sont en HEURES SIMULÉES, converties par horloge.minutes_reelles_par_heure. Rechargé à chaque nouvelle simulation (touche N). Une copie dans user://world_states.json est prioritaire.",
+
+  "horloge": {
+    "_note": "1 h simulée = minutes_reelles_par_heure minutes de simulation (avant le facteur de vitesse x0.5..x8). Réglable aussi dans le panneau MÉTÉO.",
+    "heure_depart": 10.0,
+    "minutes_reelles_par_heure": 1.0,
+    "latitude_deg": 33.6,
+    "jour_de_l_annee": 200,
+    "phase_lune": 0.5
+  },
+
+  "temperature": {
+    "_note": "Cycle journalier : minimum vers heure_min, maximum vers heure_max. Les nuages réduisent l'amplitude (journée moins chaude, nuit moins froide), la pluie rafraîchit. Sous la neige, l'air est ramené sous neige_max_c.",
+    "min_c": 14.0,
+    "max_c": 29.0,
+    "heure_min": 6.0,
+    "heure_max": 15.0,
+    "amplitude_sous_nuages": 0.4,
+    "baisse_pluie_c": 3.0,
+    "neige_max_c": 0.0,
+    "inertie_h": 0.8
+  },
+
+  "humidite_air": {
+    "_note": "Humidité relative déduite de la température et d'un point de rosée (haute la nuit, basse l'après-midi). La pluie et la neige rapprochent le point de rosée de la température.",
+    "point_de_rosee_c": 8.0,
+    "sous_precipitation_pct": 96.0,
+    "inertie_h": 0.6
+  },
+
+  "vent": {
+    "_note": "Rafales : écart relatif autour de la vitesse moyenne, qui parcourt la forêt dans le sens du vent.",
+    "rafales": 0.35,
+    "periode_rafale_s": 8.0
+  },
+
+  "precipitations": {
+    "_note": "mm_h : lame d'eau par heure simulée. neige_cm_h : hauteur de neige fraîche si l'intensité est utilisée pour la neige. foudre_par_h : impacts de foudre par heure simulée sur la carte.",
+    "intensite_par_defaut": "pluie",
+    "intensites": {
+      "bruine": { "nom": "Bruine", "mm_h": 0.6, "neige_cm_h": 0.5, "nuages": 0.75, "particules": 0.25, "foudre_par_h": 0.0, "eteint_le_feu": 0.15 },
+      "pluie":  { "nom": "Pluie",  "mm_h": 4.0, "neige_cm_h": 2.0, "nuages": 0.95, "particules": 0.6,  "foudre_par_h": 0.0, "eteint_le_feu": 0.35 },
+      "averse": { "nom": "Averse", "mm_h": 14.0, "neige_cm_h": 4.0, "nuages": 1.0, "particules": 1.0,  "foudre_par_h": 0.0, "eteint_le_feu": 0.6 },
+      "orage":  { "nom": "Orage",  "mm_h": 28.0, "neige_cm_h": 6.0, "nuages": 1.0, "particules": 1.2,  "foudre_par_h": 40.0, "eteint_le_feu": 0.8 }
+    }
+  },
+
+  "surfaces": {
+    "_note": "État visible des surfaces : quantité d'eau (mm) pour être complètement mouillé, et temps de séchage (h) au soleil, sans vent. Le vent, la chaleur et le soleil accélèrent le séchage, la nuit le ralentit.",
+    "sol":       { "eau_pour_mouille_mm": 1.5, "sechage_h": 2.5 },
+    "feuillage": { "eau_pour_mouille_mm": 0.3, "sechage_h": 0.8 },
+    "ecorce":    { "eau_pour_mouille_mm": 1.0, "sechage_h": 3.0 },
+    "neige":     { "couverture_complete_cm": 4.0, "fonte_cm_h_par_degre": 0.6, "fonte_soleil_cm_h": 0.8, "eau_mm_par_cm": 1.0 }
+  },
+
+  "combustible": {
+    "_note": "Teneur en eau des combustibles (fraction de la masse sèche), par cellule de 5 m. Chaque classe tend vers l'humidité d'équilibre (température + humidité de l'air) avec son temps de réponse : 1 h pour l'herbe, 10 h pour la litière, 60 h pour le sol (humus). Un sol trempé maintient un plancher d'humidité sous la litière et l'herbe (microclimat forestier). Humidité effective = moyenne pondérée herbe/litière ; au-dessus du seuil d'extinction, aucune ignition ni propagation, en dessous la propagation est freinée (amortissement de Rothermel). Ordres de grandeur obtenus : pluie de 40 min -> forêt ininflammable ~3 h ; averse ou orage -> ~1 jour ; bruine -> jamais saturante mais propagation ralentie.",
+    "seuil_extinction": 0.30,
+    "humidite_initiale": { "herbe": 0.07, "litiere": 0.10, "sol": 0.12 },
+    "classes": {
+      "herbe":   { "temps_reponse_h": 1.0,  "eau_par_mm": 0.30, "max": 0.85, "plancher_sol": 0.30, "poids": 0.45 },
+      "litiere": { "temps_reponse_h": 10.0, "eau_par_mm": 0.18, "max": 1.20, "plancher_sol": 0.55, "poids": 0.55 },
+      "sol":     { "temps_reponse_h": 60.0, "eau_par_mm": 0.10, "max": 0.90, "plancher_sol": 0.0,  "poids": 0.0 }
+    },
+    "facteur_soleil": 0.5,
+    "facteur_vent": 0.04,
+    "couvert_dense_ralentit": 0.4,
+    "interception_couvert": 0.25,
+    "pompiers_humidite": 0.9,
+    "drones_humidite": 0.15
+  },
+
+  "feu": {
+    "_note": "Brandons : par vent fort, un feu de cimes projette des braises qui allument la végétation sèche sous le vent, à quelques cellules. Foudre : un impact allume la cellule si elle est assez sèche.",
+    "brandons": { "vent_min_ms": 10.0, "probabilite_par_tick": 0.04, "distance_min_cellules": 2, "distance_max_cellules": 6 },
+    "foudre": { "probabilite_ignition": 0.6, "part_en_foret": 0.5 }
+  },
+
+  "arbres": {
+    "_note": "Réaction au vent (échelle de Beaufort). flexibilite : inclinaison relative selon l'essence. Dégâts de tempête : probabilité par arbre et par heure simulée au-dessus des seuils (rafales comprises). Un arbre de lisière, grand ou calciné est plus fragile.",
+    "seuils_ms": { "frisson_feuilles": 2.0, "branches": 8.0, "arbre_entier": 14.0, "casse_branches": 20.0, "deracinement": 24.0 },
+    "flexibilite": { "pin": 0.9, "feuillu": 1.0, "palmier": 1.6 },
+    "tempete": { "casse_par_h": 0.06, "deracinement_par_h": 0.02, "max_par_minute": 60, "fragilite_lisiere": 2.0, "fragilite_calcine": 3.0 },
+    "piste_bloquee_distance_m": 2.6
+  },
+
+  "nuit": {
+    "_note": "Éclairage public allumé quand le soleil passe sous seuil_soleil_deg. occupation_fenetres : fraction des fenêtres allumées selon l'heure.",
+    "seuil_soleil_deg": 3.0,
+    "exposition_nuit": 2.6,
+    "occupation_fenetres": { "18": 0.55, "21": 0.6, "23": 0.35, "1": 0.12, "5": 0.1, "7": 0.3, "9": 0.05 }
+  },
+
+  "eau": {
+    "_note": "Plans d'eau (lot 2). La température de l'eau suit celle de l'air avec une inertie (un petit bassin peu profond se refroidit vite, le lac lentement). La glace se forme quand l'eau est à 0 °C et l'air sous 0 °C, puis fond au-dessus de 0 °C. Au-delà de glace_bloquante_cm, les drones ne peuvent plus puiser. Vagues : clapot proportionnel au vent, moutons d'écume au-delà de moutons_ms (Beaufort 4).",
+    "plans_d_eau": {
+      "lac":      { "inertie_h": 48.0, "temp_initiale_c": 19.0 },
+      "bassin":   { "inertie_h": 6.0,  "temp_initiale_c": 18.0 },
+      "etang":    { "inertie_h": 16.0, "temp_initiale_c": 19.0 },
+      "fontaine": { "inertie_h": 1.0,  "temp_initiale_c": 18.0 }
+    },
+    "gel": { "croissance_cm_h_par_degre": 0.25, "fonte_cm_h_par_degre": 0.4, "fonte_soleil_cm_h": 0.5, "glace_bloquante_cm": 3.0, "couverture_complete_cm": 2.0 },
+    "vagues": { "moutons_ms": 8.0 },
+    "bassin_dfci": {
+      "_note": "Réserve d'eau en forêt : chaque remplissage d'un drone y puise reservoir_drone_m3 ; la pluie la remplit (surface de captage : bassin + ruissellement de la plateforme), le soleil l'évapore un peu.",
+      "capacite_m3": 25.0, "reservoir_drone_m3": 0.4, "surface_captage_m2": 900.0, "evaporation_mm_h": 0.15, "niveau_minimal": 0.05, "niveau_alerte": 0.25
+    }
+  },
+
+  "routes": {
+    "_note": "Adhérence de la chaussée (coefficient de frottement) : la vitesse des véhicules est réduite pour garder la même distance de freinage (v ∝ racine de l'adhérence), le freinage des voitures aussi. Verglas : chaussée mouillée qui gèle (regel après pluie ou fonte, pluie verglaçante). Pistes forestières en terre : boue après une forte pluie (sèche lentement) ; « très boueuse » : les grumiers suspendent les coupes, les 4x4 (pompiers, gardes) passent au ralenti.",
+    "adherence": { "sec": 0.8, "mouille": 0.5, "neige": 0.25, "verglas": 0.1 },
+    "verglas": { "formation_h": 0.4, "fonte_h": 0.5, "temp_max_c": 0.5 },
+    "boue": { "eau_par_mm": 0.04, "sechage_h": 14.0, "boueuse": 0.3, "tres_boueuse": 0.65, "ralentissement_4x4": 0.45, "ralentissement_route": 0.7 },
+    "visibilite": { "averse": 0.82, "orage": 0.75, "neige": 0.7, "brume": 0.8, "nuit_pistes": 0.8 }
+  },
+
+  "drones": {
+    "_note": "Limites de vol (rafales) par type de drone : au-delà, le drone rentre automatiquement à la base et l'événement flight_restricted prévient les règles ; le vol reprend (flight_allowed) quand les rafales restent sous limite x reprise_sous_limite pendant reprise_delai_h. Orage (foudre) et givrage (pluie ou brume entre temp_min et temp_max) interdisent aussi le vol. Le vent pousse le drone (vitesse sol réduite face au vent), le fait pencher, augmente la consommation ; le froid réduit la capacité des batteries lithium ; l'eau larguée dérive sous le vent ; la pluie, la neige et la brume réduisent la portée des capteurs (la caméra thermique voit toujours le feu la nuit).",
+    "limites_rafales_ms": { "surveillance": 10.0, "action": 15.0 },
+    "reprise_sous_limite": 0.85,
+    "reprise_delai_h": 0.3,
+    "orage_interdit": true,
+    "givrage": { "temp_min_c": -10.0, "temp_max_c": 2.0, "humidite_min_pct": 97.0 },
+    "batterie": { "surconsommation_vent": 0.9, "vent_reference_ms": 15.0, "temp_reference_c": 15.0, "perte_par_degre_froid": 0.012, "temp_chaude_c": 35.0, "perte_par_degre_chaud": 0.01, "capacite_min": 0.55 },
+    "largage": { "derive": 0.55, "dispersion_rafales": 0.35 },
+    "capteurs": { "bruine": 0.9, "pluie": 0.75, "averse": 0.55, "orage": 0.45, "neige": 0.55, "brume": 0.7, "nuit_feu": 1.0, "nuit_personnes": 0.6 },
+    "turbulence": 0.6
+  },
+
+  "personnes": {
+    "_note": "Lot 3. Piétons de la ville : fraction présente dehors selon l'heure (interpolée), multipliée selon la météo ; un piéton n'apparaît / ne disparaît que loin de la caméra (il « sort » ou « rentre »). Sous la pluie, parapluies et pas pressé ; sur sol glissant, pas prudent. Bûcherons : arrêt de l'abattage par vent fort ou orage (sécurité forestière), reprise après un délai de calme. Braconniers : venues plus fréquentes la nuit et par ciel couvert (pluie comprise).",
+    "pietons_presence": { "0": 0.3, "3": 0.2, "6": 0.35, "8": 0.85, "12": 1.0, "18": 1.0, "21": 0.6, "23": 0.4 },
+    "pietons_meteo": { "bruine": 0.8, "pluie": 0.5, "averse": 0.3, "orage": 0.2, "neige": 0.45 },
+    "parapluie": 0.85,
+    "allure_pluie": 1.25,
+    "allure_glissant_min": 0.6,
+    "vetements_mouilles": 0.3,
+    "bucherons": { "rafales_arret_ms": 14.0, "rafales_reprise_ms": 12.0, "reprise_delai_h": 0.2, "orage_arret": true },
+    "braconniers": { "bonus_nuit": 1.5, "bonus_ciel_couvert": 0.8 }
+  },
+
+  "visiteurs_parc": {
+    "_note": "Visiteurs des parcs de loisirs en forêt : affluence selon l'heure et la météo (beaucoup l'après-midi par beau temps, personne la nuit ni sous la pluie). Ils jouent, pique-niquent, se reposent puis repartent. Un incendie à moins de rayon_alerte_m déclenche park_evacuation : ceux qui voient la fumée partent d'eux-mêmes (part_autonome), les gardes forestiers évacuent les autres ; un visiteur à moins de rayon_fuite_m d'un foyer s'enfuit en courant.",
+    "max_par_parc": 14,
+    "affluence": { "0": 0.0, "7": 0.0, "9": 0.25, "11": 0.6, "14": 1.0, "18": 0.8, "20": 0.2, "21": 0.0 },
+    "meteo": { "bruine": 0.3, "pluie": 0.0, "averse": 0.0, "orage": 0.0, "neige": 0.15, "vent_fort_ms": 12.0, "vent_fort": 0.3, "chaleur_c": 34.0, "chaleur": 0.6, "froid_c": 6.0, "froid": 0.35 },
+    "sejour_h": [0.75, 2.5],
+    "part_enfants": 0.35,
+    "evacuation": { "rayon_alerte_m": 350.0, "rayon_fuite_m": 45.0, "part_autonome": 0.4, "gardes": 1, "attente_max_s": 120.0 }
+  },
+
+  "details": {
+    "_note": "Détails animés par le vent : drapeaux (pendent par calme, déployés et claquant au-delà de drapeau_deploye_ms), manche à air de la base des drones (entièrement gonflée à manche_deployee_ms), balançoires et hamacs du parc, jets des fontaines.",
+    "drapeau_deploye_ms": 7.0,
+    "manche_deployee_ms": 8.0
+  }
+}

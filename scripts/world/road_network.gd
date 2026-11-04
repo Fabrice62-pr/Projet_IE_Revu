@@ -5,6 +5,9 @@ extends Node3D
 ## - Les voitures de la ville n'utilisent que les rues (arêtes « car »).
 ## - Les camions de pompiers utilisent tout le réseau : caserne -> rues -> route
 ##   d'accès -> piste forestière la plus proche du feu.
+## - Un arbre déraciné tombé en travers d'une piste bloque les tronçons qu'il recouvre :
+##   les itinéraires le contournent (path), les véhicules engagés s'arrêtent devant
+##   (leg_blocked) jusqu'à ce que les bûcherons le dégagent (unblock).
 
 const TRACK_STEP := 10.0       # espacement des nœuds sur les pistes (points d'arrêt possibles)
 const FIREBREAK_SPACING := 75.0
@@ -19,6 +22,8 @@ var segments: Array = []       # [Vector2 a, Vector2 b, String type] hors ville 
 var track_x := 0.0
 var firebreak_zs: Array = []
 var exit_nodes: Array = []     # extrémités des pistes au bord de la carte (arrivée / fuite des braconniers)
+var blocked := {}              # Vector2i(a, b) (a < b) -> id du blocage : tronçon impraticable
+var blockages := {}            # id -> {"a": Vector2, "b": Vector2 (tronc couché), "edges": [Vector2i]}
 
 
 func build(terrain: Node3D, city: Node3D) -> void:
@@ -194,6 +199,8 @@ func path(from_id: int, to_id: int) -> Array:
 			break
 		var pu: Vector2 = nodes[u]
 		for v in adj[u]:
+			if not blocked.is_empty() and blocked.has(edge_key(u, v)):
+				continue   # tronçon barré par un arbre tombé
 			var nd: float = du + pu.distance_to(nodes[v])
 			if nd < dist[v]:
 				dist[v] = nd
@@ -206,6 +213,97 @@ func path(from_id: int, to_id: int) -> Array:
 	while c != from_id:
 		c = prev[c]
 		out.push_front(c)
+	return out
+
+
+# ------------------------------------------------------------ pistes bloquées
+
+func edge_key(a: int, b: int) -> Vector2i:
+	return Vector2i(mini(a, b), maxi(a, b))
+
+
+## Distance entre deux segments.
+static func seg_distance(p1: Vector2, q1: Vector2, p2: Vector2, q2: Vector2) -> float:
+	var c := Geometry2D.get_closest_points_between_segments(p1, q1, p2, q2)
+	return c[0].distance_to(c[1])
+
+
+## Arbre couché de a (pied) à b (cime) : bloque les tronçons hors ville qu'il recouvre.
+## Renvoie les tronçons bloqués (vide si l'arbre est tombé à l'écart des pistes).
+func block(id: int, a: Vector2, b: Vector2, reach: float) -> Array:
+	var edges: Array = []
+	for u in nodes.size():
+		if kinds[u] == "city" or kinds[u] == "station":
+			continue
+		for v in adj[u]:
+			if v < u and kinds[v] != "city" and kinds[v] != "station":
+				continue   # chaque tronçon une seule fois
+			if seg_distance(a, b, nodes[u], nodes[v]) < reach:
+				edges.append(edge_key(u, v))
+	if edges.is_empty():
+		return edges
+	for e in edges:
+		blocked[e] = id
+	blockages[id] = {"a": a, "b": b, "edges": edges}
+	return edges
+
+
+func unblock(id: int) -> void:
+	if not blockages.has(id):
+		return
+	for e in blockages[id]["edges"]:
+		if blocked.get(e, -1) == id:
+			blocked.erase(e)
+	blockages.erase(id)
+
+
+## Point de la piste barré par l'arbre (milieu du premier tronçon recouvert, au plus près du tronc).
+func blockage_point(id: int) -> Vector2:
+	if not blockages.has(id):
+		return Vector2.ZERO
+	var bk: Dictionary = blockages[id]
+	var e: Vector2i = bk["edges"][0]
+	var c := Geometry2D.get_closest_points_between_segments(bk["a"], bk["b"], nodes[e.x], nodes[e.y])
+	return c[1]
+
+
+## Vrai si le trajet en ligne droite p -> q passe sur un arbre couché.
+func leg_blocked(p: Vector2, q: Vector2) -> bool:
+	for id in blockages:
+		var bk: Dictionary = blockages[id]
+		if seg_distance(p, q, bk["a"], bk["b"]) < 2.0:
+			return true
+	return false
+
+
+## Les k nœuds les plus proches de p (du plus proche au plus éloigné).
+func nodes_by_distance(p: Vector2, k: int) -> Array:
+	var ids: Array = range(nodes.size())
+	ids.sort_custom(func(x, y): return p.distance_squared_to(nodes[x]) < p.distance_squared_to(nodes[y]))
+	return ids.slice(0, k)
+
+
+## Nœuds atteignables depuis `from` sans franchir de tronçon bloqué.
+func reachable(from: int) -> Dictionary:
+	var seen := {from: true}
+	var todo: Array = [from]
+	while not todo.is_empty():
+		var u: int = todo.pop_back()
+		for v in adj[u]:
+			if not seen.has(v) and not blocked.has(edge_key(u, v)):
+				seen[v] = true
+				todo.append(v)
+	return seen
+
+
+## Nœuds d'où l'on peut atteindre le blocage sans le franchir (extrémités des tronçons barrés).
+func blockage_ends(id: int) -> Array:
+	var out: Array = []
+	if blockages.has(id):
+		for e in blockages[id]["edges"]:
+			for n in [e.x, e.y]:
+				if not (n in out):
+					out.append(n)
 	return out
 
 

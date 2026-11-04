@@ -10,6 +10,7 @@ const TruckScript := preload("res://scripts/firefighters/fire_truck.gd")
 const FirefighterScript := preload("res://scripts/firefighters/firefighter.gd")
 const APRON_TOP := 0.3
 const Look := preload("res://scripts/render/look.gd")
+const WindDetails := preload("res://scripts/render/wind_details.gd")
 const CREW_NAMES := ["Sgt Martin", "Cpl Diallo", "Sap. Leroy", "Sap. Nguyen",
 	"Adj. Moreau", "Cpl Benali", "Sap. Petit", "Sap. Garcia"]
 const ROLES := ["conducteur", "chef d'agrès", "équipier", "équipier"]
@@ -140,8 +141,10 @@ func _stage_for(target: Vector3, truck: Node3D) -> int:
 	var p := Vector2(target.x, target.z)
 	var best := -1
 	var bd := INF
+	# pistes barrées par des arbres tombés : seuls les points encore accessibles conviennent
+	var reach: Dictionary = net.reachable(net.station_entry) if not net.blocked.is_empty() else {}
 	for i in net.nodes.size():
-		if net.kinds[i] != "track":
+		if net.kinds[i] != "track" or (not reach.is_empty() and not reach.has(i)):
 			continue
 		var q: Vector2 = net.nodes[i]
 		var d := q.distance_to(p)
@@ -211,9 +214,9 @@ func _build_station(terrain: Node3D) -> void:
 	terrain.add_obstacle_box(Vector2(tx, tz), Vector2(4.4, 4.4), 20.6)
 	# mât et drapeau
 	_box(Vector3(0.15, 10.0, 0.15), Vector3(x0 + 3.0, 5.0, z0 + 17.0), Look.metal(Color(0.8, 0.8, 0.82), 0.3))
-	for k in 3:
-		var fc: Color = [Color(0.1, 0.2, 0.6), Color(0.95, 0.95, 0.95), Color(0.8, 0.1, 0.1)][k]
-		_box(Vector3(0.05, 1.0, 0.5), Vector3(x0 + 3.0, 9.4, z0 + 17.0 + 0.25 + k * 0.5), _mat(fc))
+	# drapeau tricolore, qui flotte au vent (render/wind_details.gd)
+	WindDetails.make_flag(self, Vector3(x0 + 3.0, 9.9, z0 + 17.0), 1.5, 1.0, 1,
+		Color(0.1, 0.2, 0.6), Color(0.8, 0.1, 0.1), Color(0.95, 0.95, 0.95))
 	# enseigne
 	var sign := Label3D.new()
 	sign.text = "SAPEURS-POMPIERS"

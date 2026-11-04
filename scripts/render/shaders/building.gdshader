@@ -6,11 +6,15 @@
 //   1.0        : un des 4 styles au hasard (brique comprise)
 //   0.5 .. 0.95 : enduit uniquement (immeubles blancs / ocre façon Casablanca, Rabat)
 //   < 0.5      : mur-rideau en verre (tours du quartier d'affaires), teinté par la couleur
+// La nuit, une partie des fenêtres s'allume (window_occupancy selon l'heure), les vitrines
+// des commerces et quelques bureaux des tours restent éclairés.
 shader_type spatial;
 render_mode specular_schlick_ggx;
 
 global uniform float wetness;
 global uniform float snow_cover;
+global uniform float night_lights;
+global uniform float window_occupancy;
 
 uniform sampler2D fa_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D fa_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -25,8 +29,8 @@ uniform sampler2D roof_n : hint_normal, filter_linear_mipmap_anisotropic, repeat
 
 varying vec3 wpos;
 varying vec3 wnrm;
-varying vec3 bsize;
-varying vec3 bcenter;
+varying flat vec3 bsize;     // constants par immeuble (flat : pas de bruit d'interpolation dans les hachages)
+varying flat vec3 bcenter;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -51,6 +55,7 @@ void fragment() {
 	vec3 nrm = vec3(0.5, 0.5, 1.0);
 	float rough = 0.85;
 	float metal = 0.0;
+	vec3 emis = vec3(0.0);
 
 	if (wnrm.y > 0.5) {
 		// --- toit : gravier + acrotère (rebord) le long du périmètre
@@ -84,6 +89,9 @@ void fragment() {
 		nrm = vec3(0.5, 0.5, 1.0);
 		alb = mix(alb, vec3(0.08), 1.0 - step(0.6, y));   // socle sombre
 		rough = mix(rough, rough * 0.6, wetness);
+		// bureaux encore éclairés (lumière froide), jamais les montants
+		float office = step(hash(vec2(floor(uc / 1.6) * 1.3, floor(y / 3.6) * 2.7) + mod(floor(bcenter.zx), 97.0)), window_occupancy * 0.45);
+		emis = vec3(0.75, 0.85, 1.0) * office * (1.0 - mull) * (1.0 - spandrel) * night_lights * 0.35;
 	} else {
 		// --- façade : coordonnée horizontale le long de la face
 		bool along_z = abs(wnrm.x) > 0.5;
@@ -137,6 +145,15 @@ void fragment() {
 			if (!shop && cell < 0.12) glass = mix(glass, vec3(0.25, 0.27, 0.3), step(0.5, fract(fy * 9.0)) * 0.6);
 			if (shop) glass = mix(glass, vec3(0.3, 0.26, 0.2), 0.25);   // vitrine éclairée
 			alb = glass;
+			// la nuit : lumière chaude derrière une partie des fenêtres (quelques écrans bleutés),
+			// vitrines éclairées en soirée
+			float lit = step(hash(vec2(floor(bx) * 1.7 + mod(floor(bcenter.z), 89.0), storey * 3.1 + mod(floor(face_start), 97.0))), window_occupancy);
+			vec3 warm = mix(vec3(1.0, 0.7, 0.4), vec3(0.7, 0.8, 1.0), step(0.85, cell));
+			if (shop) {
+				lit = step(cell * 0.6, window_occupancy * 1.4);
+				warm = vec3(1.0, 0.82, 0.58);
+			}
+			emis = warm * lit * night_lights * (shop ? 0.8 : 0.5);
 			rough = 0.1;
 			metal = 0.35;
 			nrm = vec3(0.5, 0.5, 1.0);
@@ -158,4 +175,5 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 0.8;
 	ROUGHNESS = rough;
 	METALLIC = metal;
+	EMISSION = emis;
 }

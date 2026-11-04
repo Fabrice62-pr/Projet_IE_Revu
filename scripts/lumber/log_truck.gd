@@ -10,6 +10,8 @@ const FelledTree := preload("res://scripts/lumber/felled_tree.gd")
 ##   chargement des grumes, replantation d'un jeune arbre) -> arbre suivant tant que le
 ##   plateau n'est pas plein -> RETOUR -> DECHARGEMENT (grumes portées au parc à grumes)
 ## Incendie à proximité : EVACUATION (l'équipe rembarque en courant et rentre à la scierie).
+## Mission de dégagement (cmd_clear) : par les rues et les pistes jusqu'à l'arbre tombé en
+## travers d'une piste, ébranchage, tronçonnage, chargement des grumes, piste rouverte, retour.
 
 const ROAD_SPEED := 6.0
 const RING_SPEED := 9.0
@@ -65,6 +67,9 @@ var logs_loaded := 0
 var carry_log: MeshInstance3D = null
 var plant_spot := Vector3.ZERO
 var unload_phase := {}          # bûcheron -> TO_TRUCK | TO_PILE
+var mission := ""               # "" (coupe) | "clear" (dégagement d'une piste barrée)
+var clear_id := -1              # arbre tombé à dégager
+var via_network := false        # trajet par les rues et les pistes (mission de dégagement)
 
 var body: Node3D
 var label: Label3D
@@ -77,7 +82,8 @@ func _ready() -> void:
 
 
 func info() -> Dictionary:
-	return {"unit_id": drone_id, "drone_id": drone_id, "role": role, "state": state, "logs": load, "capacity": capacity}
+	return {"unit_id": drone_id, "drone_id": drone_id, "role": role, "state": state, "logs": load, "capacity": capacity,
+		"mission": mission, "blockage_id": clear_id}
 
 
 func at_sawmill() -> bool:
@@ -121,14 +127,32 @@ func cmd_evacuate() -> void:
 		_abandon_worksite()
 	_say("%s : incendie à proximité, évacuation de l'équipe vers la scierie" % drone_id, "warn")
 	EventBus.emit_event("lumberjacks_evacuating", info())
+	if mission == "clear":
+		camp.requeue(clear_id)
+		mission = ""
+		clear_id = -1
 	if state == "ROUTE":
 		camp.release(target)
 		target = -1
-		route = camp.route_home(_pos2())
+		route = _route_home()
 		state = "RETOUR"
 		return
 	_start_boarding("RETOUR", true)
 	state = "EVACUATION"
+
+
+## Ordre de la scierie : dégager l'arbre tombé id qui barre une piste.
+func cmd_clear(id: int) -> void:
+	mission = "clear"
+	clear_id = id
+	via_network = true
+	_say("%s : départ pour dégager une piste barrée par un arbre tombé" % drone_id, "warn")
+	EventBus.emit_event("lumberjacks_clearing", info())
+	_start_boarding("ROUTE")
+
+
+func _route_home() -> Array:
+	return camp.route_home_via_network(_pos2()) if via_network else camp.route_home(_pos2())
 
 
 func _start_boarding(next: String, running := false) -> void:
@@ -165,6 +189,13 @@ func _physics_process(dt: float) -> void:
 
 
 func _try_depart() -> void:
+	if camp.wind_stop:
+		state = "ATTENTE"   # vent fort ou orage : pas de départ en coupe
+		return
+	if Weather.tracks_impassable():
+		state = "ATTENTE"   # terrain détrempé : coupes suspendues (les grumiers s'enliseraient)
+		camp.note_mud_wait()
+		return
 	var t: int = camp.pick_tree(_pos2())
 	if t < 0:
 		state = "ATTENTE" if camp.fire_blocked else "SCIERIE"
@@ -189,11 +220,25 @@ func _update_boarding() -> void:
 	for f in crew:
 		if not f.aboard:
 			return
-	if after_boarding == "ROUTE":
+	if after_boarding == "ROUTE" and mission == "clear":
+		var net: Node3D = GameState.fire.network
+		var start: int = net.nearest_node(Vector2(_pos2().x, camp.city.road_zs[camp.city.rows]), ["city"])
+		var goal: int = camp.clearing_node(clear_id, start)
+		route = camp.route_via_network(_pos2(), goal) if goal >= 0 else []
+		if route.is_empty():
+			_say("%s : aucune piste praticable jusqu'à l'arbre tombé, mission reportée" % drone_id, "warn")
+			camp.requeue(clear_id)
+			mission = ""
+			clear_id = -1
+			via_network = false
+			_start_boarding("RETOUR")
+			return
+		state = "ROUTE"
+	elif after_boarding == "ROUTE":
 		route = camp.route_to_tree(_pos2(), target)
 		state = "ROUTE"
 	else:
-		route = camp.route_home(_pos2())
+		route = _route_home()
 		state = "RETOUR"
 
 
@@ -205,7 +250,10 @@ func _drive(dt: float) -> void:
 	var wp: Vector2 = route[0][0]
 	var kind: String = route[0][1]
 	var to := wp - here
-	var limit: float = {"yard": YARD_SPEED, "street": ROAD_SPEED, "ring": RING_SPEED}.get(kind, FIELD_SPEED)
+	var limit: float = {"yard": YARD_SPEED, "street": ROAD_SPEED, "ring": RING_SPEED, "city": ROAD_SPEED}.get(kind, FIELD_SPEED)
+	if kind == "city":
+		on_street = true   # mission de dégagement en ville : feux orange, les voitures le laissent passer
+	limit *= Weather.speed_factor(kind, false)   # adhérence, visibilité, boue (ceinture et prés en terre)
 	# ralentir avant un virage serré
 	if route.size() > 1 and to.length() < 10.0:
 		var nxt: Vector2 = route[1][0]
@@ -257,6 +305,7 @@ func _on_arrival() -> void:
 	speed = 0.0
 	velocity = Vector3.ZERO
 	if state == "RETOUR":
+		via_network = false
 		heading = Vector2(1, 0)   # garé face à l'est, devant le hangar
 		_place(_pos2())
 		for k in crew.size():
@@ -266,11 +315,51 @@ func _on_arrival() -> void:
 		if load > 0:
 			_say("%s : retour à la scierie avec %d grumes" % [drone_id, load])
 			EventBus.emit_event("wood_delivered", info())
+	elif mission == "clear":
+		_begin_clearing()
 	else:
 		_begin_work()
 
 
 # ------------------------------------------------------------ chantier
+
+## Dégagement : l'arbre est déjà couché en travers de la piste ; on l'ébranche et on le tronçonne.
+func _begin_clearing() -> void:
+	var forest: Node3D = GameState.fire
+	var e: Dictionary = forest.blockage(clear_id)
+	if e.is_empty() or not is_instance_valid(e["node"]):
+		mission = ""
+		clear_id = -1
+		_start_boarding("RETOUR")
+		return
+	state = "CHANTIER"
+	felled = e["node"]
+	stump = forest.tree_base[e["tree"]]
+	tree_s = forest.tree_scale(e["tree"])
+	fall_dir = felled.fall_dir
+	_say("%s : sur place, ébranchage et tronçonnage de l'arbre tombé" % drone_id)
+	for k in crew.size():
+		crew[k].alight(_door(k))
+	crew[0].go_to(_along(7.0 * tree_s, 1.0))
+	var side := Vector2(-heading.y, heading.x)
+	crew[1].go_to(_on_ground(_pos2() - heading * 6.5 + side * 2.0))
+	ground_logs.clear()
+	logs_loaded = 0
+	carry_log = null
+	work = "EBRANCHAGE"
+	work_t = 0.0
+
+
+## Arbre évacué : la piste est rouverte (l'arbre appartient à la forêt, qui le retire).
+func _finish_clearing() -> void:
+	felled = null
+	_clear_felled()
+	camp.on_cleared(clear_id)
+	_say("%s : piste dégagée, retour à la scierie avec les grumes" % drone_id)
+	EventBus.emit_event("lumberjacks_cleared", info())
+	mission = ""
+	clear_id = -1
+	_start_boarding("RETOUR")
 
 func _begin_work() -> void:
 	state = "CHANTIER"
@@ -310,6 +399,13 @@ func _seg_len() -> float:
 func _work(dt: float) -> void:
 	var cutter = crew[0]
 	var hauler = crew[1]
+	# vent fort ou orage : tronçonneuse coupée, l'équipe attend (la chute d'un arbre déjà
+	# entamée va à son terme) ; le travail reprend là où il s'était arrêté
+	if camp.wind_stop and work != "CHUTE" and work != "REPLANTATION":
+		for f in crew:
+			if f.state == "SAW":
+				f.idle()
+		return
 	match work:
 		"APPROCHE":
 			if cutter.arrived():
@@ -317,6 +413,8 @@ func _work(dt: float) -> void:
 				work = "SCIAGE"
 				work_t = CUT_TIME
 		"SCIAGE":
+			if cutter.state != "SAW":   # reprise après un arrêt pour vent fort
+				cutter.saw(stump + Vector3(0, 0.5, 0))
 			work_t -= dt
 			if work_t <= 0.0:
 				_spawn_felled()
@@ -362,7 +460,9 @@ func _work(dt: float) -> void:
 					else:
 						cutter.go_to(_along(0.45 + next_cut * _seg_len(), 0.9))
 			_haul()
-			if next_cut == 0 and logs_loaded >= logs_per_tree:
+			if next_cut == 0 and logs_loaded >= logs_per_tree and mission == "clear":
+				_finish_clearing()
+			elif next_cut == 0 and logs_loaded >= logs_per_tree:
 				plant_spot = camp.plant_spot(target)
 				hauler.go_to(plant_spot + (_on_ground(Vector2(stump.x, stump.z)) - plant_spot).normalized() * 0.7)
 				work = "REPLANTATION"
@@ -381,7 +481,8 @@ func _work(dt: float) -> void:
 				target = -1
 				# plateau pas encore plein : arbre suivant, à proximité
 				var nxt := -1
-				if load + logs_per_tree <= capacity:
+				# une piste barrée attend d'être dégagée : on rentre au lieu d'enchaîner une coupe
+				if load + logs_per_tree <= capacity and camp.clear_queue.is_empty():
 					nxt = camp.pick_tree(_pos2(), NEXT_TREE_RANGE)
 				if nxt >= 0:
 					target = nxt
@@ -441,6 +542,18 @@ func _clear_felled() -> void:
 
 ## Évacuation en plein chantier : on laisse tout sur place.
 func _abandon_worksite() -> void:
+	if mission == "clear":
+		# l'arbre tombé reste en travers de la piste (il appartient à la forêt)
+		if felled:
+			felled.foliage.visible = true
+			felled.foliage.scale = Vector3.ONE
+			felled.trunk.visible = true
+		felled = null
+		_clear_felled()
+		for f in crew:
+			f.idle()
+			f.set_carrying(false)
+		return
 	var was_felled := felled != null
 	_clear_felled()
 	for f in crew:

@@ -28,6 +28,10 @@ const StationScript := preload("res://scripts/firefighters/fire_station.gd")
 const LumberCampScript := preload("res://scripts/lumber/lumber_camp.gd")
 const PoachingScript := preload("res://scripts/poaching/poaching.gd")
 const AtmosphereScript := preload("res://scripts/render/atmosphere.gd")
+const NightLightsScript := preload("res://scripts/render/night_lights.gd")
+const WatersScript := preload("res://scripts/world/waters.gd")
+const VisitorsScript := preload("res://scripts/world/park_visitors.gd")
+const WindDetailsScript := preload("res://scripts/render/wind_details.gd")
 const Look := preload("res://scripts/render/look.gd")
 
 const SPEEDS := [0.5, 1.0, 2.0, 4.0, 8.0]
@@ -44,6 +48,7 @@ var snow_fx: CPUParticles3D
 var home_positions: Array = []
 var pending_click = null
 var speed_index := 1
+var rain_kind := ""
 
 
 func _ready() -> void:
@@ -63,6 +68,17 @@ func _ready() -> void:
 	add_child(city)
 	city.generate(terrain, s)
 
+	var waters := WatersScript.new()   # plans d'eau : gel, niveau du bassin DFCI, fontaines
+	waters.name = "Waters"
+	add_child(waters)
+	waters.setup(terrain)
+	GameState.waters = waters
+
+	var night := NightLightsScript.new()   # lampadaires, fenêtres et phares allumés la nuit
+	night.name = "NightLights"
+	add_child(night)
+	night.setup(city)
+
 	var network := NetworkScript.new()
 	network.name = "RoadNetwork"
 	add_child(network)
@@ -80,12 +96,24 @@ func _ready() -> void:
 	add_child(park)
 	park.build(terrain, s)
 
+	var visitors := VisitorsScript.new()   # promeneurs et familles des parcs de loisirs
+	visitors.name = "ParkVisitors"
+	add_child(visitors)
+	visitors.setup(park, terrain, network)
+	GameState.visitors = visitors
+
 	var rangers := RangerStationScript.new()   # maison des gardes forestiers (entrée de la forêt)
 	rangers.name = "RangerStation"
 	add_child(rangers)
 	rangers.build(terrain)
 
 	_build_base()
+
+	var details := WindDetailsScript.new()   # drapeaux, manche à air, balançoires, hamacs, fontaines au vent
+	details.name = "WindDetails"
+	add_child(details)
+	var bp: Vector2 = terrain.base_pos2
+	details.build_windsock(Vector3(bp.x + 14.0, terrain.height_at(bp.x + 14.0, bp.y - 34.0) + 0.4, bp.y - 34.0))
 
 	orchestrator = OrchestratorScript.new()
 	orchestrator.name = "Orchestrator"
@@ -317,6 +345,12 @@ func _setup_snow() -> void:
 func _process(_delta: float) -> void:
 	rain_fx.global_position = camera.global_position + Vector3(0, 30, 0)
 	rain_fx.emitting = GameState.raining
+	# densité selon l'intensité (bruine ... orage), gouttes inclinées par le vent
+	if GameState.raining and Weather.precip_kind != rain_kind:
+		rain_kind = Weather.precip_kind
+		rain_fx.amount = maxi(200, int(2500 * float(Weather.kind_info().get("particules", 0.6)) / 0.6))
+	var wr := GameState.wind_vector() * Weather.gust / 40.0
+	rain_fx.direction = Vector3(wr.x, -1.0, wr.y).normalized()
 	snow_fx.global_position = camera.global_position + Vector3(0, 25, 0)
 	snow_fx.emitting = GameState.snowing
 	# les flocons dérivent avec le vent
@@ -379,6 +413,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			GameState.set_rain(not GameState.raining, 40.0)
 		KEY_J:
 			GameState.set_snow(not GameState.snowing, 40.0)
+		KEY_T:
+			Weather.set_time(Weather.hour + 1.0)
+			EventBus.log_msg("Heure avancée : %s" % Weather.clock_text())
 		KEY_L:
 			GameState.show_labels = not GameState.show_labels
 		KEY_N:

@@ -35,6 +35,12 @@ var wind_dir_slider: HSlider
 var wind_speed_value: Label
 var wind_dir_value: Label
 var _wind_apply_at := -1   # ms : application différée du vent pendant qu'on fait glisser
+var intensity_opt: OptionButton
+var hour_slider: HSlider
+var time_scale_slider: HSlider
+var temp_slider: HSlider
+var _hour_drag := false
+const DANGER_COLORS := ["#7CFC00", "#c9e265", "#ffd166", "#ff8c42", "#ff4d4d"]
 
 # panneau caméra
 const CAM_DRONES := ["SURV-1", "SURV-2", "SURV-3", "ACT-1", "ACT-2", "ACT-3", "ACT-4", "ACT-5", "ACT-6",
@@ -42,16 +48,18 @@ const CAM_DRONES := ["SURV-1", "SURV-2", "SURV-3", "ACT-1", "ACT-2", "ACT-3", "A
 const TRUCK_STATE_FR := {"CASERNE": "À la caserne", "DEPART": "Équipage vers le camion",
 	"ROUTE": "En route (gyrophares)", "DEPLOIEMENT": "Établissement des lances", "EXTINCTION": "Attaque du feu",
 	"REPLI": "Repli des lances", "RETOUR": "Retour caserne", "REMPLISSAGE": "Remplissage citerne"}
-const LUMBER_STATE_FR := {"SCIERIE": "À la scierie", "ATTENTE": "En attente (incendie)", "DEPART": "Équipe vers le camion",
+const LUMBER_STATE_FR := {"SCIERIE": "À la scierie", "ATTENTE": "En attente (incendie ou pistes détrempées)", "DEPART": "Équipe vers le camion",
 	"ROUTE": "En route vers une coupe", "CHANTIER": "Chantier", "EVACUATION": "Évacuation (incendie)",
 	"RETOUR": "Retour scierie", "DECHARGEMENT": "Déchargement des grumes"}
 const PATROL_STATE_FR := {"POSTE": "Au poste", "ROUTE": "Intervention (gyrophares)", "PIED": "Poursuite à pied",
-	"RETOUR": "Retour au poste"}
+	"RETOUR": "Retour au poste", "EVAC_ROUTE": "En route : évacuation du parc", "EVAC": "Évacuation du parc"}
 const POACHER_STATE_FR := {"ARRIVEE": "Entrent dans la forêt", "COUPE": "Coupe illégale", "DEPART": "Chargent et repartent",
 	"SORTIE": "Quittent la forêt", "FUITE_EMBARQUEMENT": "Fuite : courent à la camionnette", "FUITE": "Fuite en camionnette",
 	"ABANDONNEE": "Fuite à pied", "PARTIE": "Hors de la carte"}
 const WORK_FR := {"APPROCHE": "mise en place", "SCIAGE": "trait d'abattage", "CHUTE": "chute de l'arbre",
 	"EBRANCHAGE": "ébranchage", "TRONCONNAGE": "tronçonnage et chargement", "REPLANTATION": "replantation"}
+const CLEAR_STATE_FR := {"DEPART": "Équipe vers le camion (dégagement)", "ROUTE": "En route : piste barrée à dégager",
+	"CHANTIER": "Dégagement de la piste"}
 const CAM_MODES := [["fpv", "FPV"], ["second", "2e personne"], ["smart", "Suivi intelligent"], ["orbit", "Orbite"]]
 var cam_drone_btns := {}   # id ("" = caméra libre) -> Button
 var cam_mode_btns := {}    # mode -> Button
@@ -141,8 +149,16 @@ func _build_weather_panel() -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 6)
 	vb.add_child(hb)
-	rain_btn = _toggle(hb, "Pluie", func(on: bool): GameState.set_rain(on, _duration()))
-	snow_btn = _toggle(hb, "Neige", func(on: bool): GameState.set_snow(on, _duration()))
+	rain_btn = _toggle(hb, "Pluie", func(on: bool): GameState.set_rain(on, _duration(), _intensity()))
+	snow_btn = _toggle(hb, "Neige", func(on: bool): GameState.set_snow(on, _duration(), _intensity()))
+	intensity_opt = OptionButton.new()
+	intensity_opt.focus_mode = Control.FOCUS_NONE
+	for k in Weather.KINDS:
+		intensity_opt.add_item(Weather.kind_name(k))
+	intensity_opt.select(maxi(0, Weather.KINDS.find(Weather.precip_kind)))
+	intensity_opt.tooltip_text = "Intensité de la pluie / de la neige (l'orage apporte la foudre)"
+	intensity_opt.item_selected.connect(func(i: int): Weather.set_precip_kind(Weather.KINDS[i]))
+	hb.add_child(intensity_opt)
 	duration_opt = OptionButton.new()
 	duration_opt.focus_mode = Control.FOCUS_NONE
 	duration_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -167,6 +183,24 @@ func _build_weather_panel() -> void:
 		var spd: float = pr[1]
 		b.pressed.connect(func(): GameState.set_wind(spd, GameState.wind_dir_deg))
 		presets.add_child(b)
+
+	# horloge et température
+	hour_slider = _slider(vb, "Heure", 0.0, 23.75, 0.25, func(v: float):
+		if _hour_drag:
+			Weather.set_time(v)
+		_update_env_labels())
+	hour_slider.drag_started.connect(func(): _hour_drag = true)
+	hour_slider.drag_ended.connect(func(_c: bool): _hour_drag = false)
+	time_scale_slider = _slider(vb, "1 h simulée =", 0.25, 10.0, 0.25, func(v: float):
+		Weather.set_minutes_per_hour(v)
+		_update_env_labels())
+	time_scale_slider.tooltip_text = "Compression du temps : durée réelle (min) d'une heure simulée"
+	temp_slider = _slider(vb, "Écart de temp.", -15.0, 15.0, 1.0, func(v: float):
+		Weather.set_temp_offset(v)
+		_update_env_labels())
+	temp_slider.tooltip_text = "Vague de chaleur (+) ou de froid (-) par rapport au cycle normal"
+	time_scale_slider.set_value_no_signal(Weather.minutes_per_hour)
+	temp_slider.set_value_no_signal(Weather.temp_offset)
 	_sync_weather_controls()
 
 
@@ -270,7 +304,7 @@ func _toggle(parent: Control, text: String, cb: Callable) -> Button:
 	return b
 
 
-func _slider(parent: Control, text: String, lo: float, hi: float, step: float) -> HSlider:
+func _slider(parent: Control, text: String, lo: float, hi: float, step: float, cb := Callable()) -> HSlider:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	parent.add_child(row)
@@ -292,7 +326,7 @@ func _slider(parent: Control, text: String, lo: float, hi: float, step: float) -
 	v.add_theme_font_size_override("font_size", 13)
 	row.add_child(v)
 	s.set_meta("value_label", v)
-	s.value_changed.connect(_on_wind_slider)
+	s.value_changed.connect(cb if cb.is_valid() else _on_wind_slider)
 	return s
 
 
@@ -303,6 +337,16 @@ func _on_wind_slider(_value: float) -> void:
 
 func _duration() -> float:
 	return DURATIONS[duration_opt.selected]
+
+
+func _intensity() -> String:
+	return Weather.KINDS[intensity_opt.selected]
+
+
+func _update_env_labels() -> void:
+	(hour_slider.get_meta("value_label") as Label).text = Weather.clock_text()
+	(time_scale_slider.get_meta("value_label") as Label).text = "%s min" % str(snappedf(time_scale_slider.value, 0.01))
+	(temp_slider.get_meta("value_label") as Label).text = "%+d °C" % int(temp_slider.value)
 
 
 func _update_wind_labels() -> void:
@@ -321,6 +365,12 @@ func _sync_weather_controls() -> void:
 		wind_speed_slider.set_value_no_signal(GameState.wind_speed)
 		wind_dir_slider.set_value_no_signal(GameState.wind_dir_deg)
 		_update_wind_labels()
+	intensity_opt.select(maxi(0, Weather.KINDS.find(Weather.precip_kind)))
+	if not _hour_drag:
+		hour_slider.set_value_no_signal(snappedf(Weather.hour, 0.25))
+	time_scale_slider.set_value_no_signal(Weather.minutes_per_hour)
+	temp_slider.set_value_no_signal(Weather.temp_offset)
+	_update_env_labels()
 
 
 func _build_log_panel() -> void:
@@ -352,7 +402,8 @@ func _build_help_panel() -> void:
 		+ "F : départ de feu aléatoire · Maj + clic gauche : allumer un feu\n" \
 		+ "B : braconniers dans la forêt protégée\n" \
 		+ "← / → : direction du vent · ↑ / ↓ : force du vent\n" \
-		+ "L : étiquettes · H : pluie on/off · J : neige on/off · Espace : pause · + / - : vitesse simulation\n" \
+		+ "L : étiquettes · H : pluie on/off · J : neige on/off · T : avancer d'1 h\n" \
+		+ "Espace : pause · + / - : vitesse simulation\n" \
 		+ "Tab : éditeur de règles · N : nouvelle carte (graine aléatoire)"
 
 
@@ -484,7 +535,8 @@ func _on_event(event_name: String, data: Dictionary) -> void:
 	if event_name == "scenario_step" or event_name == "poachers_report":   # rapports de filature : trop fréquents pour le journal
 		return
 	var parts: Array[String] = []
-	for k in ["drone_id", "intensity", "speed", "direction_deg", "burnt_cells", "duration"]:
+	for k in ["drone_id", "intensity", "speed", "direction_deg", "burnt_cells", "duration", "name", "hour", "uprooted", "blockage_id",
+			"role", "reason", "state", "water", "level_pct", "park", "visitors", "evacuated"]:
 		if data.has(k):
 			parts.append("%s=%s" % [k, str(data[k])])
 	_on_log("événement %s %s" % [event_name, " ".join(parts)], "event")
@@ -516,7 +568,10 @@ func _drones_text() -> String:
 	var s := "[b]FLOTTE DE DRONES[/b]\n"
 	for d in GameState.drones:
 		var col := "#5aa9ff" if d.role == "surveillance" else "#ff7a5c"
-		s += "[color=%s][b]%s[/b][/color] %s  %s %d%%" % [col, d.drone_id, STATE_FR.get(d.state, d.state),
+		var st: String = STATE_FR.get(d.state, d.state)
+		if Weather.flight_reason(d.role) != "" and d.state in ["IDLE", "CHARGING", "RETURN_BASE"]:
+			st += " [color=#ff6b6b](vol interdit)[/color]"
+		s += "[color=%s][b]%s[/b][/color] %s  %s %d%%" % [col, d.drone_id, st,
 			_bar(d.battery / 100.0, 8), int(d.battery)]
 		if d.role == "action":
 			s += "  eau %d/%d" % [d.water, d.max_water]
@@ -535,6 +590,8 @@ func _drones_text() -> String:
 		s += "[b]BÛCHERONS[/b]\n"
 		for t in GameState.lumber_trucks:
 			var st: String = LUMBER_STATE_FR.get(t.state, t.state)
+			if t.mission == "clear":
+				st = CLEAR_STATE_FR.get(t.state, st)
 			if t.state == "CHANTIER":
 				st += " — " + str(WORK_FR.get(t.work, t.work))
 			s += "[color=#d9a441][b]%s[/b][/color] — %s   grumes %d/%d\n" % [t.drone_id, st, t.load, t.capacity]
@@ -559,15 +616,58 @@ func _info_text() -> String:
 	var s := "[b]SIMULATION[/b]\n"
 	s += "Temps %02d:%02d   Vitesse x%s%s\n" % [t / 60, t % 60, str(Engine.time_scale) if not GameState.paused else "0",
 		"  [color=#ffd166]PAUSE[/color]" if GameState.paused else ""]
-	s += "Vent %.1f m/s vers %s (%d°)\n" % [GameState.wind_speed, GameState.wind_compass(), int(GameState.wind_dir_deg)]
-	s += "Pluie : %s\n" % ("[color=#8ecae6]oui (%ds)[/color]" % int(GameState.rain_left) if GameState.raining else "non")
-	s += "Neige : %s\n" % ("[color=#e0f0ff]oui (%ds)[/color]" % int(GameState.snow_left) if GameState.snowing else "non")
+	s += "[b]ENVIRONNEMENT[/b]\n"
+	s += "Jour %d · %s %s · 1 h = %s min\n" % [Weather.day, Weather.clock_text(),
+		"[color=#9fb4ff]nuit[/color]" if Weather.is_night() else ("[color=#ffb066]aube/crépuscule[/color]" if Weather.daylight < 0.95 else "jour"),
+		str(snappedf(Weather.minutes_per_hour, 0.01))]
+	s += "Température %.1f °C · Humidité %d %%\n" % [Weather.temperature, int(Weather.humidity)]
+	s += "Vent %.1f m/s vers %s (%d°) · rafales %.0f m/s\n" % [GameState.wind_speed, GameState.wind_compass(),
+		int(GameState.wind_dir_deg), Weather.gust]
+	var precip := "aucune"
+	if GameState.raining:
+		precip = "[color=#8ecae6]%s (%ds)[/color]" % [Weather.kind_name(), int(GameState.rain_left)]
+	elif GameState.snowing:
+		precip = "[color=#e0f0ff]Neige, %s (%ds)[/color]" % [Weather.kind_name().to_lower(), int(GameState.snow_left)]
+	s += "Précipitations : %s\n" % precip
+	if Weather.snow_depth > 0.05 or Weather.ground_water > 0.05:
+		s += "Sol : %s%s\n" % ["neige %.1f cm · " % Weather.snow_depth if Weather.snow_depth > 0.05 else "",
+			"mouillé %d %%" % int(Weather.ground_water * 100.0)]
+	var rcol := "#ff6b6b" if Weather.road_state == "verglacée" else ("#ffd166" if Weather.road_state != "sèche" else "#e6e6e6")
+	var tcol := "#ff6b6b" if Weather.track_state == "très boueuse" else ("#ffd166" if Weather.track_state == "boueuse" else "#e6e6e6")
+	s += "Routes : [color=%s]%s[/color] (adhérence %.2f) · pistes [color=%s]%s[/color]\n" % [rcol, Weather.road_state,
+		Weather.road_grip(), tcol, Weather.track_state]
+	var wt = GameState.waters
+	if wt:
+		var ice_txt := ""
+		if wt.ice[0] > 0.05 or wt.ice[1] > 0.05:
+			ice_txt = " · glace lac %.1f cm, bassin %.1f cm" % [wt.ice[0], wt.ice[1]]
+		s += "Eau : bassin DFCI %d %% · %d/4 points d'eau utilisables%s\n" % [int(wt.basin_level * 100.0), wt.usable_count(), ice_txt]
+	var vis = GameState.visitors
+	if vis:
+		var ev: int = vis.evacuating()
+		s += "Parcs de loisirs : %d visiteur(s)%s · piétons en ville %d %%\n" % [vis.total(),
+			(" · [color=#ff6b6b]%d parc(s) en évacuation[/color]" % ev) if ev > 0 else "", int(Weather.pedestrian_presence() * 100.0)]
+	if GameState.lumber and GameState.lumber.wind_stop:
+		s += "[color=#ffd166]Bûcherons à l'arrêt : %s[/color]\n" % GameState.lumber.wind_stop_reason
+	for role in ["surveillance", "action"]:
+		var why := Weather.flight_reason(role)
+		if why != "":
+			s += "[color=#ff6b6b]Drones de %s cloués au sol : %s[/color]\n" % [role, why]
+	if fire:
+		var mx := float(Weather.val("combustible.seuil_extinction", 0.3))
+		s += "Risque feu : [color=%s][b]%s[/b][/color] · combustible %d %% d'eau (ininflammable ≥ %d %%)\n" % [
+			DANGER_COLORS[Weather.fire_danger], Weather.danger_name().to_upper(), int(fire.moisture_avg * 100.0), int(mx * 100.0)]
+		if fire.total_broken + fire.total_uprooted > 0:
+			s += "Tempête : %d arbres cassés · %d déracinés · pistes barrées : %d\n" % [fire.total_broken, fire.total_uprooted,
+				fire.network.blockages.size() if fire.network else 0]
+	s += "[b]INCENDIE[/b]\n"
 	if fire:
 		s += "Foyers actifs : [color=#ff8c42]%d[/color] (%d ralentis)   Brûlées : %d\n" % [fire.burning_count(), fire.damped.size(), fire.total_burnt]
 		s += "Éteintes (pompiers) : %d   Largages drones : %d\n" % [fire.total_extinguished, fire.total_contained]
 	var wood = GameState.lumber
 	if wood:
-		s += "Bois : %d abattus · %d replantés (%d en croissance)\n" % [wood.trees_cut, wood.trees_planted, wood.growing.size()]
+		s += "Bois : %d abattus · %d replantés (%d en croissance)%s\n" % [wood.trees_cut, wood.trees_planted, wood.growing.size(),
+			(" · %d arbres tombés dégagés" % wood.trees_cleared) if wood.trees_cleared > 0 else ""]
 		s += "Scierie : %d grumes · %d planches · %d vendues (%d €)\n" % [wood.log_stock, wood.planks, wood.planks_sold, wood.revenue]
 	var poach = GameState.poaching
 	if poach and fire:

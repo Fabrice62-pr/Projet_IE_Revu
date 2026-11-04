@@ -415,20 +415,23 @@ func _bld(p: Vector2, size: Vector3, col: Color, props := true) -> void:
 
 func _palm(p: Vector2, ground: float, h: float) -> void:
 	var lean := Basis(Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized(), rng.randf_range(0.0, 0.06))
+	var flex: float = Vegetation.flex("palmier")
 	palm_trunks.append([Transform3D(lean * Basis.from_scale(Vector3(1.15, h, 1.15)), Vector3(p.x, ground + h * 0.5, p.y)),
-		Color(0.82, 0.74, 0.62)])
+		Color(0.82, 0.74, 0.62), Vegetation.wind_data(h * 0.5, flex)])
 	var top := Vector3(p.x, ground, p.y) + lean * Vector3(0, h, 0)
 	var s := rng.randf_range(3.0, 3.8)
+	var crown := top - Vector3(0, 0.3 * s * 0.75, 0)
 	palm_crowns.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * 0.75, s)),
-		top - Vector3(0, 0.3 * s * 0.75, 0)), Color(0.1, 0.2, 0.06).lerp(Color(0.2, 0.27, 0.08), rng.randf())])
+		crown), Color(0.1, 0.2, 0.06).lerp(Color(0.2, 0.27, 0.08), rng.randf()), Vegetation.wind_data(crown.y - ground, flex)])
 
 
 func _tree(p: Vector2, ground: float, s: float) -> void:
 	var crown := Vector3(p.x, ground + s * 0.75 + s * 0.55, p.y)
+	var flex: float = Vegetation.flex("feuillu")
 	park_trees.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * 1.05, s)), crown),
-		Vegetation.leaf_color(rng)])
+		Vegetation.leaf_color(rng), Vegetation.wind_data(s * 1.3, flex)])
 	park_trunks.append([Transform3D(Basis.from_scale(Vector3(0.9, s * 1.1, 0.9)), Vector3(p.x, ground + s * 0.55, p.y)),
-		Color(0.75, 0.68, 0.6)])
+		Color(0.75, 0.68, 0.6), Vegetation.wind_data(s * 0.55, flex)])
 	terrain.add_obstacle_disc(p, s * 0.6, crown.y + s * 0.55)
 
 
@@ -473,11 +476,15 @@ func _multimesh(node_name: String, items: Array, mesh: Mesh, mat: Material) -> v
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	var custom: bool = (items[0] as Array).size() > 2   # arbres : données de vent (Vegetation.wind_data)
+	mm.use_custom_data = custom
 	mm.mesh = mesh
 	mm.instance_count = items.size()
 	for k in items.size():
 		mm.set_instance_transform(k, items[k][0])
 		mm.set_instance_color(k, items[k][1])
+		if custom:
+			mm.set_instance_custom_data(k, items[k][2])
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
 	mmi.multimesh = mm

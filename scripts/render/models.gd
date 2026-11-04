@@ -9,6 +9,9 @@ static var _limb: Mesh
 static var _torso: Mesh
 static var _head: Mesh
 static var _hair: Mesh
+static var _umbrella: Mesh
+static var _head_mat: StandardMaterial3D
+static var _tail_mat: StandardMaterial3D
 
 
 ## Berline de 4,4 m : surfaces = carrosserie (couleur d'instance), vitrage, pneus,
@@ -46,14 +49,46 @@ static func car_mesh() -> ArrayMesh:
 	heads.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for x in [-0.62, 0.62]:
 		_box(heads, Vector3(x, 0.72, -2.19), Vector3(0.38, 0.1, 0.06))
-	_add_surface(mesh, heads, Look.emissive(Color(1.0, 0.97, 0.9), 2.5))
+	_head_mat = Look.emissive(Color(1.0, 0.97, 0.9), 0.6)
+	_add_surface(mesh, heads, _head_mat)
 	var tails := SurfaceTool.new()
 	tails.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for x in [-0.66, 0.66]:
 		_box(tails, Vector3(x, 0.78, 2.19), Vector3(0.36, 0.1, 0.06))
-	_add_surface(mesh, tails, Look.emissive(Color(0.9, 0.05, 0.03), 1.6))
+	_tail_mat = Look.emissive(Color(0.9, 0.05, 0.03), 0.5)
+	_add_surface(mesh, tails, _tail_mat)
 	_car = mesh
 	return mesh
+
+
+## Feux de toutes les berlines (matériaux partagés) : feux de jour, phares allumés la nuit.
+static func set_lights(night: float) -> void:
+	if _head_mat:
+		_head_mat.emission_energy_multiplier = lerpf(0.6, 5.0, night)
+		_tail_mat.emission_energy_multiplier = lerpf(0.5, 2.6, night)
+
+
+## Phares d'un véhicule (avant = -Z) : projecteur placé devant la calandre, éteint par défaut.
+static func add_headlights(body: Node3D) -> SpotLight3D:
+	var front := 0.0
+	var top := 1.0
+	for c in body.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh:
+			var bb: AABB = (c as MeshInstance3D).get_aabb()
+			var p: Vector3 = (c as MeshInstance3D).position
+			front = minf(front, p.z + bb.position.z)
+			top = maxf(top, p.y + bb.end.y)
+	var spot := SpotLight3D.new()
+	spot.position = Vector3(0, minf(1.0, top * 0.45), front - 0.15)
+	spot.rotation_degrees.x = -7.0
+	spot.spot_range = 48.0
+	spot.spot_angle = 36.0
+	spot.spot_attenuation = 0.8
+	spot.light_energy = 4.0
+	spot.light_color = Color(1.0, 0.93, 0.8)
+	spot.visible = false
+	body.add_child(spot)
+	return spot
 
 
 ## Profil 2D (z, y) extrudé sur la largeur x0..x1, avec un léger chanfrein sur les arêtes.
@@ -133,6 +168,36 @@ static func _add_surface(mesh: ArrayMesh, st: SurfaceTool, mat: Material, painte
 	if painted:
 		(mat as StandardMaterial3D).vertex_color_use_as_albedo = true   # teinte = couleur d'instance
 	mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+
+
+## Parapluie ouvert : toile en dôme à 8 pans et manche, pivot au niveau de la poignée (y = 0).
+static func umbrella_mesh() -> Mesh:
+	if _umbrella == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var top := Vector3(0, 0.62, 0)
+		for k in 8:
+			var a0 := TAU * k / 8.0
+			var a1 := TAU * (k + 1) / 8.0
+			var p0 := Vector3(cos(a0) * 0.52, 0.42, sin(a0) * 0.52)
+			var p1 := Vector3(cos(a1) * 0.52, 0.42, sin(a1) * 0.52)
+			var n := (p1 - top).cross(p0 - top).normalized()
+			for v in [top, p1, p0]:
+				st.set_normal(n)
+				st.add_vertex(v)
+		_append(st, _rod(), Transform3D(Basis(), Vector3(0, 0.3, 0)))
+		_umbrella = st.commit()
+	return _umbrella
+
+
+static func _rod() -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = 0.012
+	c.bottom_radius = 0.012
+	c.height = 0.62
+	c.radial_segments = 4
+	c.rings = 1
+	return c
 
 
 # ------------------------------------------------------------ personnages

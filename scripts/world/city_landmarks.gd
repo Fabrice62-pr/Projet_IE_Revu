@@ -8,6 +8,7 @@ extends Node3D
 ##   - médina : remparts ocre crénelés, tours d'angle et porte monumentale (bab)
 
 const Look := preload("res://scripts/render/look.gd")
+const WindDetails := preload("res://scripts/render/wind_details.gd")
 const Models := preload("res://scripts/render/models.gd")
 
 var city: Node3D
@@ -132,18 +133,8 @@ func _police(lot: Rect2) -> void:
 	# mât et drapeau rouge à étoile verte
 	var fp := Vector3(court.end.x - 2.0, 0.0, front + 2.0)
 	_cyl(Vector3(0.07, 10.0, 0.07), fp + Vector3(0, 5.0, 0), Look.metal(Color(0.85, 0.85, 0.85)), 8)
-	var flag := Vector3(fp.x - 1.0, 9.2, fp.z)
-	_box(Vector3(1.9, 1.25, 0.04), flag, Look.plastic(Color(0.75, 0.06, 0.08), 0.7))
-	for k in 5:   # pentagramme : cinq traits verts
-		var a0 := PI * 0.5 + k * TAU / 5.0
-		var a1 := PI * 0.5 + (k + 2) * TAU / 5.0
-		var p0 := Vector2(cos(a0), sin(a0)) * 0.36
-		var p1 := Vector2(cos(a1), sin(a1)) * 0.36
-		var m := (p0 + p1) * 0.5
-		var dv := p1 - p0
-		for sd: float in [-1.0, 1.0]:
-			_box(Vector3(dv.length(), 0.05, 0.02), flag + Vector3(m.x, m.y, sd * 0.03), Look.plastic(Color(0.05, 0.4, 0.15)),
-				Vector3(0, 0, atan2(dv.y, dv.x)))
+	# drapeau rouge à étoile verte (pentagramme), qui flotte au vent (render/wind_details.gd)
+	WindDetails.make_flag(self, fp + Vector3(0.07, 9.85, 0), 1.9, 1.25, 2, Color(0.75, 0.06, 0.08), Color(0.05, 0.4, 0.15))
 	_tag("COMMISSARIAT DE POLICE", Vector3(c.x, 24.0, c.y), Color(0.6, 0.75, 1.0), 64)
 
 
@@ -240,7 +231,7 @@ func _fountain(p: Vector3, r: float) -> void:
 	wm.bottom_radius = r - 0.35
 	wm.height = 0.02
 	wm.radial_segments = 8
-	wm.material = terrain.lake_material
+	wm.material = terrain.fountain_material
 	water.mesh = wm
 	water.position = p + Vector3(0, 0.62, 0)
 	add_child(water)
@@ -268,6 +259,7 @@ func _fountain(p: Vector3, r: float) -> void:
 	dm.material = jm
 	jet.mesh = dm
 	jet.position = p + Vector3(0, 2.5, 0)
+	jet.add_to_group("fountain_jets")   # coupés quand la fontaine gèle (world/waters.gd)
 	add_child(jet)
 
 

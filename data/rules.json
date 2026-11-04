@@ -215,6 +215,123 @@
 	  "actions": [
 		{ "type": "patrol", "drone": "event.drone_id" }
 	  ]
+	},
+	{
+	  "name": "Tempête : arbre tombé en travers d'une piste, envoyer les bûcherons",
+	  "on": "track_blocked",
+	  "actions": [
+		{ "type": "log", "message": "Piste DFCI barrée par un arbre déraciné : la scierie envoie une équipe de bûcherons", "level": "warn" },
+		{ "type": "clear_track", "blockage": "event.blockage_id", "delay": 2 }
+	  ]
+	},
+	{
+	  "name": "Tempête : bilan des dégâts",
+	  "on": "storm_damage",
+	  "conditions": [
+		{ "field": "event.uprooted", "op": ">", "value": 0 }
+	  ],
+	  "actions": [
+		{ "type": "log", "message": "Tempête (rafales {wind_gust} m/s) : {uprooted} arbre(s) déraciné(s), {world.blocked_tracks} piste(s) barrée(s)", "level": "warn" }
+	  ]
+	},
+	{
+	  "name": "Risque feu très sévère : alerte",
+	  "on": "fire_danger_changed",
+	  "conditions": [
+		{ "field": "event.level", "op": ">=", "value": 3 }
+	  ],
+	  "actions": [
+		{ "type": "log", "message": "Risque feu {name} : combustible à {fuel_moisture} % d'eau, vigilance renforcée", "level": "warn" }
+	  ]
+	},
+	{
+	  "name": "Orage sec : la foudre frappe une végétation sèche",
+	  "on": "lightning_strike",
+	  "conditions": [
+		{ "field": "world.fire_danger", "op": ">=", "value": 2 }
+	  ],
+	  "actions": [
+		{ "type": "log", "message": "Foudre sur une végétation sèche (risque {world.fire_danger_name}) : surveiller l'impact", "level": "warn" }
+	  ]
+	},
+	{
+	  "name": "Vol interdit : prévenir et engager les pompiers si un feu est en cours",
+	  "on": "flight_restricted",
+	  "actions": [
+		{ "type": "log", "message": "Drones de {role} cloués au sol : {reason}", "level": "warn" }
+	  ]
+	},
+	{
+	  "name": "Vol interdit pendant un incendie : renforts pompiers",
+	  "on": "flight_restricted",
+	  "conditions": [
+		{ "field": "event.role", "op": "==", "value": "action" },
+		{ "field": "world.fire_active", "op": "==", "value": true }
+	  ],
+	  "actions": [
+		{ "type": "log", "message": "Les drones d'action ne peuvent plus contenir le feu : la caserne engage tous ses fourgons", "level": "warn" },
+		{ "type": "dispatch_firefighters", "count": 2, "target": "world.fire_position" }
+	  ]
+	},
+	{
+	  "name": "Vol de nouveau autorisé : la surveillance reprend sa ronde",
+	  "on": "flight_allowed",
+	  "conditions": [
+		{ "field": "event.role", "op": "==", "value": "surveillance" }
+	  ],
+	  "actions": [
+		{ "type": "log", "message": "Vent retombé : les drones de surveillance redécollent", "level": "info" },
+		{ "type": "patrol", "drone": "surveillance" }
+	  ]
+	},
+	{
+	  "name": "Vol de nouveau autorisé pendant un incendie : les drones d'action repartent",
+	  "on": "flight_allowed",
+	  "conditions": [
+		{ "field": "event.role", "op": "==", "value": "action" },
+		{ "field": "world.fire_active", "op": "==", "value": true }
+	  ],
+	  "actions": [
+		{ "type": "log", "message": "Vol autorisé : les drones d'action retournent contenir le feu", "level": "info" },
+		{ "type": "dispatch", "role": "action", "count": 3, "target": "world.fire_position", "min_battery": 35 }
+	  ]
+	},
+	{
+	  "name": "Aucun point d'eau utilisable : retour base",
+	  "on": "refill_impossible",
+	  "actions": [
+		{ "type": "log", "message": "{drone_id} : impossible de remplir (points d'eau gelés ou bassin vide), retour base", "level": "warn" },
+		{ "type": "return_base", "drone": "event.drone_id" }
+	  ]
+	},
+	{
+	  "name": "Verglas : alerte",
+	  "on": "road_icy",
+	  "actions": [
+		{ "type": "log", "message": "Verglas ({temperature} °C, adhérence {grip}) : les secours rouleront au pas", "level": "warn" }
+	  ]
+	},
+	{
+	  "name": "Incendie près d'un parc de loisirs : les gardes forestiers évacuent le public",
+	  "on": "park_evacuation",
+	  "actions": [
+		{ "type": "log", "message": "Feu à {distance} m du parc de loisirs : {visitors} visiteur(s), les gardes forestiers partent évacuer", "level": "warn" },
+		{ "type": "evacuate_park", "park": "event.park", "count": 1 }
+	  ]
+	},
+	{
+	  "name": "Parc évacué : bilan",
+	  "on": "park_evacuated",
+	  "actions": [
+		{ "type": "log", "message": "Parc de loisirs évacué : {evacuated} personne(s) mises à l'abri", "level": "info" }
+	  ]
+	},
+	{
+	  "name": "Tombée de la nuit",
+	  "on": "nightfall",
+	  "actions": [
+		{ "type": "log", "message": "Nuit tombée ({world.clock}) : éclairage public allumé, les drones volent aux capteurs", "level": "info" }
+	  ]
 	}
   ]
 }

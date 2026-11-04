@@ -27,9 +27,10 @@ S'ils manquent : `python tools/download_assets.py`, puis ouvrir le projet dans G
 | F | Départ de feu aléatoire |
 | Maj + clic gauche | Allumer un feu à l'endroit visé |
 | ← / → · ↑ / ↓ | Direction · force du vent |
-| H · J | Pluie on/off · Neige on/off |
+| H · J | Pluie on/off · Neige on/off (avec l'intensité choisie dans le panneau MÉTÉO) |
+| T | Avancer l'horloge d'une heure |
 | L | Étiquettes 3D des drones et camions on/off |
-| Panneau MÉTÉO (à droite) | Boutons pluie / neige (durée réglable), curseurs vitesse et direction du vent, préréglages Calme / Brise / Vent fort / Tempête |
+| Panneau MÉTÉO (à droite) | Boutons pluie / neige, intensité (bruine, pluie, averse, orage), durée, curseurs vitesse et direction du vent, préréglages Calme / Brise / Vent fort / Tempête, heure, compression du temps (durée réelle d'une heure simulée), écart de température |
 | Espace · + / - | Pause · vitesse de simulation (x0.5 à x8) |
 | Tab | Éditeur de règles (Échap pour fermer) |
 | N | Nouvelle carte (graine aléatoire) |
@@ -41,11 +42,18 @@ S'ils manquent : `python tools/download_assets.py`, puis ouvrir le projet dans G
 scripts/
   main.gd                      assemble le monde, les drones et les systèmes
   autoload/event_bus.gd        bus d'événements global (signaux)
-  autoload/game_state.gd       config, météo, références partagées
+  autoload/game_state.gd       config, météo (pluie, neige, vent), références partagées
+  autoload/weather.gd          environnement : horloge jour/nuit, soleil et lune, température, humidité
+                               de l'air, rafales, intensité des précipitations, neige au sol, surfaces
+                               mouillées, foudre, risque feu (paramètres : data/world_states.json)
   world/terrain.gd             terrain procédural (bruit), lac, zones
   world/city.gd                ville procédurale (rues, immeubles, parcs)
-  world/forest.gd              forêt + simulation d'incendie (automate cellulaire)
-  world/road_network.gd        graphe routier : rues, route d'accès, pistes forestières (DFCI)
+  world/forest.gd              forêt + incendie (automate cellulaire), humidité des combustibles,
+                               brandons, foudre, arbres cassés / déracinés par la tempête
+  world/road_network.gd        graphe routier : rues, route d'accès, pistes forestières (DFCI), pistes barrées
+  world/waters.gd              plans d'eau : température de l'eau, glace, niveau du bassin DFCI, fontaines
+  world/park_visitors.gd       visiteurs des parcs de loisirs (affluence, activités, évacuation en cas de feu)
+  render/wind_details.gd       drapeaux, manche à air, balançoires, hamacs et fontaines animés par le vent
   world/city_life.gd           circulation automobile + piétons
   firefighters/fire_station.gd caserne : bâtiment, engagement des camions
   firefighters/fire_truck.gd   fourgon pompe-tonne (citerne, équipage, lances)
@@ -56,13 +64,16 @@ scripts/
   orchestration/external_bridge.gd   pont WebSocket vers n8n / Python
   ui/hud.gd                    supervision + éditeur de règles
   camera/free_camera.gd        caméra libre / suivi
-  render/atmosphere.gd         ciel HDRI, soleil, illumination globale, brouillard, transitions météo
-  render/look.gd               bibliothèque de matériaux PBR (textures assets/)
-  render/vegetation.gd         modèles de pins et de feuillus, matériau de feuillage
-  render/models.gd             voiture, pièces de personnage
-  render/shaders/*.gdshader    sol, eau, feuillage, façades, chaussée, flammes, fumée
+  render/atmosphere.gd         ciel jour/nuit (soleil, lune, étoiles, nuages de la photo HDRI), illumination
+                               globale, brouillard, éclairs, transitions météo
+  render/night_lights.gd       éclairage nocturne : lampadaires, fenêtres, phares
+  render/look.gd               bibliothèque de matériaux PBR (textures assets/) et uniformes globaux
+  render/vegetation.gd         modèles de pins, feuillus et palmiers, matériaux feuillage et écorce
+  render/models.gd             voiture, pièces de personnage, phares
+  render/shaders/*.gdshader    sol, eau, feuillage, écorce, vent dans les arbres, façades, chaussée, flammes, fumée
 data/
   config.json                  paramètres (graine, drones, feu, vent, pont)
+  world_states.json            catalogue des états du monde (environnement, combustibles, arbres, nuit)
   rules.json                   règles par défaut
   scenarios/feu_de_foret.json  scénario de démonstration
   scenarios/vide.json          bac à sable sans événement
@@ -116,14 +127,40 @@ rechargé aux lancements suivants), **Règles par défaut** (revient à `data/ru
 | `fire_engaged` | drone d'action arrivé sur le feu | idem + `position` |
 | `fire_lost` | surveillance en orbite qui ne voit plus de feu depuis 6 s alors qu'un incendie est encore actif | idem |
 | `wind_changed` | météo | `speed`, `direction_deg` |
-| `rain_started` · `rain_stopped` · `snow_started` · `snow_stopped` | météo | `duration` (0 = illimitée) |
+| `rain_started` · `rain_stopped` · `snow_started` · `snow_stopped` | météo | `duration` (0 = illimitée), `intensity` |
+| `nightfall` · `daybreak` | horloge (le soleil passe sous / au-dessus de l'horizon) | `hour`, `day` |
+| `time_set` | horloge réglée (curseur, touche T, action `set_time`) | `hour` |
+| `fire_danger_changed` | risque feu (0 faible … 4 exceptionnel) | `level`, `name`, `fuel_moisture` (%) |
+| `ignition_failed` | forêt : départ de feu refusé (trop humide, neige, arrosé) | `position`, `reason`, `moisture` (%) |
+| `spot_fire` | forêt : brandons, saute de feu sous le vent | `position`, `distance` (m) |
+| `lightning_strike` | orage : impact de foudre | `position` |
+| `storm_damage` | tempête : bilan toutes les 10 s | `broken`, `uprooted`, `total_broken`, `total_uprooted`, `wind_gust` |
+| `track_blocked` · `track_cleared` | arbre déraciné en travers d'une piste / piste dégagée | `blockage_id`, `position`, `blocked_tracks` |
+| `lumberjacks_clearing` · `lumberjacks_cleared` | grumier en mission de dégagement | `unit_id`, `state`, `mission`, `blockage_id` |
+| `flight_restricted` · `flight_allowed` | conditions de vol d'un type de drone (rafales, orage, givrage) | `role`, `reason`, `wind_gust` |
+| `drone_weather_return` | drone qui rentre automatiquement (limite de vol dépassée) | idem drone + `reason` |
+| `refill_impossible` | drone d'action sans point d'eau utilisable (gel, bassin vide) | idem drone |
+| `water_frozen` · `water_thawed` | plan d'eau pris par la glace / libéré | `water`, `index`, `ice_cm`, `usable_points` |
+| `basin_low` · `basin_refilled` · `basin_empty` | niveau du bassin DFCI | `level_pct`, `usable_points` |
+| `road_state_changed` · `road_icy` | chaussée sèche / mouillée / enneigée / verglacée | `state`, `grip`, `temperature` |
+| `tracks_muddy` | pistes praticables / boueuses / très boueuses | `state`, `mud` |
+| `lumber_suspended` · `lumber_resumed` | coupes suspendues (pistes très boueuses) / reprises | `reason` |
+| `lumber_work_paused` · `lumber_work_resumed` | bûcherons à l'arrêt (rafales > 14 m/s, orage) / reprise | `reason` |
+| `park_evacuation` | incendie à moins de 350 m d'un parc de loisirs | `park`, `visitors`, `distance`, `position` |
+| `park_evacuated` · `park_reopened` | parc vidé de ses visiteurs / rouvert une fois le feu éteint | `park`, `evacuated` |
 | `scenario_step` | scénario | `t`, `type` |
 | tout autre nom | action `emit` | libre |
 
 ### État du monde (`world.xxx`)
 
 `time`, `fire_active`, `fire_position`, `burning_cells`, `burnt_cells`, `wind_speed`,
-`wind_dir_deg`, `raining`, `snowing`, `available_action_drones`, `observing_drones`, `available_fire_trucks`, `engaged_fire_trucks`.
+`wind_dir_deg`, `raining`, `snowing`, `available_action_drones`, `observing_drones`, `available_fire_trucks`, `engaged_fire_trucks`,
+`blocked_tracks`, `trees_broken`, `trees_uprooted`, et l'environnement : `hour`, `day`, `clock` (« 14:05 »), `is_night`,
+`sun_elevation`, `temperature` (°C), `humidity` (%), `wind_gust`, `precipitation` (`aucune`, `bruine`, `pluie`, `averse`, `orage`),
+`rain_mm_h`, `snow_depth_cm`, `ground_wetness`, `fuel_moisture` (% d'eau des combustibles), `fire_danger` (0 à 4), `fire_danger_name`,
+`road_state`, `road_grip`, `track_state`, `track_mud`, `visibility`, `flight_allowed_surveillance`, `flight_allowed_action`,
+`flight_reason_surveillance`, `flight_reason_action`, `lake_ice_cm`, `basin_ice_cm`, `basin_level_pct`, `usable_water_points`,
+`park_visitors`, `parks_evacuating`, `visitors_evacuated`, `lumber_stopped`.
 
 ### Actions
 
@@ -140,7 +177,12 @@ rechargé aux lancements suivants), **Règles par défaut** (revient à `data/ru
 | `log` | `message`, `level` (`info`, `warn`, `rule`) |
 | `ignite` | `position` (`"random"` ou coordonnées) |
 | `set_wind` | `speed`, `direction_deg` (0 = vers l'Est, 90 = Sud, 180 = Ouest/ville) |
-| `rain` · `stop_rain` · `snow` · `stop_snow` | `duration` |
+| `rain` · `stop_rain` · `snow` · `stop_snow` | `duration`, `intensity` (`bruine`, `pluie`, `averse`, `orage`) |
+| `set_time` | `hour` (heure solaire, 0 à 24) |
+| `set_time_scale` | `minutes_per_hour` : durée réelle d'une heure simulée |
+| `set_temperature` | `offset` : écart (°C) par rapport au cycle normal (canicule, vague de froid) |
+| `clear_track` | `blockage` (`"event.blockage_id"` ; absent = toutes les pistes barrées) — envoie un grumier dégager l'arbre tombé |
+| `evacuate_park` | `park` (`"event.park"`), `count` — gardes forestiers (police à défaut) envoyés évacuer le public d'un parc |
 | `dispatch_firefighters` | `count` (camions disponibles), `target`, ou `unit` (`"FPT-1"`, `"event.unit_id"`) |
 | `recall_firefighters` · `refill_fire_truck` | `unit` (`"all"` par défaut) — retour caserne (remplissage automatique) |
 | `emit` | `event`, `data` — déclenche un événement personnalisé (enchaîner des règles) |
@@ -183,7 +225,83 @@ Une chronologie d'actions (même vocabulaire que les règles) déclenchées à `
   { "t": 60, "type": "set_wind", "speed": 10, "direction_deg": 180 },
   { "t": 120, "type": "rain", "duration": 30 } ] }
 ```
-Choisir le scénario dans `data/config.json` → `"scenario"`.
+Choisir le scénario dans `data/config.json` → `"scenario"`. `scenarios/orage_tempete_nuit.json`
+montre l'environnement : averse, orage et foudre, tempête qui couche des arbres sur les pistes, tombée de la nuit.
+
+## États du monde (`data/world_states.json`)
+
+Chaque élément du monde a des états concrets, calculés à partir de l'environnement. Le catalogue
+`data/world_states.json` rassemble tous leurs paramètres (une copie dans `user://world_states.json`
+est prioritaire). Il est relu à chaque nouvelle simulation : une simulation relancée (touche N)
+repart à l'heure de départ, avec un sol sec, sans neige et sans dégâts de tempête.
+
+- **Temps compressé** : 1 h simulée = `horloge.minutes_reelles_par_heure` minute(s) (1 par défaut,
+  réglable en jeu). Toutes les durées du catalogue sont en heures simulées.
+- **Jour et nuit** : soleil et lune calculés pour la latitude et la date (`horloge`), aube et crépuscule
+  orangés, nuit étoilée, adaptation de l'œil. La nuit : fenêtres allumées selon l'heure, lampadaires,
+  phares des voitures et des véhicules de service.
+- **Air** : température journalière (minimum à l'aube, maximum l'après-midi, amplitude réduite par les
+  nuages, rafraîchie par la pluie), humidité relative tirée d'un point de rosée (haute la nuit, basse
+  l'après-midi), rafales.
+- **Précipitations** : bruine, pluie, averse, orage (foudre). La neige s'accumule (cm), fond selon la
+  température et le soleil, et son eau de fonte humidifie les sols.
+- **Surfaces** : sol, feuillage et écorce se mouillent puis sèchent à des vitesses différentes (le
+  feuillage sèche vite, l'écorce lentement) ; soleil, vent, chaleur et air sec accélèrent le séchage.
+- **Arbres** : flexion de tout l'arbre au vent (tronc et couronne solidaires, rafales qui parcourent la
+  forêt, frémissement des feuilles), feuilles et écorce mouillées (assombries, brillantes, coulures),
+  neige sur les branches. Tempête : branches cassées (couronne éclaircie, arbre penché) puis
+  déracinement (l'arbre tombe sous le vent avec sa motte).
+- **Combustibles** (par cellule de 5 m) : humidité de l'herbe (1 h), de la litière (10 h) et du sol (60 h),
+  qui tendent vers l'humidité d'équilibre (température + humidité de l'air). Au-dessus du seuil
+  d'extinction (30 %), **aucun départ de feu possible** : après une pluie, sous la neige et à la fonte.
+  En dessous, la propagation est freinée par l'humidité. Ordres de grandeur : pluie de 40 min →
+  forêt ininflammable ~2 à 3 h ; averse ou orage → ~1 jour ; bruine → jamais saturante.
+- **Feu** : brandons par vent fort (saute de feu sous le vent), foudre sur végétation sèche, forte
+  pluie qui noie des foyers, risque feu (faible → exceptionnel) affiché et exposé aux règles.
+- **Pistes barrées** : un arbre déraciné en travers d'une piste DFCI bloque le passage. Pompiers,
+  gardes et police font un détour (ou attendent) ; la règle par défaut envoie un grumier : l'équipe
+  ébranche et tronçonne l'arbre, charge les grumes (vendues à la scierie), et la piste est rouverte.
+
+- **Eau** (lot 2) : vagues poussées par le vent réel (clapot, moutons d'écume au-delà de ~8 m/s),
+  impacts de pluie selon l'intensité. Chaque plan d'eau a sa température (le bassin peu profond se
+  refroidit vite, le lac lentement) ; sous 0 °C, la glace prend depuis les berges et épaissit, puis
+  fond. Au-delà de 3 cm de glace, les drones ne peuvent plus y puiser : ils vont au point d'eau libre
+  le plus proche. Le **bassin DFCI** se vide à chaque remplissage de drone et se remplit avec la pluie.
+  Les jets des fontaines s'arrêtent au gel.
+- **Routes** (lot 2) : adhérence sec 0,8 · mouillé 0,5 · neige 0,25 · **verglas** 0,1 (chaussée mouillée
+  qui gèle). Pistes en terre : **boue** après une forte pluie ; « très boueuse » → coupes de bois
+  suspendues.
+- **Véhicules** (lot 2) : vitesse et freinage selon l'adhérence (même distance d'arrêt), la visibilité
+  (averse, neige, brume, pistes de nuit) et la boue ; les 4x4 (pompiers, gardes) passent mieux que la
+  police, les braconniers et les grumiers. Phares allumés aussi de jour par mauvais temps.
+- **Drones** (lot 2) : le vent réduit la vitesse sol face au vent (augmente vent arrière), fait pencher
+  le drone, secoue (turbulence) et vide la batterie plus vite ; le froid réduit la capacité des
+  batteries (~ -30 % à -10 °C). L'eau larguée dérive : le drone vise au vent du foyer. Pluie, neige
+  et brume réduisent la portée des capteurs (la nuit, la caméra thermique voit toujours le feu, moins
+  bien les personnes). **Limites de vol** : rafales > 10 m/s (surveillance) ou > 15 m/s (action),
+  orage, givrage → décollage refusé, retour automatique à la base ; reprise quand les rafales restent
+  sous 85 % de la limite pendant 0,3 h. Les règles par défaut engagent alors les pompiers et relancent
+  les drones à la reprise.
+
+- **Piétons de la ville** (lot 3) : leur nombre suit l'heure (rues animées le jour, ~20 % dehors vers
+  3 h) et la météo (~30 % sous une averse) ; ils sortent ou rentrent loin de la caméra. Sous la pluie,
+  parapluies ouverts et pas pressé, vêtements assombris ; sur sol glissant, pas prudent.
+- **Personnes au travail** (lot 3) : tout le monde marche moins vite dans la boue, la neige, sur le
+  verglas. Les bûcherons arrêtent l'abattage au-delà de 14 m/s de rafales ou sous un orage, et
+  reprennent après 0,2 h de calme. Le jet des lances des pompiers est déporté par le vent (portée
+  réduite face au vent, allongée vent arrière). Les braconniers viennent plus souvent la nuit et par
+  ciel couvert (pluie comprise).
+- **Visiteurs des parcs de loisirs** (lot 3) : familles et promeneurs, surtout l'après-midi par beau
+  temps (personne la nuit ni sous la pluie). Ils s'assoient sur les bancs, aux tables, sur les nappes et
+  les transats, s'allongent dans les hamacs ; les enfants se balancent et jouent. Un incendie à moins de
+  350 m déclenche `park_evacuation` : une partie part d'elle-même, la règle par défaut envoie les gardes
+  forestiers qui font sortir les autres ; un visiteur à moins de 45 m d'un foyer s'enfuit en courant.
+- **Détails au vent** (lot 3) : drapeaux de la caserne, du commissariat et de la maison forestière
+  (pendants par calme, déployés et claquant par vent fort), manche à air de la base des drones,
+  balançoires et hamacs qui oscillent, jets des fontaines emportés.
+
+Si vous aviez sauvegardé vos règles depuis l'éditeur (`user://rules.json`), les nouvelles règles par
+défaut (pistes barrées, tempête, risque feu, nuit, limites de vol, gel, évacuation des parcs) n'y sont pas : « Règles par défaut » les recharge.
 
 ## Orchestrateur externe (n8n ou Python)
 

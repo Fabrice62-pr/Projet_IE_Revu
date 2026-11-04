@@ -1,0 +1,17 @@
+{
+  "name": "Orage, tempête et nuit",
+  "description": "Après-midi chaud et sec, départ de feu ; une averse le freine et rend la forêt ininflammable ; un orage apporte la foudre ; une tempête couche des arbres sur les pistes (les bûcherons viennent les dégager) ; la nuit tombe.",
+  "events": [
+	{ "t": 1,   "type": "set_time", "hour": 15.0 },
+	{ "t": 2,   "type": "log", "message": "Scénario : après-midi caniculaire, un départ de feu est prévu d'ici 20 s." },
+	{ "t": 2,   "type": "set_temperature", "offset": 5 },
+	{ "t": 20,  "type": "ignite", "position": "random" },
+	{ "t": 90,  "type": "rain", "duration": 50, "intensity": "averse" },
+	{ "t": 150, "type": "ignite", "position": "random" },
+	{ "t": 170, "type": "set_wind", "speed": 14, "direction_deg": 200 },
+	{ "t": 180, "type": "rain", "duration": 40, "intensity": "orage" },
+	{ "t": 230, "type": "set_wind", "speed": 25, "direction_deg": 210 },
+	{ "t": 290, "type": "set_wind", "speed": 6, "direction_deg": 180 },
+	{ "t": 300, "type": "set_temperature", "offset": 0 }
+  ]
+}

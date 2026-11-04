@@ -44,6 +44,15 @@ var ped_leg_mm: MultiMesh
 var ped_arm_mm: MultiMesh
 var peds_by_block := {}        # îlot -> piétons qui en font le tour (fixe après création)
 var cam_pos := Vector3.ZERO
+var brake := BRAKE              # freinage réel : réduit par une chaussée glissante
+var ped_pace := 1.0             # allure des piétons : pressée sous la pluie, prudente sur sol glissant
+var umb_mm: MultiMesh           # parapluies
+var presence_t := 0.0
+var umbrellas_open := false
+var wet_level := -1.0           # dernier assombrissement appliqué aux vêtements
+const UMB_COLORS := [Color(0.03, 0.03, 0.035), Color(0.05, 0.08, 0.2), Color(0.45, 0.05, 0.06), Color(0.55, 0.48, 0.36),
+	Color(0.12, 0.25, 0.15), Color(0.6, 0.6, 0.62)]
+var road_speed := 1.0           # facteur de vitesse (Weather.speed_factor)
 var tick := 0
 
 
@@ -82,6 +91,10 @@ class Ped:
 	var height := 1.0
 	var block_key := Vector2i.ZERO
 	var idle := false          # attend au coin de la rue (immobile)
+	var presence := 0.0        # seuil de sortie : dehors si la fréquentation (heure, météo) le dépasse
+	var hidden := false        # rentré chez lui (ni simulé ni dessiné)
+	var umbrella := false      # possède un parapluie (ouvert sous la pluie)
+	var umb_color := Color.BLACK
 	var drawn := false
 	var lod := 0               # décalage du pas de simulation lointaine
 
@@ -182,7 +195,7 @@ func _log_truck_near(p: Vector2, radius: float) -> bool:
 
 
 func _update_car(c: Car, dt: float) -> void:
-	var target := c.max_speed
+	var target := c.max_speed * road_speed   # chaussée mouillée, enneigée ou verglacée, visibilité
 	# on se range pour les pompiers, sauf au milieu d'un carrefour : on le libère d'abord
 	var yielding := not c.crossing and _truck_near(c.pos, 24.0)
 	var want_lat := PULL_OVER if yielding else LANE
@@ -196,7 +209,7 @@ func _update_car(c: Car, dt: float) -> void:
 		# véhicule devant sur la même voie : vitesse qui permet de s'arrêter à temps
 		var gap := _gap_ahead(c, ln)
 		if gap < INF:
-			target = minf(target, sqrt(2.0 * BRAKE * maxf(gap - GAP, 0.0)))
+			target = minf(target, sqrt(2.0 * brake * maxf(gap - GAP, 0.0)))
 		# fin de voie : demander le carrefour
 		if c.s >= ln - 0.05:
 			c.s = ln
@@ -215,7 +228,7 @@ func _update_car(c: Car, dt: float) -> void:
 				target = 0.0
 		elif c.s > ln - 6.0:
 			target = minf(target, 6.0)   # on ralentit à l'approche du carrefour
-	c.speed = move_toward(c.speed, target, dt * (BRAKE if target < c.speed else 3.5))
+	c.speed = move_toward(c.speed, target, dt * (brake if target < c.speed else 3.5 * road_speed))
 	if c.crossing:
 		var seg_len := maxf(c.cross_from.distance_to(c.cross_to), 0.1)
 		c.cross_t += c.speed * dt / seg_len
@@ -313,6 +326,9 @@ func _dress(p: Ped) -> void:
 	p.trousers = TROUSERS[rng.randi() % TROUSERS.size()]
 	p.hair = HAIR[rng.randi() % HAIR.size()]
 	p.height = rng.randf_range(0.92, 1.08)   # 1,60 m à 1,90 m
+	p.presence = rng.randf()
+	p.umbrella = rng.randf() < float(Weather.val("personnes.parapluie", 0.85))
+	p.umb_color = UMB_COLORS[rng.randi() % UMB_COLORS.size()]
 
 
 ## Petits groupes (1 à 3 personnes) qui attendent au bord du trottoir, à l'angle des
@@ -376,7 +392,7 @@ func _update_ped(p: Ped, dt: float, same_block: Array) -> void:
 		return
 	if rng.randf() < dt * 0.02:
 		p.pause_t = rng.randf_range(2.0, 6.0)   # regarde une vitrine, attend quelqu'un...
-	var target := p.speed
+	var target := p.speed * ped_pace
 	var per := _perimeter(p.rect)
 	for o in same_block:
 		if o == p or o.dirn != p.dirn or o.inset != p.inset:
@@ -399,6 +415,8 @@ func _update_ped(p: Ped, dt: float, same_block: Array) -> void:
 func _physics_process(dt: float) -> void:
 	if dt <= 0.0:
 		return
+	road_speed = Weather.speed_factor("city")
+	brake = BRAKE * clampf(Weather.road_grip() / float(Weather.val("routes.adherence.sec", 0.8)), 0.15, 1.0)
 	lanes.clear()
 	for c in cars:
 		var k := _lane_key(c.a, c.b)
@@ -412,6 +430,8 @@ func _physics_process(dt: float) -> void:
 	for key in peds_by_block:
 		var group: Array = peds_by_block[key]
 		for p in group:
+			if p.hidden:
+				continue
 			var dx: float = p.pos.x - cam_pos.x
 			var dz: float = p.pos.y - cam_pos.z
 			if dx * dx + dz * dz < near2:
@@ -420,12 +440,50 @@ func _physics_process(dt: float) -> void:
 				_update_ped(p, dt * FAR_STEP, group)   # loin de la caméra : pas plus grand, moins souvent
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		cam_pos = cam.global_position
+	presence_t -= delta
+	if presence_t <= 0.0:
+		presence_t = 1.0
+		_update_presence()
 	_draw_cars()
 	_draw_peds()
+
+
+## Fréquentation des trottoirs (heure, météo, data/world_states.json -> personnes) : un piéton
+## ne sort ou ne rentre que loin de la caméra, pour ne jamais « apparaître » sous nos yeux.
+## Sous la pluie : parapluies ouverts et pas pressé ; sur sol glissant : pas prudent.
+func _update_presence() -> void:
+	var target := Weather.pedestrian_presence()
+	var far2 := 70.0 * 70.0
+	var raining: bool = GameState.raining and Weather.rain_mm_h > 0.3
+	ped_pace = (float(Weather.val("personnes.allure_pluie", 1.25)) if raining else 1.0) \
+		* clampf(sqrt(Weather.road_grip() / float(Weather.val("routes.adherence.sec", 0.8))), float(Weather.val("personnes.allure_glissant_min", 0.6)), 1.0)
+	var refresh := raining != umbrellas_open
+	umbrellas_open = raining
+	for p in peds:
+		var out: bool = p.presence < target
+		var dx: float = p.pos.x - cam_pos.x
+		var dz: float = p.pos.y - cam_pos.z
+		if out == p.hidden and dx * dx + dz * dz > far2:
+			p.hidden = not out
+			p.drawn = false
+		if refresh:
+			p.drawn = false
+	# vêtements assombris par la pluie
+	var wet := snappedf(Weather.ground_water if raining or Weather.ground_water > 0.3 else 0.0, 0.25)
+	if wet != wet_level:
+		wet_level = wet
+		var k := 1.0 - float(Weather.val("personnes.vetements_mouilles", 0.3)) * wet
+		for i in peds.size():
+			var p: Ped = peds[i]
+			ped_body_mm.set_instance_color(i, p.clothes * k)
+			ped_arm_mm.set_instance_color(i * 2, p.clothes * k)
+			ped_arm_mm.set_instance_color(i * 2 + 1, p.clothes * k)
+			ped_leg_mm.set_instance_color(i * 2, p.trousers * k)
+			ped_leg_mm.set_instance_color(i * 2 + 1, p.trousers * k)
 
 
 func _basis_from(h: Vector2) -> Basis:
@@ -445,8 +503,18 @@ func _draw_cars() -> void:
 ## Silhouette humaine (1,75 m) : jambes et bras articulés, balancement opposé.
 func _draw_peds() -> void:
 	var near2 := NEAR * NEAR
+	var zero := Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -100, 0))
 	for k in peds.size():
 		var p: Ped = peds[k]
+		if p.hidden:
+			if not p.drawn:   # rentré : instances repliées hors de vue
+				p.drawn = true
+				for mm in [ped_body_mm, ped_head_mm, ped_hair_mm, umb_mm]:
+					mm.set_instance_transform(k, zero)
+				for side in 2:
+					ped_leg_mm.set_instance_transform(k * 2 + side, zero)
+					ped_arm_mm.set_instance_transform(k * 2 + side, zero)
+			continue
 		if p.drawn:
 			if p.idle:
 				continue   # immobile : déjà en place
@@ -472,8 +540,19 @@ func _draw_peds() -> void:
 			var hip := o + Vector3(0, 0.9 * sc, 0) + bas * Vector3(0.09 * sgn * sc, 0, 0) + up
 			ped_leg_mm.set_instance_transform(k * 2 + side, _xf(lb, Vector3(0.15, 0.43, 0.15) * sc, hip))
 			var ab := bas * Basis(Vector3.RIGHT, -swing * sgn * 0.8) * Basis(Vector3.FORWARD, 0.06 * sgn)
+			var holding: bool = umbrellas_open and p.umbrella and side == 0
+			if holding:   # bras droit levé : tient le manche du parapluie
+				ab = bas * Basis(Vector3.RIGHT, -1.25)
 			var shoulder := o + Vector3(0, 1.45 * sc, 0) + bas * Vector3(0.22 * sgn * sc, 0, 0) + up
 			ped_arm_mm.set_instance_transform(k * 2 + side, _xf(ab, Vector3(0.1, 0.33, 0.1) * sc, shoulder))
+		if umbrellas_open and p.umbrella:
+			# parapluie ouvert au-dessus de la tête, un peu incliné face au vent et à la marche
+			var w := GameState.wind_vector() * clampf(Weather.gust * 0.02, 0.0, 0.3)
+			var tilt := Basis(Vector3(-w.y, 0, w.x).normalized() if w.length() > 0.01 else Vector3.RIGHT, w.length())
+			umb_mm.set_instance_transform(k, Transform3D(tilt * bas * Basis.from_scale(Vector3.ONE * sc),
+				o + Vector3(0, 1.98 * sc, 0) + up + bas * Vector3(0.12 * sc, 0, -0.12 * sc)))
+		else:
+			umb_mm.set_instance_transform(k, zero)
 
 
 # ------------------------------------------------------------ visuel
@@ -529,5 +608,13 @@ func _build_visuals() -> void:
 	ped_hair_mm = _mm("PedHair", Models.hair_mesh(), peds.size(), hair, 0.7)
 	ped_leg_mm = _mm("PedLegs", Models.limb_mesh(), peds.size() * 2, legs)
 	ped_arm_mm = _mm("PedArms", Models.limb_mesh(), peds.size() * 2, arms)
+	var umbs: Array = []
+	for p in peds:
+		umbs.append(p.umb_color)
+	umb_mm = _mm("Umbrellas", Models.umbrella_mesh(), peds.size(), umbs, 0.6)
+	((get_node("Umbrellas") as MultiMeshInstance3D).material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED   # toile vue de dessous
+	var hidden0 := Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -100, 0))
+	for k in peds.size():
+		umb_mm.set_instance_transform(k, hidden0)
 	_draw_cars()
 	_draw_peds()

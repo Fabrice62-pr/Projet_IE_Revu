@@ -3,16 +3,19 @@ extends RefCounted
 ##  - conifère : étages de branches retombantes à bords irréguliers
 ##  - feuillu : houppier de plusieurs masses de feuillage bosselées
 ## Les maillages sont normalisés (y de -0.5 à 0.5, rayon 1) : la taille réelle est
-## donnée par la transformation de chaque instance (MultiMesh).
+## donnée par la transformation de chaque instance (MultiMesh). Les MultiMesh d'arbres
+## portent des données d'instance (wind_data) : flexion au vent et dégâts de tempête.
 
 const Look := preload("res://scripts/render/look.gd")
 const FOLIAGE_SHADER := preload("res://scripts/render/shaders/foliage.gdshader")
+const BARK_SHADER := preload("res://scripts/render/shaders/bark.gdshader")
 
 static var _conifer: ArrayMesh
 static var _broadleaf: ArrayMesh
 static var _palm: ArrayMesh
 static var _trunk: Mesh
 static var _foliage_mat: ShaderMaterial
+static var _trunk_mat: ShaderMaterial
 
 
 static func conifer_mesh() -> ArrayMesh:
@@ -153,8 +156,27 @@ static func trunk_mesh() -> Mesh:
 	return _trunk
 
 
+## Écorce : texture photo, flexion au vent solidaire de la couronne, tronc mouillé, calciné.
 static func trunk_material() -> Material:
-	return Look.pbr("bark", 1.2, Color(0.85, 0.8, 0.75), true)
+	if _trunk_mat:
+		return _trunk_mat
+	_trunk_mat = ShaderMaterial.new()
+	_trunk_mat.shader = BARK_SHADER
+	_trunk_mat.set_shader_parameter("bark_d", Look.tex("bark", "diff"))
+	_trunk_mat.set_shader_parameter("bark_n", Look.tex("bark", "nor"))
+	_trunk_mat.set_shader_parameter("bark_a", Look.tex("bark", "arm"))
+	return _trunk_mat
+
+
+## Souplesse au vent d'une essence (data/world_states.json -> arbres.flexibilite).
+static func flex(kind: String) -> float:
+	return float(Weather.val("arbres.flexibilite." + kind, {"pin": 0.9, "feuillu": 1.0, "palmier": 1.6}.get(kind, 1.0)))
+
+
+## Données d'instance lues par tree_wind.gdshaderinc : hauteur de l'origine de l'instance
+## au-dessus du pied (m), souplesse, inclinaison permanente (rad) et sa direction (rad).
+static func wind_data(pivot: float, flexibility: float, lean := 0.0, lean_dir := 0.0) -> Color:
+	return Color(pivot, flexibility, lean, fposmod(lean_dir, TAU) / TAU)
 
 
 static func foliage_material() -> ShaderMaterial:

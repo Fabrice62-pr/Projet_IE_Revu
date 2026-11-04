@@ -9,6 +9,10 @@ extends Node3D
 ##   en regrow_time s avant de pouvoir être coupé de nouveau.
 ## - À la scierie, les grumes déchargées sont sciées en planches, vendues au marché du bois.
 ## - Un incendie à moins de fire_flee_radius m d'un chantier : l'équipe évacue.
+## - Mission de dégagement (action « clear_track ») : un arbre déraciné par la tempête barre
+##   une piste forestière. Seule exception à la règle de la ceinture : le grumier rejoint la
+##   piste par les rues et le réseau DFCI, l'équipe tronçonne l'arbre, charge les grumes
+##   (vendues à la scierie) et la piste est rouverte.
 
 const TruckScript := preload("res://scripts/lumber/log_truck.gd")
 const PersonScript := preload("res://scripts/people/person.gd")
@@ -41,6 +45,13 @@ var reserved := {}              # arbre -> grumier
 var growing := {}               # arbre replanté -> croissance (0..1)
 var stump_slot := {}            # arbre -> instance de souche
 var fire_blocked := false       # aucun arbre accessible hors de portée d'un incendie
+var clear_queue: Array = []     # pistes barrées à dégager (id du blocage), dans l'ordre des demandes
+var clearing := {}              # id du blocage -> grumier en mission
+var trees_cleared := 0
+var mud_wait := false           # pistes très boueuses : coupes et dégagements suspendus
+var wind_stop := false          # vent fort ou orage : abattage arrêté (sécurité forestière)
+var wind_stop_reason := ""
+var _calm_h := 0.0
 var tick_acc := 0.0
 
 # réglages (data/config.json -> "lumber")
@@ -415,6 +426,155 @@ func _check_fire() -> void:
 			t.cmd_evacuate()
 
 
+# ------------------------------------------------------------ dégagement des pistes
+
+## Demande de dégagement (id < 0 : toutes les pistes barrées non encore prises en charge).
+func cmd_clear(id: int) -> void:
+	var ids: Array = forest.blocked_ids() if id < 0 else [id]
+	for b in ids:
+		if forest.blockage(b).is_empty():
+			EventBus.log_msg("Scierie : aucun arbre tombé n°%d à dégager" % b, "warn")
+		elif not (b in clear_queue) and not clearing.has(b):
+			clear_queue.append(b)
+			EventBus.log_msg("Scierie : mission de dégagement de piste enregistrée (arbre tombé n°%d)" % b, "cmd")
+	_dispatch_clearing()
+
+
+## Sécurité forestière : pas d'abattage ni de tronçonnage par vent fort (un arbre peut tomber
+## n'importe où, des branches cassent) ni sous un orage. Reprise après un délai de calme.
+func _check_wind(dt: float) -> void:
+	var stop_ms := float(Weather.val("personnes.bucherons.rafales_arret_ms", 14.0))
+	var why := ""
+	if bool(Weather.val("personnes.bucherons.orage_arret", true)) and GameState.raining and Weather.precip_kind == "orage":
+		why = "orage"
+	elif Weather.gust > stop_ms:
+		why = "rafales %.0f m/s" % Weather.gust
+	if why != "":
+		_calm_h = 0.0
+		if not wind_stop:
+			wind_stop = true
+			EventBus.log_msg("Bûcherons : chantiers arrêtés (%s), les équipes se mettent à l'abri" % why, "warn")
+			EventBus.emit_event("lumber_work_paused", {"reason": why})
+		wind_stop_reason = why
+	elif wind_stop:
+		if Weather.gust < float(Weather.val("personnes.bucherons.rafales_reprise_ms", 12.0)):
+			_calm_h += Weather.to_hours(dt)
+		else:
+			_calm_h = 0.0
+		if _calm_h >= float(Weather.val("personnes.bucherons.reprise_delai_h", 0.2)):
+			wind_stop = false
+			wind_stop_reason = ""
+			EventBus.log_msg("Bûcherons : vent retombé, reprise des chantiers")
+			EventBus.emit_event("lumber_work_resumed", {})
+
+
+## Pistes très boueuses : on annonce une fois la suspension des coupes.
+func note_mud_wait() -> void:
+	if not mud_wait:
+		mud_wait = true
+		EventBus.log_msg("Scierie : pistes et prés détrempés, coupes suspendues", "warn")
+		EventBus.emit_event("lumber_suspended", {"reason": "pistes très boueuses"})
+
+
+## Affecte les missions en attente aux grumiers libres à la scierie.
+func _dispatch_clearing() -> void:
+	if Weather.tracks_impassable():
+		if not clear_queue.is_empty():
+			note_mud_wait()
+		return
+	if mud_wait:
+		mud_wait = false
+		EventBus.log_msg("Scierie : pistes de nouveau praticables, reprise des coupes")
+		EventBus.emit_event("lumber_resumed", {})
+	for b in clear_queue.duplicate():
+		if forest.blockage(b).is_empty():
+			clear_queue.erase(b)
+			continue
+		var truck = null
+		for t in trucks:
+			if (t.state == "SCIERIE" or t.state == "ATTENTE") and t.mission == "":
+				truck = t
+				break
+		if truck == null:
+			return   # tous en coupe : la mission partira au retour d'un grumier
+		clear_queue.erase(b)
+		clearing[b] = truck
+		truck.cmd_clear(b)
+
+
+## Mission terminée : la piste est rouverte.
+func on_cleared(id: int) -> void:
+	clearing.erase(id)
+	trees_cleared += 1
+	forest.clear_blockage(id)
+
+
+## Mission interrompue (incendie à proximité) : elle repart en file d'attente.
+func requeue(id: int) -> void:
+	clearing.erase(id)
+	if not forest.blockage(id).is_empty() and not (id in clear_queue):
+		clear_queue.push_front(id)
+
+
+## Nœud de piste d'où le grumier attaque l'arbre : une extrémité d'un tronçon barré,
+## atteignable par le réseau sans franchir d'autre arbre tombé.
+func clearing_node(id: int, from_node: int) -> int:
+	var net: Node3D = forest.network
+	var reach: Dictionary = net.reachable(from_node)
+	var best := -1
+	var bd := INF
+	var bp: Vector2 = net.blockage_point(id)
+	for n in net.blockage_ends(id):
+		if reach.has(n) and (net.nodes[n] as Vector2).distance_to(bp) < bd:
+			bd = (net.nodes[n] as Vector2).distance_to(bp)
+			best = n
+	return best
+
+
+## Itinéraire par les rues et les pistes jusqu'au nœud `to` : sortie de la cour par le portail
+## est, rue au sud de la scierie, puis réseau routier (sans franchir d'arbre tombé).
+func route_via_network(from: Vector2, to: int) -> Array:
+	var net: Node3D = forest.network
+	var r: Array = []
+	var start_p := from
+	if in_yard(from):
+		var ex := lot.position.x + 25.0
+		if from.y > lot.position.y + 12.0 and from.x < lot.position.x + 22.0:
+			r.append([Vector2(lot.position.x + 23.5, from.y), "yard"])
+		r.append([Vector2(ex, lot.end.y - 1.0), "yard"])
+		r.append([Vector2(ex, block.end.y), "yard"])
+		start_p = Vector2(ex, city.road_zs[city.rows])
+		r.append([start_p, "street"])
+	for start in net.nodes_by_distance(start_p, 4):
+		if net.leg_blocked(start_p, net.nodes[start]):
+			continue
+		var ids: Array = net.path(start, to)
+		if ids.is_empty():
+			continue
+		for id in ids:
+			r.append([net.nodes[id], "city" if net.kinds[id] == "city" else "track"])
+		return r
+	return []
+
+
+## Retour à la scierie par le réseau routier (depuis une piste forestière), puis la rue et le portail ouest.
+func route_home_via_network(from: Vector2) -> Array:
+	var net: Node3D = forest.network
+	var nx := lot.position.x + 4.0
+	var street_p := Vector2(nx, city.road_zs[city.rows])
+	var goal: int = net.nearest_node(street_p, ["city"])
+	var r := route_via_network(from, goal)
+	if r.is_empty():
+		return route_home(from)   # (cas improbable) aucun chemin : par la campagne
+	r.append([street_p, "city"])
+	r.append([Vector2(nx, block.end.y), "street"])
+	r.append([Vector2(nx, lot.end.y - 1.0), "yard"])
+	var bay := _free_bay()
+	r.append([Vector2(nx, bay.y), "yard"])
+	r.append([bay, "yard"])
+	return r
+
+
 # ------------------------------------------------------------ scierie et marché
 
 func deliver_log() -> void:
@@ -440,8 +600,10 @@ func _physics_process(dt: float) -> void:
 		return
 	tick_acc += dt
 	if tick_acc >= 1.0:
+		_check_wind(tick_acc)
 		_tick_growth(tick_acc)
 		_check_fire()
+		_dispatch_clearing()
 		tick_acc = 0.0
 	_run_sawmill(dt)
 

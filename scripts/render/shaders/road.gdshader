@@ -5,6 +5,7 @@ shader_type spatial;
 
 global uniform float wetness;
 global uniform float snow_cover;
+global uniform float road_ice;
 
 uniform sampler2D asp_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D asp_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -64,6 +65,11 @@ void fragment() {
 	// neige : plus présente sur les bords que sur les traces de roues
 	float snow = smoothstep(0.2, 0.8, snow_cover) * mix(0.6, 1.0, smoothstep(1.5, 3.5, lanes));
 	alb = mix(alb, vec3(0.85, 0.87, 0.9), snow);
+	// verglas : film de glace transparent, lisse comme un miroir (plus marqué hors des traces de roues)
+	float glaze = road_ice * (1.0 - snow * 0.7) * mix(0.75, 1.0, smoothstep(1.5, 3.5, lanes));
+	alb = mix(alb, alb * 0.75 + vec3(0.04, 0.05, 0.07), glaze);
+	rough = mix(rough, 0.03, glaze);
+	nrm = mix(nrm, vec3(0.5, 0.5, 1.0), glaze * 0.8);
 
 	ALBEDO = alb;
 	NORMAL_MAP = nrm;

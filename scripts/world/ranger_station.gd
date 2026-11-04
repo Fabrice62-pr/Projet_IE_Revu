@@ -5,6 +5,7 @@ extends Node3D
 ## d'accueil et tas de bois. Façade tournée vers la piste (+z).
 
 const Look := preload("res://scripts/render/look.gd")
+const WindDetails := preload("res://scripts/render/wind_details.gd")
 
 var terrain: Node3D
 var parking: Array = []      # places des 4x4 des gardes (véhicules animés, poaching.gd)
@@ -74,8 +75,8 @@ func build(t: Node3D) -> void:
 	# --- mât et drapeau
 	var f := _group("Flag", Vector3(c.x - 15.0, y, c.y + 6.0))
 	_cyl(f, 0.05, 0.08, 8.0, Vector3(0, 4.0, 0), Look.metal(Color(0.85, 0.85, 0.85)))
-	_box(f, Vector3(1.6, 1.0, 0.03), Vector3(0.82, 7.3, 0), trim)
-	_box(f, Vector3(0.5, 0.5, 0.035), Vector3(0.82, 7.3, 0), Look.plastic(Color(0.95, 0.85, 0.3)))
+	# drapeau vert à emblème doré, qui flotte au vent (render/wind_details.gd)
+	WindDetails.make_flag(f, Vector3(0.05, 7.85, 0), 1.6, 1.0, 0, Color(0.13, 0.36, 0.17), Color(0.95, 0.85, 0.3))
 
 	# --- panneau d'accueil au bord de la piste
 	var s := _group("WelcomeSign", Vector3(c.x - 12.0, y, c.y + 13.0))

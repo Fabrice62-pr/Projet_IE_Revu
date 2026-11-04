@@ -74,6 +74,7 @@ var reel: MeshInstance3D
 var pump_lights: Array[MeshInstance3D] = []
 var hose_total := 0.0
 var announced := {}             # messages déjà affichés pendant cette intervention
+var detour_t := 0.0             # arbre tombé sur la piste : délai avant de rechercher un détour
 
 
 func _ready() -> void:
@@ -248,8 +249,18 @@ func _drive(dt: float) -> void:
 		return
 	var here := Vector2(global_position.x, global_position.z)
 	var wp: Vector2 = route[0]
+	# arbre tombé en travers de la piste : arrêt, puis détour (ou attente du dégagement)
+	if not net.blockages.is_empty() and net.leg_blocked(here, wp):
+		speed = move_toward(speed, 0.0, dt * 8.0)
+		velocity = Vector3.ZERO
+		detour_t -= dt
+		if detour_t <= 0.0:
+			detour_t = 2.0
+			_detour()
+		return
 	var to := wp - here
 	var limit := TRACK_SPEED if (route_kinds[0] == "track") else ROAD_SPEED
+	limit *= Weather.speed_factor(str(route_kinds[0]), true)   # 4x4 tout-terrain : adhérence, visibilité, boue
 	# ralentir avant un virage serré
 	if route.size() > 1 and to.length() < 14.0:
 		var nxt: Vector2 = route[1]
@@ -284,6 +295,27 @@ func _drive(dt: float) -> void:
 	moving = speed > 0.3
 	_place(here)
 	velocity = Vector3(heading.x, 0, heading.y) * speed
+
+
+## Contourne un arbre tombé : nouvel itinéraire vers la destination (piste d'intervention ou
+## caserne) depuis un nœud proche accessible sans franchir le tronc. Sinon, on attend.
+func _detour() -> void:
+	var goal := stage_node if state == "ROUTE" else home_node
+	var here := Vector2(global_position.x, global_position.z)
+	for start in net.nodes_by_distance(here, 4):
+		if net.leg_blocked(here, net.nodes[start]):
+			continue
+		var ids: Array = net.path(start, goal)
+		if ids.is_empty():
+			continue
+		route.clear()
+		route_kinds.clear()
+		for id in ids:
+			route.append(net.nodes[id])
+			route_kinds.append(net.kinds[id])
+		_say("%s : piste barrée par un arbre tombé, itinéraire de détour" % drone_id)
+		return
+	_say("%s : piste barrée par un arbre tombé, en attente du dégagement" % drone_id)
 
 
 func _place(p: Vector2) -> void:
@@ -416,7 +448,10 @@ func _fight(dt: float) -> void:
 				spray_cd[f] = spray_cd.get(f, 0.0) - dt
 				if spray_cd[f] <= 0.0:
 					spray_cd[f] = SPRAY_PERIOD
-					fire.apply_water(t, SPRAY_RADIUS)
+					# le jet en cloche est déporté sous le vent (≈ 2 cm par m de portée et par m/s)
+					var dist := Vector2(t.x - f.global_position.x, t.z - f.global_position.z).length()
+					var w := GameState.wind_vector() * Weather.gust * dist * 0.02
+					fire.apply_water(t + Vector3(w.x, 0, w.y), SPRAY_RADIUS)
 					water = maxi(0, water - 1)
 	if water <= 0 and not empty_sent:
 		empty_sent = true
@@ -432,6 +467,15 @@ func _fight(dt: float) -> void:
 		if no_target_t > patience and not out_of_reach_sent and GameState.orchestrator.fire_known and fire.burning_count() > 0:
 			out_of_reach_sent = true
 			EventBus.emit_event("fire_out_of_reach", info())
+
+
+## Portée utile d'une lance tirant dans la direction dir : réduite face au vent, allongée
+## vent arrière (le jet en cloche est freiné ou porté par l'air).
+func spray_range(dir: Vector2) -> float:
+	if dir.length() < 0.01:
+		return SPRAY_RANGE
+	var along := dir.normalized().dot(GameState.wind_vector()) * Weather.gust
+	return SPRAY_RANGE * clampf(1.0 + along * 0.025, 0.6, 1.25)
 
 
 func _assign_targets(fire) -> void:
@@ -458,11 +502,12 @@ func _assign_targets(fire) -> void:
 		targets[f] = c
 		# déjà en eau et la nouvelle cible est à portée de lance : il pivote sans se déplacer
 		var dc := Vector2(f.global_position.x - c.x, f.global_position.z - c.z).length()
-		if f.state != "MOVING" and dc <= SPRAY_RANGE and dc >= 4.0 and crew_phase.get(f) in ["MISE_EN_EAU", "ATTAQUE"]:
+		var reach := spray_range(Vector2(c.x - f.global_position.x, c.z - f.global_position.z))
+		if f.state != "MOVING" and dc <= reach and dc >= 4.0 and crew_phase.get(f) in ["MISE_EN_EAU", "ATTAQUE"]:
 			continue
-		# position de tir : à portée de lance, côté camion
+		# position de tir : à portée de lance (réduite face au vent), côté camion
 		var away := Vector2(base.x - c.x, base.z - c.z)
-		var stand := Vector2(c.x, c.z) + away.normalized() * minf(SPRAY_RANGE - 6.0, away.length())
+		var stand := Vector2(c.x, c.z) + away.normalized() * minf(spray_range(-away) - 6.0, away.length())
 		var from_truck := stand - Vector2(base.x, base.z)
 		if from_truck.length() > HOSE_LEN:
 			stand = Vector2(base.x, base.z) + from_truck.normalized() * HOSE_LEN

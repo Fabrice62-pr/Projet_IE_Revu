@@ -27,6 +27,7 @@ var blink_t := 0.0
 var cam_scale := 0.45
 var fpv_hidden := false
 var fpv_local := Vector3(0, 1.9, -0.4)
+var detour_t := 0.0             # arbre tombé sur la route : délai avant de rechercher un détour
 
 
 func pos2() -> Vector2:
@@ -36,6 +37,11 @@ func pos2() -> Vector2:
 ## Vitesse maxi selon le type du tronçon (surchargée par les véhicules).
 func speed_for(kind: String) -> float:
 	return {"city": 12.0, "track": 9.0, "exit": 9.0}.get(kind, 5.0)
+
+
+## 4x4 tout-terrain : moins ralenti par la boue et la neige des pistes (surchargé).
+func offroad_capable() -> bool:
+	return false
 
 
 func crew_labels_visible() -> bool:
@@ -78,8 +84,19 @@ func drive(dt: float) -> bool:
 		return true
 	var here := pos2()
 	var wp: Vector2 = route[0][0]
+	# arbre tombé en travers de la piste : arrêt, puis détour (ou attente du dégagement)
+	if net and not net.blockages.is_empty() and net.leg_blocked(here, wp):
+		speed = move_toward(speed, 0.0, dt * 8.0)
+		moving = false
+		velocity = Vector3.ZERO
+		detour_t -= dt
+		if detour_t <= 0.0:
+			detour_t = 2.0
+			_detour()
+		return false
 	var to := wp - here
-	var limit := speed_for(str(route[0][1])) * speed_bonus
+	# adhérence (pluie, neige, verglas), visibilité, boue des pistes
+	var limit := speed_for(str(route[0][1])) * speed_bonus * Weather.speed_factor(str(route[0][1]), offroad_capable())
 	# ralentir avant un virage serré
 	if route.size() > 1 and to.length() < 12.0:
 		var nxt: Vector2 = route[1][0]
@@ -101,6 +118,33 @@ func drive(dt: float) -> bool:
 	place(here)
 	velocity = Vector3(heading.x, 0, heading.y) * speed
 	return route.is_empty()
+
+
+## Nouvel itinéraire jusqu'au dernier point du réseau de la route actuelle, sans franchir
+## d'arbre tombé (la fin hors réseau de la route est conservée). Faux s'il n'y en a pas.
+func _detour() -> bool:
+	var last := -1
+	for i in range(route.size() - 1, -1, -1):
+		if str(route[i][1]) in ["city", "track", "exit", "station"]:
+			last = i
+			break
+	if last < 0:
+		return false
+	var goal: int = net.nearest_node(route[last][0])
+	var tail: Array = route.slice(last + 1)
+	var here := pos2()
+	for start in net.nodes_by_distance(here, 4):
+		if net.leg_blocked(here, net.nodes[start]):
+			continue
+		var ids: Array = net.path(start, goal)
+		if ids.is_empty():
+			continue
+		var r: Array = []
+		for id in ids:
+			r.append([net.nodes[id], net.kinds[id]])
+		route = r + tail
+		return true
+	return false
 
 
 ## Voitures de la ville devant nous, sur la même voie : on ralentit derrière elles.

@@ -88,6 +88,8 @@ func spray_at(target: Vector3) -> void:
 	spray_target = target
 	state = "SPRAYING"
 	nozzle.visible = true
+	var wv := GameState.wind_vector() * Weather.gust
+	jet.gravity = Vector3(wv.x * 0.5, jet.gravity.y, wv.y * 0.5)   # le jet est emporté par le vent
 	jet.emitting = true
 	splash.emitting = true
 
@@ -236,7 +238,7 @@ func _physics_process(dt: float) -> void:
 		"MOVING":
 			var to := Vector2(goal.x - pos.x, goal.z - pos.z)
 			if to.length() > 0.3:
-				var step := minf(move_speed * dt, to.length())
+				var step := minf(move_speed * Weather.walk_factor(pos.x, pos.z) * dt, to.length())   # boue, neige, verglas
 				var d := to.normalized()
 				pos.x += d.x * step
 				pos.z += d.y * step

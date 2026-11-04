@@ -4,7 +4,16 @@ extends Node3D
 ## La forêt est une grille de cellules de 5 m. Chaque cellule a une densité de
 ## végétation (combustible) et un état : VIDE, COMBUSTIBLE, EN_FEU, BRÛLÉE.
 ## À chaque tick, une cellule en feu peut enflammer ses 8 voisines avec une
-## probabilité qui dépend de la densité, du vent, de la pente et de la pluie.
+## probabilité qui dépend de la densité, du vent, de la pente, de la pluie et de
+## l'HUMIDITÉ DES COMBUSTIBLES de la cellule (herbe, litière, sol : voir
+## data/world_states.json -> combustible). Une cellule trop humide (après une pluie,
+## sous la neige ou à la fonte) ne peut ni s'enflammer ni propager le feu.
+## Par vent fort, les feux de cimes projettent des brandons sous le vent ; la foudre
+## d'un orage peut allumer une végétation sèche ; une forte pluie éteint des foyers.
+##
+## Les arbres ont aussi un état face à la tempête : sain, branches cassées (couronne
+## éclaircie, penché) ou déraciné (couché au sol, peut bloquer une piste : une équipe
+## de bûcherons vient le dégager, voir lumber_camp.gd).
 ## Deux types d'arrosage :
 ##  - lances des pompiers (extinction) : éteignent les cellules en feu et empêchent
 ##    temporairement leur ré-inflammation. Seuls les pompiers éteignent le feu.
@@ -19,7 +28,42 @@ const CELL := 5.0
 const COL_BURNING := Color(1.0, 0.36, 0.05)
 const COL_BURNT := Color(0.025, 0.022, 0.02)
 const COL_WET_TINT := Color(0.04, 0.07, 0.07)
+const COL_TRUNK := Color(0.8, 0.72, 0.62)
+const COL_TRUNK_BURNT := Color(0.06, 0.05, 0.045)
 const Vegetation := preload("res://scripts/render/vegetation.gd")
+const FelledTree := preload("res://scripts/lumber/felled_tree.gd")
+
+# état d'un arbre face à la tempête
+enum { TREE_OK, TREE_BROKEN, TREE_UPROOTED }
+const FALL_TIME := 3.2          # s : chute d'un arbre déraciné
+
+# humidité des combustibles, par cellule (fraction de la masse sèche)
+var m_herb := PackedFloat32Array()
+var m_litter := PackedFloat32Array()
+var m_soil := PackedFloat32Array()
+var dry_expo := PackedFloat32Array()    # aptitude au séchage : versant ensoleillé, couvert clair
+var moisture_avg := 0.1                 # humidité effective moyenne de la forêt
+const MOIST_SLICES := 6                 # l'humidité est mise à jour par sixième de la grille, à tour de rôle
+var moist_phase := 0
+var slice_sum := PackedFloat32Array()
+var slice_cnt := PackedInt32Array()
+var fuel := {}                          # réglages lus dans le catalogue (voir _load_fuel_params)
+var spot_log_t := 0.0
+var lightning_log_t := 0.0
+var ignition_log_t := 0.0
+
+# tempête
+var tree_damage := PackedInt32Array()   # TREE_OK | TREE_BROKEN | TREE_UPROOTED
+var tree_lean := PackedFloat32Array()   # inclinaison permanente (rad)
+var tree_lean_dir := PackedFloat32Array()
+var fallen: Array = []                  # arbres déracinés couchés : {id, tree, node, fall_t, a, b, edges}
+var total_broken := 0
+var total_uprooted := 0
+var storm_t := 0.0
+var storm_budget := 0.0
+var storm_report := [0, 0]              # cassés, déracinés depuis le dernier bilan
+var storm_report_t := 0.0
+var next_blockage_id := 1
 
 var terrain: Node3D
 var network: Node3D = null   # réseau routier : pistes forestières (pas d'arbres dessus)
@@ -93,6 +137,18 @@ func generate(t: Node3D, seed_val: int) -> void:
 	cell_pos.resize(n)
 	tree_first.resize(n)
 	tree_count.resize(n)
+	m_herb.resize(n)
+	m_litter.resize(n)
+	m_soil.resize(n)
+	dry_expo.resize(n)
+	_load_fuel_params()
+	m_herb.fill(float(Weather.val("combustible.humidite_initiale.herbe", 0.07)))
+	m_litter.fill(float(Weather.val("combustible.humidite_initiale.litiere", 0.1)))
+	m_soil.fill(float(Weather.val("combustible.humidite_initiale.sol", 0.12)))
+	moisture_avg = float(fuel["w_herb"]) * m_herb[0] + float(fuel["w_litter"]) * m_litter[0]
+	slice_sum.resize(MOIST_SLICES)
+	slice_cnt.resize(MOIST_SLICES)
+	Weather.lightning.connect(_on_lightning)
 
 	var dn := FastNoiseLite.new()
 	dn.seed = seed_val + 303
@@ -128,6 +184,10 @@ func generate(t: Node3D, seed_val: int) -> void:
 			cell_pos[idx] = Vector3(cx, gy, cz)
 			density[idx] = d
 			state[idx] = FUEL if d >= 0.18 else EMPTY
+			# versant tourné vers le sud (le sol descend vers +z) : plus ensoleillé, sèche plus vite ;
+			# sous un couvert dense, la litière reste à l'ombre et sèche plus lentement
+			var south: float = terrain.height_at(cx, cz - 3.0) - terrain.height_at(cx, cz + 3.0)
+			dry_expo[idx] = clampf(1.0 + south * 0.08, 0.6, 1.5) * (1.0 - float(fuel.get("shade", 0.4)) * d * 0.6)
 			tree_first[idx] = tree_colors.size()
 			var count := 0
 			if d > 0.4:
@@ -161,6 +221,9 @@ func _add_tree(trunks: Array, foliages: Array, p: Vector3, s: float) -> void:
 	tree_colors.append(_green())
 	tree_base.append(p)
 	tree_growth.append(1.0)
+	tree_damage.append(TREE_OK)
+	tree_lean.append(0.0)
+	tree_lean_dir.append(0.0)
 	terrain.add_obstacle_disc(Vector2(p.x, p.z), w, p.y + 11.5 * s)   # cime de la couronne
 
 
@@ -213,12 +276,18 @@ func _build_far_forests() -> void:
 					cols.append(_green())
 			z += step
 		x += step
-	_chunked(xfs, cols, Vegetation.conifer_mesh(), Vegetation.foliage_material(), "FarForests", 200.0, true)
+	var winds: Array = []
+	var pine := Vegetation.flex("pin")
+	for xf in xfs:   # couronne : origine à 6,55 s au-dessus du pied, hauteur 9,9 s
+		winds.append(Vegetation.wind_data((xf as Transform3D).basis.y.length() * 6.55 / 9.9, pine))
+	_chunked(xfs, cols, Vegetation.conifer_mesh(), Vegetation.foliage_material(), "FarForests", 200.0, true, winds)
 
 
 ## Répartit des instances en MultiMesh par secteur (culling par secteur).
 ## Renvoie, pour chaque instance, [MultiMesh, indice local].
-func _chunked(xfs: Array, cols: Array, mesh: Mesh, mat: Material, prefix: String, size: float, no_shadow := false) -> Array:
+## winds : données de vent par instance (Vegetation.wind_data), vide = aucune.
+func _chunked(xfs: Array, cols: Array, mesh: Mesh, mat: Material, prefix: String, size: float, no_shadow := false,
+		winds: Array = []) -> Array:
 	var groups := {}
 	for k in xfs.size():
 		var o: Vector3 = (xfs[k] as Transform3D).origin
@@ -233,11 +302,14 @@ func _chunked(xfs: Array, cols: Array, mesh: Mesh, mat: Material, prefix: String
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
+		mm.use_custom_data = not winds.is_empty()
 		mm.mesh = mesh
 		mm.instance_count = ids.size()
 		for i in ids.size():
 			mm.set_instance_transform(i, xfs[ids[i]])
-			mm.set_instance_color(i, cols[ids[i]] if not cols.is_empty() else Color(0.8, 0.72, 0.62))
+			mm.set_instance_color(i, cols[ids[i]] if not cols.is_empty() else COL_TRUNK)
+			if not winds.is_empty():
+				mm.set_instance_custom_data(i, winds[ids[i]])
 			where[ids[i]] = [mm, i]
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "%s_%d_%d" % [prefix, key.x, key.y]
@@ -257,18 +329,23 @@ func _vc_material() -> StandardMaterial3D:
 
 
 func _build_visuals(trunk_xf: Array, foliage_xf: Array) -> void:
-	var twhere := _chunked(trunk_xf, [], Vegetation.trunk_mesh(), Vegetation.trunk_material(), "Trunks", CHUNK)
 	trunk_xforms = trunk_xf
+	foliage_xforms = foliage_xf
+	var twinds: Array = []
+	var fwinds: Array = []
+	for t in trunk_xf.size():
+		twinds.append(_wind(t, true))
+		fwinds.append(_wind(t, false))
+	var twhere := _chunked(trunk_xf, [], Vegetation.trunk_mesh(), Vegetation.trunk_material(), "Trunks", CHUNK, false, twinds)
 	trunk_mm.resize(twhere.size())
 	trunk_local.resize(twhere.size())
 	for t in twhere.size():
 		trunk_mm[t] = twhere[t][0]
 		trunk_local[t] = twhere[t][1]
-	foliage_xforms = foliage_xf
 	var cols: Array = []
 	for c in tree_colors:
 		cols.append(c)
-	var where := _chunked(foliage_xf, cols, Vegetation.conifer_mesh(), Vegetation.foliage_material(), "Foliage", CHUNK)
+	var where := _chunked(foliage_xf, cols, Vegetation.conifer_mesh(), Vegetation.foliage_material(), "Foliage", CHUNK, false, fwinds)
 	tree_mm.resize(where.size())
 	tree_local.resize(where.size())
 	for t in where.size():
@@ -419,21 +496,32 @@ func _process(delta: float) -> void:
 		_tick(tick)
 	if fire_light.visible and delta > 0.0:
 		fire_light.light_energy = clampf(1.0 + burning.size() * 0.08, 1.0, 10.0) * rng.randf_range(0.8, 1.15)
+	if delta > 0.0:
+		_update_storm(delta)
+		_animate_falls(delta)
 
 
 @warning_ignore("integer_division")
 func _tick(dt: float) -> void:
+	_update_moisture(dt)
 	var spread := float(GameState.cfgv("fire", "spread", 0.07))
 	var wind := GameState.wind_vector()
-	var ws := GameState.wind_speed
-	var rain_f := 0.25 if GameState.raining else 1.0
+	var ws := Weather.gust
+	# pluie en cours : selon son intensité, elle freine la propagation et noie des foyers
+	var info := Weather.kind_info()
+	var ext := float(info.get("eteint_le_feu", 0.35)) * clampf(Weather.rain_mm_h / maxf(float(info.get("mm_h", 4.0)), 0.01), 0.0, 1.0)
+	var rain_f := 1.0 - ext
+	var damp := 1.0 + ext * 1.2
 	if GameState.snowing:
 		rain_f = 0.12   # la neige freine davantage la propagation que la pluie
-	var damp := 2.0 if GameState.snowing else (1.5 if GameState.raining else 1.0)
+		damp = 2.0
+	var mx: float = fuel["mx"]
+	var snowed := snow_covered()
 	var retard_f := float(GameState.cfgv("fire", "drone_retard_factor", 0.3))
 	var damp_f := float(GameState.cfgv("fire", "drone_damp_factor", 0.25))
 	var to_ignite: Array = []
 	var to_burnout: Array = []
+	var drowned: Array = []
 	for idx in burning.keys():
 		var abated := damp_t[idx] > 0.0
 		# un foyer abattu par les drones couve : il brûle deux fois moins vite (il dure plus longtemps)
@@ -441,6 +529,12 @@ func _tick(dt: float) -> void:
 		if burn_t[idx] <= 0.0:
 			to_burnout.append(idx)
 			continue
+		# forte pluie : le foyer finit noyé
+		if ext > 0.0 and rng.randf() < ext * 0.08 * dt:
+			drowned.append(idx)
+			continue
+		if tree_count[idx] > 0:
+			_spot_fire(idx, wind, ws, to_ignite)
 		var i: int = idx % gw
 		var j: int = idx / gw
 		for dj in [-1, 0, 1]:
@@ -452,14 +546,17 @@ func _tick(dt: float) -> void:
 				if ni < 0 or nj < 0 or ni >= gw or nj >= gh:
 					continue
 				var nidx := nj * gw + ni
-				if state[nidx] != FUEL or wet_t[nidx] > 0.0:
+				if state[nidx] != FUEL or wet_t[nidx] > 0.0 or snowed:
 					continue
+				var r := effective_moisture(nidx) / mx
+				if r >= 1.0:
+					continue   # combustible trop humide : le front s'arrête
 				var dir := Vector2(di, dj).normalized()
 				var wf := clampf(1.0 + dir.dot(wind) * ws * 0.15, 0.15, 3.5)
 				var dh := cell_pos[nidx].y - cell_pos[idx].y
 				var sf := clampf(1.0 + dh * 0.08, 0.5, 1.8)
 				var diag := 0.7 if (di != 0 and dj != 0) else 1.0
-				var p := spread * density[nidx] * wf * sf * rain_f * diag
+				var p := spread * density[nidx] * wf * sf * rain_f * diag * moisture_damping(r)
 				if abated:
 					p *= damp_f
 				if retard_t[nidx] > 0.0:
@@ -470,6 +567,12 @@ func _tick(dt: float) -> void:
 		burning.erase(idx)
 		state[idx] = BURNT
 		total_burnt += 1
+		_paint(idx)
+	for idx in drowned:
+		burning.erase(idx)
+		state[idx] = FUEL
+		m_herb[idx] = maxf(m_herb[idx], mx * 1.5)
+		m_litter[idx] = maxf(m_litter[idx], mx * 1.2)
 		_paint(idx)
 	for idx in to_ignite:
 		if state[idx] == FUEL:
@@ -496,6 +599,198 @@ func _tick(dt: float) -> void:
 	if was_burning and count == 0:
 		EventBus.emit_event("fire_extinguished", {"burnt_cells": total_burnt, "extinguished_cells": total_extinguished})
 	was_burning = count > 0
+
+
+# ------------------------------------------------------------ humidité des combustibles
+
+func _load_fuel_params() -> void:
+	var c := "combustible.classes."
+	fuel = {
+		"mx": float(Weather.val("combustible.seuil_extinction", 0.3)),
+		"shade": float(Weather.val("combustible.couvert_dense_ralentit", 0.4)),
+		"intercept": float(Weather.val("combustible.interception_couvert", 0.25)),
+		"sun": float(Weather.val("combustible.facteur_soleil", 0.5)),
+		"firemen": float(Weather.val("combustible.pompiers_humidite", 0.9)),
+		"drones": float(Weather.val("combustible.drones_humidite", 0.15)),
+	}
+	var defaults := {"herbe": [1.0, 0.3, 0.85, 0.3, 0.45], "litiere": [10.0, 0.18, 1.2, 0.55, 0.55], "sol": [60.0, 0.1, 0.9, 0.0, 0.0]}
+	var keys := ["temps_reponse_h", "eau_par_mm", "max", "plancher_sol", "poids"]
+	for k in defaults:
+		var cls: Array = []
+		for n in keys.size():
+			cls.append(float(Weather.val(c + k + "." + keys[n], defaults[k][n])))
+		fuel[k] = cls
+	var wsum: float = fuel["herbe"][4] + fuel["litiere"][4]
+	fuel["w_herb"] = fuel["herbe"][4] / maxf(wsum, 0.001)
+	fuel["w_litter"] = fuel["litiere"][4] / maxf(wsum, 0.001)
+
+
+## Humidité d'équilibre des combustibles morts (formules NFDRS, fraction de la masse sèche).
+static func equilibrium_moisture(t_c: float, rh: float) -> float:
+	var t := t_c * 1.8 + 32.0
+	var e := 0.0
+	if rh < 10.0:
+		e = 0.03229 + 0.281073 * rh - 0.000578 * rh * t
+	elif rh < 50.0:
+		e = 2.22749 + 0.160107 * rh - 0.01478 * t
+	else:
+		e = 21.0606 + 0.005565 * rh * rh - 0.00035 * rh * t - 0.483199 * rh
+	return clampf(e / 100.0, 0.01, 0.35)
+
+
+## Chaque classe tend vers son équilibre (relevé par un sol trempé) avec son temps de
+## réponse ; la pluie et la fonte de la neige l'humidifient (moins sous un couvert dense).
+## Un sixième de la grille par tick (pas de temps multiplié d'autant) : coût réparti.
+func _update_moisture(dt: float) -> void:
+	moist_phase = (moist_phase + 1) % MOIST_SLICES
+	var dh := Weather.to_hours(dt * MOIST_SLICES)
+	if dh <= 0.0:
+		return
+	var sun := Weather.daylight * (1.0 - Weather.cloud)
+	var emc := equilibrium_moisture(Weather.temperature, Weather.humidity) * (1.0 - float(fuel["sun"]) * 0.5 * sun)
+	var dry := Weather.drying_factor()
+	var water := (Weather.rain_mm_h + Weather.melt_mm_h) * dh
+	var under_snow := snow_covered()
+	var h: Array = fuel["herbe"]
+	var l: Array = fuel["litiere"]
+	var so: Array = fuel["sol"]
+	var intercept: float = fuel["intercept"]
+	var wh: float = fuel["w_herb"]
+	var wl: float = fuel["w_litter"]
+	# classes : [temps de réponse h, eau par mm, max, plancher sous sol trempé, poids]
+	var h_tau: float = h[0]
+	var h_eau: float = h[1]
+	var h_max: float = h[2]
+	var h_floor: float = h[3]
+	var l_tau: float = l[0]
+	var l_eau: float = l[1]
+	var l_max: float = l[2]
+	var l_floor: float = l[3]
+	var s_tau: float = so[0]
+	var s_eau: float = so[1]
+	var s_max: float = so[2]
+	var total := 0.0
+	var count := 0
+	var n := state.size()
+	var idx := moist_phase
+	while idx < n:
+		if state[idx] != EMPTY:
+			var rate := dry * dry_expo[idx]
+			var w := water * (1.0 - intercept * density[idx])
+			var soil := m_soil[idx]
+			var mh := m_herb[idx]
+			var ml := m_litter[idx]
+			if not under_snow:   # sous la neige, rien ne sèche
+				var th := maxf(emc, soil * h_floor)
+				var tl := maxf(emc, soil * l_floor)
+				mh += (th - mh) * minf(1.0, dh * (rate if mh > th else 1.0) / h_tau)
+				ml += (tl - ml) * minf(1.0, dh * (rate if ml > tl else 1.0) / l_tau)
+				soil += (emc - soil) * minf(1.0, dh * (rate if soil > emc else 1.0) / s_tau)
+			mh = minf(h_max, mh + w * h_eau)
+			ml = minf(l_max, ml + w * l_eau)
+			m_soil[idx] = minf(s_max, soil + w * s_eau)
+			m_herb[idx] = mh
+			m_litter[idx] = ml
+			if state[idx] == FUEL:
+				total += wh * mh + wl * ml
+				count += 1
+		idx += MOIST_SLICES
+	slice_sum[moist_phase] = total
+	slice_cnt[moist_phase] = count
+	var all_sum := 0.0
+	var all_cnt := 0
+	for k in MOIST_SLICES:
+		all_sum += slice_sum[k]
+		all_cnt += slice_cnt[k]
+	if all_cnt > 0:
+		moisture_avg = all_sum / all_cnt
+	Weather.fuel_moisture = moisture_avg
+
+
+## Humidité effective d'une cellule (moyenne pondérée herbe / litière).
+func effective_moisture(idx: int) -> float:
+	return float(fuel["w_herb"]) * m_herb[idx] + float(fuel["w_litter"]) * m_litter[idx]
+
+
+## Amortissement de la propagation par l'humidité (Rothermel), r = humidité / seuil d'extinction.
+static func moisture_damping(r: float) -> float:
+	if r >= 1.0:
+		return 0.0
+	return clampf(1.0 - 2.59 * r + 5.11 * r * r - 3.52 * r * r * r, 0.0, 1.0)
+
+
+func snow_covered() -> bool:
+	return Weather.snow_depth > 0.5
+
+
+## Vrai si la cellule peut prendre feu maintenant (ni trop humide, ni sous la neige, ni arrosée).
+func can_burn(idx: int) -> bool:
+	return state[idx] == FUEL and wet_t[idx] <= 0.0 and not snow_covered() and effective_moisture(idx) < float(fuel["mx"])
+
+
+## Pourquoi une cellule combustible ne peut pas s'enflammer ("" si elle le peut).
+func burn_refusal(idx: int) -> String:
+	if snow_covered():
+		return "sol couvert de neige (%.1f cm)" % Weather.snow_depth
+	if wet_t[idx] > 0.0:
+		return "végétation arrosée par les pompiers"
+	var m := effective_moisture(idx)
+	if m >= float(fuel["mx"]):
+		return "végétation trop humide (%d %% d'eau, seuil %d %%)" % [int(m * 100.0), int(float(fuel["mx"]) * 100.0)]
+	return ""
+
+
+## Brandons : un feu de cimes poussé par un vent fort projette des braises sous le vent.
+@warning_ignore("integer_division")
+func _spot_fire(idx: int, wind: Vector2, ws: float, to_ignite: Array) -> void:
+	var vmin := float(Weather.val("feu.brandons.vent_min_ms", 10.0))
+	if ws < vmin:
+		return
+	if rng.randf() >= float(Weather.val("feu.brandons.probabilite_par_tick", 0.04)) * clampf((ws - vmin) / 8.0 + 0.3, 0.0, 2.0):
+		return
+	var dmin := float(Weather.val("feu.brandons.distance_min_cellules", 2))
+	var dmax := float(Weather.val("feu.brandons.distance_max_cellules", 6))
+	var d := rng.randf_range(dmin, lerpf(dmin, dmax, clampf((ws - vmin) / 12.0 + 0.4, 0.0, 1.0)))
+	var dir := wind.rotated(rng.randf_range(-0.35, 0.35))
+	var i: int = idx % gw + int(round(dir.x * d))
+	var j: int = idx / gw + int(round(dir.y * d))
+	if i < 0 or j < 0 or i >= gw or j >= gh:
+		return
+	var nidx := j * gw + i
+	if not can_burn(nidx):
+		return
+	# la braise prend d'autant mieux que la végétation est sèche
+	if rng.randf() < moisture_damping(effective_moisture(nidx) / float(fuel["mx"])):
+		to_ignite.append(nidx)
+		if GameState.sim_time - spot_log_t > 6.0:
+			spot_log_t = GameState.sim_time
+			var c := cell_pos[nidx]
+			EventBus.log_msg("Brandons : saute de feu à %d m sous le vent, en (%d, %d)" % [int(d * CELL), int(c.x), int(c.z)], "warn")
+			EventBus.emit_event("spot_fire", {"position": [snappedf(c.x, 0.1), snappedf(c.y, 0.1), snappedf(c.z, 0.1)], "distance": int(d * CELL)})
+
+
+## Impact de foudre : il allume la cellule touchée si elle est assez sèche.
+func _on_lightning(pos: Vector3) -> void:
+	var i := int(floor((pos.x - origin.x) / CELL))
+	var j := int(floor((pos.z - origin.y) / CELL))
+	if i < 0 or j < 0 or i >= gw or j >= gh:
+		return
+	var idx := j * gw + i
+	if state[idx] != FUEL:
+		return
+	var why := burn_refusal(idx)
+	var ok := why == "" and rng.randf() < float(Weather.val("feu.foudre.probabilite_ignition", 0.6)) \
+		* moisture_damping(effective_moisture(idx) / float(fuel["mx"]))
+	var c := cell_pos[idx]
+	if ok:
+		_ignite_cell(idx)
+		_update_fire_visuals()
+		EventBus.log_msg("Foudre : départ de feu en (%d, %d)" % [int(c.x), int(c.z)], "warn")
+		EventBus.emit_event("fire_ignited", {"position": [snappedf(c.x, 0.1), snappedf(c.y, 0.1), snappedf(c.z, 0.1)], "cause": "foudre"})
+	elif GameState.sim_time - lightning_log_t > 8.0:
+		lightning_log_t = GameState.sim_time
+		EventBus.log_msg("Foudre en forêt (%d, %d) : pas de départ de feu (%s)" % [int(c.x), int(c.z),
+			why if why != "" else "l'étincelle n'a pas pris"])
 
 
 func _ignite_cell(idx: int) -> void:
@@ -545,11 +840,39 @@ func _paint(idx: int) -> void:
 					c = c.lerp(COL_WET_TINT, 0.4)
 		var mm: MultiMesh = tree_mm[t]
 		mm.set_instance_color(tree_local[t], c)
-		# arbre calciné : il ne reste que des branches noircies, plus maigres
-		var xf: Transform3D = foliage_xforms[t]
-		if state[idx] == BURNT:
-			xf.basis = xf.basis * Basis.from_scale(Vector3(0.42, 0.88, 0.42))
-		mm.set_instance_transform(tree_local[t], xf)
+		mm.set_instance_transform(tree_local[t], _crown_xform(t, idx))
+		(trunk_mm[t] as MultiMesh).set_instance_color(trunk_local[t], COL_TRUNK_BURNT if state[idx] == BURNT else COL_TRUNK)
+		_apply_wind(t)
+
+
+## Couronne d'un arbre selon son état : calcinée (branches noircies, plus maigres),
+## branches cassées par la tempête (couronne éclaircie et plus courte).
+func _crown_xform(t: int, idx: int) -> Transform3D:
+	var xf: Transform3D = foliage_xforms[t]
+	if idx >= 0 and state[idx] == BURNT:
+		xf.basis = xf.basis * Basis.from_scale(Vector3(0.42, 0.88, 0.42))
+	if tree_damage[t] == TREE_BROKEN:
+		xf.basis = xf.basis * Basis.from_scale(Vector3(0.72, 0.86, 0.72))
+	return xf
+
+
+## Données de vent d'un arbre (tree_wind.gdshaderinc) : hauteur de l'instance au-dessus
+## du pied (réduite pendant la croissance), souplesse, inclinaison permanente.
+func _wind(t: int, trunk: bool) -> Color:
+	var xf: Transform3D = trunk_xforms[t] if trunk else foliage_xforms[t]
+	var k := maxf(tree_growth[t], 0.001) if t < tree_growth.size() else 1.0
+	var flex := Vegetation.flex("pin")
+	var idx := cell_of(t) if t < tree_growth.size() else -1
+	if idx >= 0 and state[idx] == BURNT:
+		flex *= 0.4   # chicot calciné : sec et raide
+	if tree_damage[t] == TREE_BROKEN:
+		flex *= 0.7
+	return Vegetation.wind_data((xf.origin.y - tree_base[t].y) * k, flex, tree_lean[t], tree_lean_dir[t])
+
+
+func _apply_wind(t: int) -> void:
+	(tree_mm[t] as MultiMesh).set_instance_custom_data(tree_local[t], _wind(t, false))
+	(trunk_mm[t] as MultiMesh).set_instance_custom_data(trunk_local[t], _wind(t, true))
 
 
 func _update_fire_visuals() -> void:
@@ -720,6 +1043,8 @@ func apply_water(pos: Vector3, radius: float, extinguish := true) -> int:
 				total_extinguished += 1
 			wet_t[idx] = wet_duration
 			wet[idx] = true
+			m_herb[idx] = maxf(m_herb[idx], float(fuel["firemen"]))
+			m_litter[idx] = maxf(m_litter[idx], float(fuel["firemen"]))
 			_paint(idx)
 	_update_fire_visuals()
 	return put_out
@@ -747,17 +1072,20 @@ func _apply_drone_water(pos: Vector3, radius: float) -> int:
 			elif state[idx] == FUEL:
 				retard_t[idx] = retard_duration
 				retarded[idx] = true
+				m_herb[idx] += float(fuel["drones"])
+				m_litter[idx] += float(fuel["drones"]) * 0.6
 				_paint(idx)
 	_update_fire_visuals()
 	return abated
 
 
-## Allume la cellule combustible la plus proche de pos (rayon 30 m).
+## Allume la cellule combustible la plus proche de pos (rayon 30 m), si elle est assez
+## sèche : après une pluie, sous la neige ou à la fonte, le feu ne prend pas.
 func ignite_at(pos: Vector3) -> bool:
 	var best := -1
 	var bd := 30.0
 	for idx in state.size():
-		if state[idx] != FUEL or wet_t[idx] > 0.0:
+		if state[idx] != FUEL:
 			continue
 		var p := cell_pos[idx]
 		var d := Vector2(p.x - pos.x, p.z - pos.z).length()
@@ -766,6 +1094,15 @@ func ignite_at(pos: Vector3) -> bool:
 			best = idx
 	if best < 0:
 		EventBus.log_msg("Aucune végétation combustible à cet endroit", "warn")
+		return false
+	var why := burn_refusal(best)
+	if why != "":
+		var cp := cell_pos[best]
+		if GameState.sim_time - ignition_log_t > 1.0:
+			ignition_log_t = GameState.sim_time
+			EventBus.log_msg("Le feu ne prend pas en (%d, %d) : %s" % [int(cp.x), int(cp.z), why], "warn")
+		EventBus.emit_event("ignition_failed", {"position": [snappedf(cp.x, 0.1), snappedf(cp.y, 0.1), snappedf(cp.z, 0.1)],
+			"reason": why, "moisture": snappedf(effective_moisture(best) * 100.0, 0.1)})
 		return false
 	_ignite_cell(best)
 	_update_fire_visuals()
@@ -777,11 +1114,20 @@ func ignite_at(pos: Vector3) -> bool:
 
 func ignite_random() -> bool:
 	var candidates: Array = []
+	var forest_left := false
 	for idx in state.size():
-		if state[idx] == FUEL and density[idx] > 0.5 and tree_count[idx] > 0 and wet_t[idx] <= 0.0:
-			candidates.append(idx)
+		if state[idx] == FUEL and density[idx] > 0.5 and tree_count[idx] > 0:
+			forest_left = true
+			if can_burn(idx):
+				candidates.append(idx)
 	if candidates.is_empty():
-		EventBus.log_msg("Plus de végétation à enflammer", "warn")
+		if not forest_left:
+			EventBus.log_msg("Plus de végétation à enflammer", "warn")
+		else:
+			var why := "sol couvert de neige" if snow_covered() else "forêt trop humide (%d %% d'eau en moyenne, seuil %d %%)" \
+				% [int(moisture_avg * 100.0), int(float(fuel["mx"]) * 100.0)]
+			EventBus.log_msg("Aucun départ de feu possible : " + why, "warn")
+			EventBus.emit_event("ignition_failed", {"reason": why, "moisture": snappedf(moisture_avg * 100.0, 0.1)})
 		return false
 	var idx: int = candidates[rng.randi() % candidates.size()]
 	return ignite_at(cell_pos[idx])
@@ -844,10 +1190,11 @@ func move_tree(t: int, p: Vector3) -> void:
 func _apply_growth(t: int) -> void:
 	var k := maxf(tree_growth[t], 0.001)
 	var p := tree_base[t]
-	for part in [[foliage_xforms[t], tree_mm[t], tree_local[t]], [trunk_xforms[t], trunk_mm[t], trunk_local[t]]]:
+	for part in [[_crown_xform(t, cell_of(t)), tree_mm[t], tree_local[t]], [trunk_xforms[t], trunk_mm[t], trunk_local[t]]]:
 		var xf: Transform3D = part[0]
 		(part[1] as MultiMesh).set_instance_transform(part[2],
 			Transform3D(Basis.from_scale(Vector3.ONE * k) * xf.basis, p + (xf.origin - p) * k))
+	_apply_wind(t)
 
 
 func _add_tree_obstacle(t: int) -> void:
@@ -927,3 +1274,141 @@ func fell_illegally(t: int) -> void:
 	if state[idx] == FUEL and density[idx] < 0.18:
 		state[idx] = EMPTY
 	_paint(idx)
+
+
+# ------------------------------------------------------------ tempête (arbres cassés, déracinés)
+
+## Au-delà des seuils (rafales comprises), chaque arbre risque de perdre des branches ou
+## d'être déraciné. Arbres de lisière, isolés, grands ou calcinés : plus fragiles.
+func _update_storm(delta: float) -> void:
+	storm_report_t -= delta
+	if storm_report_t <= 0.0 and (storm_report[0] > 0 or storm_report[1] > 0):
+		EventBus.log_msg("Tempête : %d arbre(s) aux branches cassées, %d déraciné(s)" % storm_report, "warn")
+		EventBus.emit_event("storm_damage", {"broken": storm_report[0], "uprooted": storm_report[1],
+			"total_broken": total_broken, "total_uprooted": total_uprooted, "wind_gust": snappedf(Weather.gust, 0.1)})
+		storm_report = [0, 0]
+	storm_t += delta
+	if storm_t < 1.0:
+		return
+	var dt := storm_t
+	storm_t = 0.0
+	var g := Weather.gust
+	var t_break := float(Weather.val("arbres.seuils_ms.casse_branches", 20.0))
+	var t_uproot := float(Weather.val("arbres.seuils_ms.deracinement", 24.0))
+	if g < t_break:
+		storm_budget = 0.0
+		return
+	if storm_report_t <= 0.0:
+		storm_report_t = 10.0
+	var dh := Weather.to_hours(dt)
+	storm_budget = minf(storm_budget + dt * float(Weather.val("arbres.tempete.max_par_minute", 60)) / 60.0, 10.0)
+	var p_break := float(Weather.val("arbres.tempete.casse_par_h", 0.06)) * dh * (1.0 + (g - t_break) / 3.0)
+	var p_uproot := 0.0
+	if g >= t_uproot:
+		p_uproot = float(Weather.val("arbres.tempete.deracinement_par_h", 0.02)) * dh * (1.0 + (g - t_uproot) / 2.0)
+	var edge_f := float(Weather.val("arbres.tempete.fragilite_lisiere", 2.0))
+	var burnt_f := float(Weather.val("arbres.tempete.fragilite_calcine", 3.0))
+	var camp = GameState.lumber
+	var n := tree_base.size()
+	var sample := mini(n, 800)
+	var boost := float(n) / float(maxi(sample, 1))
+	p_break *= boost
+	p_uproot *= boost
+	for _s in sample:
+		if storm_budget < 1.0:
+			break
+		var t := rng.randi() % n
+		if tree_growth[t] < 1.0 or tree_damage[t] == TREE_UPROOTED:
+			continue
+		if camp and (camp.reserved.has(t) or camp.growing.has(t)):
+			continue   # arbre en cours d'exploitation par les bûcherons
+		var idx := cell_of(t)
+		var frag := 1.0 + (tree_scale(t) - 1.0) * 0.6
+		if idx < 0 or density[idx] < 0.55:
+			frag *= edge_f   # arbre isolé ou de lisière : exposé au vent
+		if idx >= 0 and state[idx] == BURNT:
+			frag *= burnt_f
+		var roll := rng.randf()
+		if roll < p_uproot * frag:
+			_uproot(t, idx)
+			storm_budget -= 1.0
+		elif tree_damage[t] == TREE_OK and roll < (p_uproot + p_break) * frag:
+			_break(t)
+			storm_budget -= 1.0
+
+
+## Branches cassées : couronne éclaircie, l'arbre reste penché dans le sens du vent.
+func _break(t: int) -> void:
+	tree_damage[t] = TREE_BROKEN
+	tree_lean[t] = rng.randf_range(0.03, 0.09)
+	var w := GameState.wind_vector()
+	tree_lean_dir[t] = atan2(w.y, w.x) + rng.randf_range(-0.3, 0.3)
+	_apply_growth(t)
+	total_broken += 1
+	storm_report[0] += 1
+
+
+## Déracinement : l'arbre bascule sous le vent avec sa motte et reste couché au sol.
+func _uproot(t: int, idx: int) -> void:
+	var dir := GameState.wind_vector().rotated(rng.randf_range(-0.4, 0.4))
+	var node := FelledTree.new()
+	add_child(node)
+	node.setup(self, t, dir)
+	node.add_root_plate()
+	if idx >= 0 and state[idx] == BURNT:
+		node.set_burnt()
+	tree_damage[t] = TREE_UPROOTED
+	_change_growth(t, 0.0)
+	total_uprooted += 1
+	storm_report[1] += 1
+	if idx >= 0:   # bois mort au sol : plus de combustible
+		density[idx] = minf(1.0, density[idx] + 0.08)
+	var b := Vector2(tree_base[t].x, tree_base[t].z)
+	var entry := {"id": next_blockage_id, "tree": t, "node": node, "fall_t": 0.0,
+		"a": b, "b": b + dir.normalized() * 11.5 * tree_scale(t), "edges": []}
+	next_blockage_id += 1
+	fallen.append(entry)
+	if network:
+		entry["edges"] = network.block(entry["id"], entry["a"], entry["b"], float(Weather.val("arbres.piste_bloquee_distance_m", 2.6)))
+		if not (entry["edges"] as Array).is_empty():
+			var c: Vector2 = network.blockage_point(entry["id"])
+			EventBus.log_msg("Arbre déraciné en travers de la piste en (%d, %d) : passage bloqué" % [int(c.x), int(c.y)], "warn")
+			EventBus.emit_event("track_blocked", {"blockage_id": entry["id"], "position": [snappedf(c.x, 0.1),
+				snappedf(terrain.height_at(c.x, c.y), 0.1), snappedf(c.y, 0.1)], "blocked_tracks": network.blockages.size()})
+
+
+func _animate_falls(delta: float) -> void:
+	for e in fallen:
+		if e["fall_t"] < FALL_TIME and is_instance_valid(e["node"]):
+			e["fall_t"] = minf(FALL_TIME, e["fall_t"] + delta)
+			e["node"].set_fall(e["fall_t"] / FALL_TIME)
+
+
+## Arbre couché qui bloque une piste (pour la mission de dégagement des bûcherons).
+func blockage(id: int) -> Dictionary:
+	for e in fallen:
+		if e["id"] == id:
+			return e
+	return {}
+
+
+func blocked_ids() -> Array:
+	var out: Array = []
+	for e in fallen:
+		if not (e["edges"] as Array).is_empty():
+			out.append(e["id"])
+	return out
+
+
+## Les bûcherons ont tronçonné et évacué l'arbre : la piste est rouverte.
+func clear_blockage(id: int) -> void:
+	for e in fallen:
+		if e["id"] == id:
+			if network:
+				network.unblock(id)
+			if is_instance_valid(e["node"]):
+				e["node"].queue_free()
+			fallen.erase(e)
+			EventBus.log_msg("Piste dégagée : l'arbre tombé a été évacué", "info")
+			EventBus.emit_event("track_cleared", {"blockage_id": id, "blocked_tracks": network.blockages.size() if network else 0})
+			return

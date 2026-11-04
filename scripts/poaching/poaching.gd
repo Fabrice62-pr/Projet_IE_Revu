@@ -175,6 +175,28 @@ func dispatch(service: String, count: int, target: Vector3) -> int:
 	return n
 
 
+## Engage `count` véhicules (gardes forestiers d'abord, police à défaut) pour évacuer le
+## public du parc de loisirs `park`.
+func evacuate_park(park: int, count: int) -> int:
+	var vis = GameState.visitors
+	if vis == null or park < 0 or park >= vis.entries.size():
+		EventBus.log_msg("Parc de loisirs inconnu : %d" % park, "warn")
+		return 0
+	var e: Vector3 = vis.entries[park]
+	var node: int = net.nearest_node(Vector2(e.x, e.z), ["track"])
+	var cands := units.filter(func(u): return u.service == "garde" and u.is_available())
+	if cands.is_empty():
+		cands = units.filter(func(u): return u.is_available())
+	cands.sort_custom(func(a, b): return a.pos2().distance_to(Vector2(e.x, e.z)) < b.pos2().distance_to(Vector2(e.x, e.z)))
+	var n := mini(count, cands.size())
+	if n == 0:
+		EventBus.log_msg("Aucun garde forestier disponible pour évacuer le parc", "warn")
+	for k in n:
+		cands[k].cmd_evacuate(park, node)
+		EventBus.log_msg("%s -> évacuation du parc de loisirs n°%d" % [cands[k].drone_id, park + 1], "cmd")
+	return n
+
+
 func recall(service: String) -> void:
 	for u in units:
 		if service == "all" or u.service == service:
@@ -305,7 +327,9 @@ func _physics_process(dt: float) -> void:
 	if dt <= 0.0:
 		return
 	if enabled:
-		spawn_t -= dt
+		# la nuit et par ciel couvert, les braconniers sont moins visibles : ils viennent plus souvent
+		spawn_t -= dt * (1.0 + float(Weather.val("personnes.braconniers.bonus_nuit", 1.5)) * Weather.night
+			+ float(Weather.val("personnes.braconniers.bonus_ciel_couvert", 0.8)) * Weather.cloud)
 		if spawn_t <= 0.0:
 			spawn_t = rng.randf_range(interval_min, interval_max)
 			if active_vans().size() < max_groups:

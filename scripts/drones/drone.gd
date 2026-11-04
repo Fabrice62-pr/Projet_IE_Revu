@@ -11,6 +11,12 @@ extends Node3D
 ##         REFILLING, RETURN_BASE, HOLD, GOTO, TRACK
 ## TRACK : filature d'un groupe de braconniers (sa position guide les gardes et la police).
 ## STARTING : mise en route au sol (moteurs) avant tout décollage depuis la base.
+##
+## Météo (lot 2, data/world_states.json -> drones) : le vent pousse le drone (vitesse sol
+## réduite face au vent, il penche pour tenir sa route), augmente sa consommation, comme le
+## froid ; l'eau larguée dérive sous le vent (le drone vise au vent du foyer) ; pluie, neige
+## et brume réduisent la portée des capteurs. Au-delà de sa limite de vol (rafales, orage,
+## givrage : Weather.flight_reason), le drone refuse de décoller et rentre automatiquement.
 
 var drone_id := "DRONE"
 var role := "action"          # "surveillance" ou "action"
@@ -68,6 +74,9 @@ var blink_t := 0.0
 var orbit_radius := 45.0
 var fire_lost_t := 0.0        # temps passé en orbite sans voir de feu
 var fire_lost_sent := false
+var refill_point := -1        # point d'eau utilisé (indice de terrain.water_points())
+var refill_start_water := 0
+var refuse_log_t := -100.0
 # encombrement physique (calculé depuis la taille du modèle) : sert aux collisions
 var radius := 7.0             # rayon horizontal (bras + protections d'hélices)
 var bottom := 2.6             # distance centre -> point le plus bas (train, buse)
@@ -108,6 +117,12 @@ func _load_params() -> void:
 
 ## Passe à l'état demandé ; au sol, passe d'abord par la mise en route des moteurs.
 func _start(next_state: String) -> void:
+	var why := Weather.flight_reason(role)
+	if why != "":
+		if GameState.sim_time - refuse_log_t > 8.0:
+			refuse_log_t = GameState.sim_time
+			EventBus.log_msg("%s : décollage refusé, vol interdit (%s)" % [drone_id, why], "warn")
+		return
 	if state == "STARTING":
 		pending_state = next_state
 		return
@@ -189,6 +204,7 @@ func _physics_process(delta: float) -> void:
 	if delta <= 0.0:
 		return
 	drop_cd -= delta
+	_check_flight_limits()
 	_update_battery(delta)
 	match state:
 		"IDLE", "CHARGING":
@@ -224,16 +240,24 @@ func _physics_process(delta: float) -> void:
 		"FIGHTING":
 			_do_fight(delta)
 		"GO_REFILL":
-			goal = _lake_point()
-			if global_position.distance_to(goal) < 5.0:
-				state = "REFILLING"
-				wait_t = refill_time
+			var lp = _lake_point()
+			if lp == null:
+				_no_water()
+			else:
+				goal = lp
+				if global_position.distance_to(goal) < 5.0:
+					state = "REFILLING"
+					wait_t = refill_time
+					refill_start_water = water
 		"REFILLING":
-			goal = _lake_point()
+			var lp2 = _refill_pos(refill_point)
+			goal = lp2 if lp2 != null else global_position
 			wait_t -= delta
-			water = int(lerpf(float(max_water), float(water), clampf(wait_t / refill_time, 0.0, 1.0)))
+			water = int(lerpf(float(max_water), float(refill_start_water), clampf(wait_t / refill_time, 0.0, 1.0)))
 			if wait_t <= 0.0:
 				water = max_water
+				if GameState.waters:
+					GameState.waters.draw(refill_point, float(max_water - refill_start_water) / maxf(1.0, float(max_water)))
 				hold_pos = global_position
 				state = "HOLD"
 				EventBus.emit_event("refill_done", info())
@@ -273,19 +297,68 @@ func _hdist(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
-## Point de remplissage : le point d'eau (lac ou bassin DFCI) le plus proche ;
-## chaque drone d'action a sa place autour, pour ne pas se gêner.
-func _lake_point() -> Vector3:
-	var best: Array = []
+## Limite de vol dépassée (rafales, orage, givrage) : retour automatique à la base, comme
+## un vrai drone ; l'événement flight_restricted (Weather) laisse les règles décider de la suite.
+func _check_flight_limits() -> void:
+	var why := Weather.flight_reason(role)
+	if why == "":
+		return
+	if state == "STARTING":
+		state = "IDLE"
+		pending_state = ""
+	elif not (state in ["IDLE", "CHARGING", "RETURN_BASE"]):
+		state = "RETURN_BASE"
+		EventBus.log_msg("%s : %s, retour automatique à la base" % [drone_id, why], "warn")
+		var data := info()
+		data["reason"] = why
+		EventBus.emit_event("drone_weather_return", data)
+
+
+## Vent instantané (m/s) que subit un drone en vol.
+func _wind() -> Vector3:
+	var w := GameState.wind_vector() * Weather.gust
+	return Vector3(w.x, 0.0, w.y)
+
+
+## Dérive horizontale de l'eau larguée depuis la hauteur h (chute ~ sqrt(2h/g)).
+func _drift(h: float) -> Vector3:
+	var t := sqrt(2.0 * maxf(h, 1.0) / 9.81)
+	return _wind() * float(Weather.val("drones.largage.derive", 0.55)) * t
+
+
+## Point de remplissage : le point d'eau utilisable (ni gelé, ni bassin vide) le plus
+## proche ; chaque drone d'action a sa place autour, pour ne pas se gêner. null si aucun.
+func _lake_point():
+	var best := -1
 	var bd := INF
-	for wp in GameState.terrain.water_points():
-		var c: Vector3 = wp[0]
-		var d := _hdist(global_position, c)
+	var pts: Array = GameState.terrain.water_points()
+	for i in pts.size():
+		if GameState.waters and not GameState.waters.usable(i):
+			continue
+		var d := _hdist(global_position, pts[i][0])
 		if d < bd:
 			bd = d
-			best = wp
-	var center: Vector3 = best[0]
-	var r: float = best[1]
+			best = i
+	if best < 0:
+		return null
+	refill_point = best
+	return _refill_pos(best)
+
+
+## Aucun point d'eau utilisable (tous gelés, bassin vide) : stationnaire, les règles décident.
+func _no_water() -> void:
+	hold_pos = global_position
+	state = "HOLD"
+	EventBus.log_msg("%s : aucun point d'eau utilisable (gel, bassin vide)" % drone_id, "warn")
+	EventBus.emit_event("refill_impossible", info())
+
+
+func _refill_pos(i: int):
+	var pts: Array = GameState.terrain.water_points()
+	if i < 0 or i >= pts.size():
+		return null
+	var center: Vector3 = pts[i][0]
+	var r: float = pts[i][1]
 	var k := 0
 	for o in GameState.drones:
 		if o == self:
@@ -299,7 +372,8 @@ func _lake_point() -> Vector3:
 func _update_battery(delta: float) -> void:
 	if state == "IDLE" or state == "CHARGING":
 		return
-	battery -= (drain_fighting if state == "FIGHTING" else drain) * delta
+	# le vent (tenir la position, avancer contre lui) et le froid vident la batterie plus vite
+	battery -= (drain_fighting if state == "FIGHTING" else drain) * Weather.battery_factor() * delta
 	if battery <= battery_low_level and not low_battery_sent:
 		low_battery_sent = true
 		EventBus.emit_event("battery_low", info())
@@ -345,19 +419,28 @@ func _do_fight(delta: float) -> void:
 		goal.y = _ground(fire_target) + 30.0
 		return
 	var ct: Vector3 = cell_target
-	goal = ct + Vector3.UP * work_alt
-	goal.y = maxf(goal.y, min_alt(ct.x, ct.z))
-	if _hdist(global_position, ct) < 5.0 and absf(global_position.y - goal.y) < 6.0 and drop_cd <= 0.0:
+	# l'eau dérive sous le vent : on largue au vent du foyer
+	var aim := ct - _drift(work_alt)
+	goal = aim + Vector3.UP * work_alt
+	goal.y = maxf(goal.y, min_alt(aim.x, aim.z))
+	if _hdist(global_position, aim) < 5.0 and absf(global_position.y - goal.y) < 6.0 and drop_cd <= 0.0:
 		_drop(ct)
 
 
 func _drop(ct: Vector3) -> void:
 	drop_cd = drop_cooldown
 	water -= 1
+	var w := _wind()
 	if spray:
+		spray.gravity = Vector3(w.x * 0.6, -9.8, w.z * 0.6)   # le rideau d'eau est emporté par le vent
 		spray.restart()
 		spray.emitting = true
-	GameState.fire.apply_water(ct, drop_radius, false)   # ralentit le feu, ne l'éteint pas
+	# point d'impact réel : dérive du moment, dispersion selon les rafales
+	var h := maxf(global_position.y - ct.y, 1.0)
+	var land := Vector3(global_position.x, ct.y, global_position.z) + _drift(h)
+	var scatter := absf(Weather.gust - GameState.wind_speed) + GameState.wind_speed * 0.15
+	land += Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * scatter * float(Weather.val("drones.largage.dispersion_rafales", 0.35)) * sqrt(2.0 * h / 9.81)
+	GameState.fire.apply_water(land, drop_radius, false)   # ralentit le feu, ne l'éteint pas
 	cell_target = null
 	retarget_cd = 0.0
 	if water <= 0:
@@ -377,9 +460,11 @@ func _detect(delta: float) -> void:
 	# en orbite on observe depuis le centre du cercle : c'est la zone surveillée
 	var focused := state == "ORBIT" or state == "OBSERVE"
 	var eye := orbit_center if focused else global_position
+	# portée des capteurs selon la météo (pluie, neige, brume) ; la nuit, la caméra thermique
+	# voit toujours le feu mais repère moins bien les personnes
 	if GameState.poaching:   # braconniers dans la zone observée
-		GameState.poaching.drone_scan(self, eye, detect_radius)
-	var seen: Array = GameState.fire.burning_near(eye, detect_radius)
+		GameState.poaching.drone_scan(self, eye, detect_radius * Weather.sensor_factor("personnes"))
+	var seen: Array = GameState.fire.burning_near(eye, detect_radius * Weather.sensor_factor("feu"))
 	if seen.is_empty():
 		# feu perdu de vue (foyer éteint ici mais incendie ailleurs) : on le signale
 		if focused and GameState.orchestrator.fire_known:
@@ -488,7 +573,26 @@ func _fly(delta: float) -> void:
 				if drone_id < o.drone_id:
 					desired.y += (keep - l) * 0.6
 
+	if not grounded:
+		# vent : la vitesse sol est limitée par la vitesse air maxi (plus lent face au vent,
+		# plus rapide vent arrière) ; le drone corrige sa dérive pour tenir sa route
+		var w2 := Vector2(_wind().x, _wind().z)
+		var dh := Vector2(desired.x, desired.z)
+		if dh.length() > 0.01:
+			var dir := dh.normalized()
+			var along := dir.dot(w2)
+			var disc := max_speed * max_speed - w2.length_squared() + along * along
+			var smax := maxf(along + sqrt(disc), 0.0) if disc >= 0.0 else 0.0
+			var cruise := dh.length() >= max_speed * 0.98   # en croisière : pleine vitesse air
+			if cruise or dh.length() > smax:
+				dh = dir * smax
+			desired.x = dh.x
+			desired.z = dh.y
 	velocity = velocity.move_toward(desired, accel * delta)
+	if not grounded and GameState.wind_speed > 0.5:
+		# turbulence : petites secousses, d'autant plus fortes que le vent est fort et irrégulier
+		var turb := float(Weather.val("drones.turbulence", 0.6)) * (GameState.wind_speed * 0.12 + absf(Weather.gust - GameState.wind_speed))
+		velocity += Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)) * turb * delta * 3.0
 	var new_pos := pos + velocity * delta
 
 	if not grounded:
@@ -538,7 +642,9 @@ func _animate(delta: float) -> void:
 		r.rotate_y(spin * delta)
 	for disc in prop_discs:
 		disc.visible = spin > 10.0
-	var local := global_transform.basis.inverse() * velocity
+	# inclinaison selon la vitesse par rapport à l'air : en vol stationnaire, le drone penche face au vent
+	var air := velocity - (_wind() if not is_grounded() else Vector3.ZERO)
+	var local := global_transform.basis.inverse() * air
 	body.rotation.x = lerpf(body.rotation.x, clampf(local.z * 0.02, -0.35, 0.35), clampf(delta * 4.0, 0.0, 1.0))
 	body.rotation.z = lerpf(body.rotation.z, clampf(-local.x * 0.02, -0.35, 0.35), clampf(delta * 4.0, 0.0, 1.0))
 	if Vector2(velocity.x, velocity.z).length() > 2.0:
