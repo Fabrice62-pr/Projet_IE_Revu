@@ -129,6 +129,16 @@ batterie et froid, vent), caméra thermique MLX90640 simulée (image 32 × 24 vi
 drone), détection de fumée, radio LoRa masquée par le relief, retours automatiques (batterie, vent,
 liaison). Base drones choisie par `tools/choose_drone_base.py` (couverture radio de la forêt).
 
+Phase 3 : les décisions de la flotte sont prises par des **règles JSON** (`data/sim/rules.json`, même
+format que les règles Godot : déclencheur → conditions → actions), interprétées par `sim/orchestrator.py`.
+La flotte (`sim/fleet.py`) perçoit et exécute : elle émet les événements (`incident_update`,
+`fire_detected`, `fire_established`, `link_lost`, `drone_ready`…) auxquels les règles répondent par des
+actions (`patrol`, `observe`, `drop`, `relay`, `end_mission`, `radio`…) avec des sélecteurs de drones
+(`available:eclaireur`, `patrolling:sentinelle`, `incident:{incident}:largueur`), une vérification de
+portée (`"reach": true`) et des règles de repli (`"on_none"`). Les règles se modifient pendant la
+simulation : dans le fichier (relu automatiquement) ou sur la page **Règles** du poste de commandement
+(`/regles` : activer / désactiver, éditer, appliquer, avec la référence des événements et actions).
+
 Repère : celui de Godot (x vers l'Est, z vers le Sud, en mètres), centré sur la ville d'Ifrane ; la
 carte publie la conversion vers latitude / longitude (`meta.geo`), le dashboard s'en sert pour
 afficher la carte réelle (fonds relief hors ligne, topographique, satellite, OSM).

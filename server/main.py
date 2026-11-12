@@ -114,6 +114,7 @@ class LiveState:
         self.radio: deque = deque(maxlen=300)
         self.logs: deque = deque(maxlen=300)
         self.events: deque = deque(maxlen=150)
+        self.rules_text: str | None = None          # règles en vigueur dans la simulation
 
     def apply_fire(self, fire: dict) -> None:
         for c in fire.get("truth") or []:
@@ -137,6 +138,8 @@ class State:
         self.people_period = 2.0           # external_bridge.people_record_s : piétons enregistrés pour le replay
         self.people_last = float("-inf")   # prochain instant (simulé) où enregistrer les piétons
         self.video.on_viewers_change = lambda: asyncio.get_running_loop().create_task(send_video_config())
+        self.rules_waiters: dict[int, asyncio.Future] = {}   # POST /api/rules en attente de la simulation
+        self.rules_req = 0
 
     @property
     def sim_connected(self) -> bool:
@@ -357,6 +360,7 @@ async def sim_socket(ws: WebSocket) -> None:
                     state.people_period = 2.0
                 state.people_last = float("-inf")
                 state.vision.reset()
+                state.live.rules_text = msg.get("rules_text") or None
                 db.commit()
                 print(f"Simulation n°{run_id} — scénario « {msg.get('scenario') or '-'} », graine {msg.get('seed')}")
             elif run_id is None:
@@ -365,6 +369,14 @@ async def sim_socket(ws: WebSocket) -> None:
                 state.current_run = run_id
             msg["run_id"] = run_id
 
+            if kind == "rules_state":                  # règles (re)chargées par la simulation
+                state.live.rules_text = str(msg.get("text") or "")
+                continue
+            if kind == "rules_ack":
+                fut = state.rules_waiters.pop(int(msg.get("req") or 0), None)
+                if fut is not None and not fut.done():
+                    fut.set_result(msg)
+                continue
             if kind == "map":
                 seed = _save_map(msg)
                 state.live.map_seed = seed
@@ -620,6 +632,51 @@ def _json_gz(obj, request: Request) -> Response:
 @app.get("/history", include_in_schema=False)
 def history_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "history.html")
+
+
+# ======================================================================= règles de la simulation
+
+@app.get("/regles", include_in_schema=False)
+def rules_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "rules.html")
+
+
+@app.get("/api/rules")
+def api_rules() -> dict:
+    """Règles en vigueur dans la simulation connectée (texte JSON)."""
+    return {"sim_connected": state.sim_connected, "run_id": state.current_run, "text": state.live.rules_text}
+
+
+@app.post("/api/rules")
+async def api_rules_set(request: Request) -> dict:
+    """Nouvelles règles : vérifiées, envoyées à la simulation, appliquées et enregistrées par elle."""
+    body = await request.body()
+    if len(body) > 300_000:
+        raise HTTPException(413, "règles trop volumineuses")
+    try:
+        text = json.loads(body).get("text")
+        data = json.loads(text)
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise HTTPException(400, f"JSON invalide : {exc}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
+        raise HTTPException(400, 'le texte doit être un objet { "rules": [ ... ] }')
+    if state.sim_ws is None:
+        raise HTTPException(409, "aucune simulation connectée")
+    state.rules_req += 1
+    req = state.rules_req
+    fut = asyncio.get_running_loop().create_future()
+    state.rules_waiters[req] = fut
+    await state.sim_ws.send_text(_dump({"type": "rules", "text": text, "save": True, "req": req}))
+    try:
+        ack = await asyncio.wait_for(fut, timeout=5.0)
+    except asyncio.TimeoutError as exc:
+        state.rules_waiters.pop(req, None)
+        raise HTTPException(504, "la simulation n'a pas répondu") from exc
+    if ack.get("ok"):
+        state.live.rules_text = text
+        if state.current_run is not None:
+            state.db.add_command(state.current_run, state.last_t, "operateur", {"type": "rules", "count": ack.get("count")})
+    return {"ok": bool(ack.get("ok")), "error": ack.get("error"), "count": ack.get("count")}
 
 
 # ======================================================================= monde réel (paquets monde)

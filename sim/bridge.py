@@ -165,9 +165,14 @@ class Bridge:
         self.queue.clear()
 
     async def _sender(self, ws) -> None:
+        sent_rules = None
         while True:
             for m in self._drain():
                 await ws.send(m)
+            if self.sim.orch is not None and self.sim.orch.text is not sent_rules:   # règles rechargées
+                sent_rules = self.sim.orch.text
+                await ws.send(json.dumps({"type": "rules_state", "text": sent_rules, "count": len(self.sim.orch.rules),
+                                          "path": str(self.sim.orch.path.name)}, ensure_ascii=False))
             await ws.send(json.dumps(self._telemetry(), ensure_ascii=False))
             await self._send_frames(ws)
             await asyncio.sleep(self.live_period)
@@ -191,8 +196,20 @@ class Bridge:
                 f = d.get("focus")
                 self.sim.fleet.focus = [str(x) for x in f] if isinstance(f, list) else []
                 self.background = bool(d.get("background", False))
-            elif kind in ("action", "actions", "rules"):
-                self.sim.log("Mode décideur du serveur : orchestrateur Python prévu en phase 3", "warn")
+            elif kind == "rules":                       # règles envoyées par le PC (page « Règles »)
+                orch = self.sim.orch
+                text = str(d.get("text", ""))
+                err = orch.save(text) if d.get("save") else orch.set_rules_text(text)
+                if err:
+                    self.sim.log(f"Règles refusées : {err}", "warn")
+                await ws.send(json.dumps({"type": "rules_ack", "req": d.get("req"), "ok": not err, "error": err or None,
+                                          "count": len(orch.rules)}, ensure_ascii=False))
+            elif kind in ("action", "actions"):         # mode « décideur » du serveur (Python ou n8n)
+                ev = d.get("event") if isinstance(d.get("event"), dict) else {}
+                acts = [d.get("action")] if kind == "action" else d.get("actions") or []
+                for a in acts:
+                    if isinstance(a, dict):
+                        self.sim.orch.execute(a, dict(ev))
 
     async def close(self) -> None:
         self.stopped = True

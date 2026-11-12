@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Règles d'orchestration</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101618'/%3E%3Cpath d='M8 9h16M8 16h10M8 23h13' stroke='%2344c2d8' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/rules.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h9M5 18h11"/></svg>
+      <div><strong>Règles d'orchestration</strong><span>déclencheur → conditions → actions</span></div>
+    </div>
+    <div class="pill" id="conn" data-state="off"><i></i><span>…</span></div>
+    <div class="spacer"></div>
+    <a class="btn ghost" href="/">← Poste de commandement</a>
+    <button type="button" class="btn" id="reload" title="Relire les règles en vigueur dans la simulation">Recharger</button>
+    <button type="button" class="btn primary" id="apply" title="Appliquer à la simulation et enregistrer dans data/sim/rules.json">Appliquer</button>
+  </header>
+
+  <aside class="list">
+    <div class="list-head"><h2>Règles</h2><span id="count"></span></div>
+    <ul id="rules"></ul>
+    <p class="hint">L'interrupteur active ou désactive une règle immédiatement. Cliquer sur une règle la montre dans l'éditeur.</p>
+  </aside>
+
+  <main class="editor">
+    <textarea id="text" spellcheck="false" aria-label="Règles (JSON)"></textarea>
+    <div class="status" id="status"></div>
+  </main>
+
+  <aside class="ref">
+    <h2>Référence</h2>
+    <details open>
+      <summary>Événements</summary>
+      <dl id="ref-events"></dl>
+    </details>
+    <details>
+      <summary>Actions</summary>
+      <dl id="ref-actions"></dl>
+    </details>
+    <details>
+      <summary>Sélecteurs de drones</summary>
+      <dl id="ref-selectors"></dl>
+    </details>
+    <details>
+      <summary>Conditions, textes, options</summary>
+      <dl id="ref-syntax"></dl>
+    </details>
+  </aside>
+
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="/static/js/rules.js"></script>
+</body>
+</html>

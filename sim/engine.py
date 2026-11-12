@@ -10,11 +10,12 @@ from pathlib import Path
 import numpy as np
 
 from .fleet import Fleet
+from .orchestrator import Orchestrator
 from .world.fire import BURNING, Fire
 from .world.weather import PRECIP, Weather
 from .world.worldpack import ROOT, World
 
-ENGINE_NAME = "sim-python 0.2 (phase 2 : drones réels)"
+ENGINE_NAME = "sim-python 0.3 (phase 3 : règles)"
 DEFAULT_CONFIG = ROOT / "data" / "sim" / "config.json"
 
 
@@ -32,6 +33,7 @@ class Simulation:
         f = self.world.frame
         self.weather = Weather(cfg.get("weather", {}), cfg.get("clock", {}), f.lat0, f.lon0, self.rng)
         self.fire = Fire(self.world, cfg.get("fire", {}), self.nrng)
+        self.orch = None
         self.fleet = Fleet(self)
 
         self.dt = float(cfg.get("dt", 0.5))
@@ -49,6 +51,7 @@ class Simulation:
         self.log(f"Monde « {self.world.meta['nom']} » chargé : {self.world.cols} x {self.world.rows} cellules "
                  f"de {self.world.cell:.0f} m, altitude {self.world.meta['altitude']['min']:.0f} à "
                  f"{self.world.meta['altitude']['max']:.0f} m")
+        self.orch = Orchestrator(self)
         self.emit("simulation_started", {"zone": self.world.zone, "seed": self.seed, "engine": ENGINE_NAME})
 
     # ------------------------------------------------------------- sorties
@@ -63,8 +66,16 @@ class Simulation:
         self.outbox.append({"type": "log", "t": self._ts(), "text": text, "level": level})
         print(f"[{self.weather.clock()}] {text}")
 
+    def log_at(self, index: int, text: str, level: str = "info") -> None:
+        """Ligne de journal insérée avant les messages déjà produits depuis `index` (ordre chronologique
+        des règles : la règle, puis ses effets)."""
+        self.outbox.insert(index, {"type": "log", "t": self._ts(), "text": text, "level": level})
+        print(f"[{self.weather.clock()}] {text}")
+
     def emit(self, name: str, data: dict) -> None:
         self.outbox.append({"type": "event", "t": self._ts(), "name": name, "data": data, "world": self.world_state()})
+        if self.orch is not None:                   # les règles réagissent à chaque événement
+            self.orch.on_event(name, data)
 
     def radio(self, frm: str, to: str, service: str, text: str, priority: str = "normale") -> None:
         self.outbox.append({"type": "radio", "t": self._ts(), "from": frm, "to": to, "service": service,
@@ -78,6 +89,8 @@ class Simulation:
         self.weather.step(dt)
         spots = self.fire.step(dt, self.weather, self.speed)
         self.fleet.step(dt, self.t)
+        if self.orch is not None:
+            self.orch.step(dt)
         for r, c in spots:
             x, z = self.world.cell_center(r, c)
             self.emit("fire_spot", {"position": [round(x, 1), self.world.height_at(x, z), round(z, 1)]})
@@ -181,7 +194,7 @@ class Simulation:
         return {
             "type": "run_start", "uid": self.uid, "t": self._ts(), "seed": self.seed,
             "scenario": self.cfg.get("scenario", ""), "scenario_path": "data/sim/config.json",
-            "godot_version": ENGINE_NAME, "config": self.cfg, "rules_text": "",
+            "godot_version": ENGINE_NAME, "config": self.cfg, "rules_text": self.orch.text if self.orch else "",
         }
 
     def burning_positions(self, limit: int = 2000) -> np.ndarray:

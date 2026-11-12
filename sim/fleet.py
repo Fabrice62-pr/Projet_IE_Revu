@@ -1,16 +1,17 @@
 """Flotte de drones : création à la base, capteurs, radio, connaissance du feu par le poste de
-commandement (PC), ordres de l'opérateur, et orchestration MINIMALE codée (phase 2) :
+commandement (PC), suivi de la situation et actions élémentaires.
 
-    - patrouille des Sentinelles dès que le danger d'incendie atteint le seuil ;
-    - chaque alerte (fumée vue par une caméra, point chaud thermique) ouvre un incident F<n> ; les
-      estimations successives de position sont fusionnées (moyenne pondérée par la précision) ;
-    - un Éclaireur part confirmer (recherche en orbite, caméra thermique vers le centre) ;
-    - feu confirmé et naissant (≤ seuil de cellules) : attaque par Largueurs (boules extinctrices) ;
-      feu établi : signalé hors de portée des drones (services au sol : phase 5) ;
-    - drone engagé hors liaison radio : un Relais est envoyé sur un point haut qui voit la station
-      sol et le feu.
+La flotte PERÇOIT et EXÉCUTE ; les DÉCISIONS (qui part, où, quand) sont prises par le moteur de
+règles (sim/orchestrator.py, data/sim/rules.json) à partir des événements qu'elle émet :
 
-Cette logique sera remplacée par le moteur de règles (data/rules.json) en phase 3.
+    vision_smoke, vision_fire   alerte (fumée vue par une caméra, point chaud thermique) : incident F<n>
+                                (les estimations successives de position sont fusionnées)
+    fire_detected               feu confirmé en thermique (position précise)
+    incident_update             point de situation d'un incident (à chaque changement et périodiquement)
+    fire_established            feu au-delà du seuil d'attaque par drones
+    fire_extinguished, alert_lifted   fin d'incident
+    drone_ready, drone_landed, battery_low, link_lost, link_restored, ...   événements des drones
+
 Le PC ne connaît du feu que ce que les caméras thermiques ont vu (couche « known »).
 """
 from __future__ import annotations
@@ -78,7 +79,8 @@ class Fleet:
     def _emitter(self, name: str, data: dict, radio: str | None) -> None:
         d = self.by_id.get(data.get("drone", ""))
         if d is not None:
-            data = dict(data, position=[round(d.x, 1), round(d.y, 1), round(d.z, 1)])
+            data = dict(data, role=d.m.role, position=[round(d.x, 1), round(d.y, 1), round(d.z, 1)],
+                        incident=(d.task or {}).get("incident") or data.get("incident"))
         self.sim.emit(name, data)
         if radio:
             self.sim.radio(data.get("drone", "drones"), "PC", "drones", radio,
@@ -137,7 +139,7 @@ class Fleet:
                         d.lost_since = None
                         n = len(d.pending)
                         self._emitter("link_restored", {"drone": d.id},
-                                      "liaison radio rétablie" + (f", {n} alerte(s) gardée(s) en mémoire transmise(s)" if n else ""))
+                                      "liaison radio rétablie" + (", alertes gardées en mémoire transmises" if n else ""))
                         for kind, det, _td in d.pending:
                             (self._on_hotspot if kind == "chaud" else self._on_smoke)(d, det, t)
                         d.pending = []
@@ -145,7 +147,7 @@ class Fleet:
         period = max(2.0, 0.25 * speed)
         if self._sensor_acc >= period:
             self._sensors(self._sensor_acc, t)
-            self._orchestrate(t)
+            self._situation(t)
             self._sensor_acc = 0.0
 
     # ------------------------------------------------------------- capteurs
@@ -182,7 +184,7 @@ class Fleet:
         if d.connected:
             (self._on_hotspot if kind == "chaud" else self._on_smoke)(d, det, t)
         else:
-            d.pending = (d.pending + [(kind, det, t)])[-5:]
+            d.pending = [p for p in d.pending if p[0] != kind] + [(kind, det, t)]   # la plus récente par type
 
     def _find(self, x: float, z: float, radius: float, prec: float = 0.0) -> dict | None:
         """Incident actif compatible avec une détection (distance ≤ rayon, ou ≤ somme des imprécisions)."""
@@ -217,11 +219,13 @@ class Fleet:
             inc = self._new_incident(d, det, t, "fumee")
             self._fuse(inc, det)
             y = self.world.height_at(inc["x"], inc["z"])
-            self.sim.emit("vision_smoke", {"drone": d.id, "incident": inc["id"], "position": [round(inc["x"], 1), round(y, 1), round(inc["z"], 1)],
-                                           "bearing_deg": det["bearing_deg"], "distance_m": det["distance_m"],
-                                           "precision_m": det["precision_m"], "confidence": det["confidence"]})
             self._say(d.id, f"fumée en vue, relèvement {det['bearing_deg']}°, environ {det['distance_m'] / 1000:.1f} km — "
                             f"position estimée {self._latlon(inc['x'], inc['z'])} (± {det['precision_m']} m). Alerte {inc['id']}.", "haute")
+            self.sim.emit("vision_smoke", {"drone": d.id, "role": d.m.role, "incident": inc["id"], "latlon": self._latlon(inc["x"], inc["z"]),
+                                           "distance_base_km": round(math.hypot(inc["x"] - self.base[0], inc["z"] - self.base[1]) / 1000, 1),
+                                           "position": [round(inc["x"], 1), round(y, 1), round(inc["z"], 1)],
+                                           "bearing_deg": det["bearing_deg"], "distance_m": det["distance_m"],
+                                           "precision_m": det["precision_m"], "confidence": det["confidence"]})
         elif not inc["confirmed"]:
             self._fuse(inc, det)
 
@@ -231,8 +235,9 @@ class Fleet:
         pos = [round(det["x"], 1), y, round(det["z"], 1)]
         if inc is None:
             inc = self._new_incident(d, det, t, "thermique")
-            self.sim.emit("vision_fire", {"drone": d.id, "incident": inc["id"], "position": pos, **{k: det[k] for k in ("temp_c", "pixels", "precision_m", "confidence")}})
             self._say(d.id, f"point chaud {det['temp_c']:.0f} °C à {det['distance_m']} m — {self._latlon(det['x'], det['z'])}. Alerte {inc['id']}.", "haute")
+            self.sim.emit("vision_fire", {"drone": d.id, "role": d.m.role, "incident": inc["id"], "position": pos,
+                                          "latlon": self._latlon(det["x"], det["z"]), **{k: det[k] for k in ("temp_c", "pixels", "precision_m", "confidence")}})
         inc["last_hot_t"] = t
         if det["precision_m"] <= 40 and det["distance_m"] <= 800 and not inc["confirmed"]:
             inc["confirmed"] = True
@@ -240,10 +245,12 @@ class Fleet:
             inc["status"] = "confirme"
             inc["t_confirm"] = t
             cells = self._known_burning(inc)
-            self.sim.emit("fire_detected", {"drone": d.id, "incident": inc["id"], "position": pos, "temp_c": det["temp_c"],
-                                            "precision_m": det["precision_m"], "cells": cells, "delay_s": round(t - inc["t"], 1)})
             self._say(d.id, f"feu {inc['id']} CONFIRMÉ en thermique ({det['temp_c']:.0f} °C{', capteur saturé' if det['temp_c'] >= 299 else ''}) — "
                             f"{self._latlon(det['x'], det['z'])} ± {det['precision_m']:.0f} m, {cells} cellule(s) en feu.", "haute")
+            self.sim.emit("fire_detected", {"drone": d.id, "role": d.m.role, "incident": inc["id"], "position": pos,
+                                            "latlon": self._latlon(det["x"], det["z"]), "temp_c": det["temp_c"],
+                                            "distance_base_km": round(math.hypot(det["x"] - self.base[0], det["z"] - self.base[1]) / 1000, 1),
+                                            "precision_m": det["precision_m"], "cells": cells, "delay_s": round(t - inc["t"], 1)})
         elif inc["confirmed"] and det["precision_m"] < inc["precision"] * 1.5:
             inc["x"] = 0.8 * inc["x"] + 0.2 * det["x"]
             inc["z"] = 0.8 * inc["z"] + 0.2 * det["z"]
@@ -269,8 +276,8 @@ class Fleet:
         i = int(np.argmin(np.hypot(xs - x, zs - z)))
         return float(xs[i]), float(zs[i])
 
-    # ------------------------------------------------------------- orchestration minimale
-    def _available(self, role: str, x: float, z: float, loiter_s: float = 0.0) -> Drone | None:
+    # ------------------------------------------------------------- portée
+    def available(self, role: str, x: float, z: float, loiter_s: float = 0.0) -> Drone | None:
         """Drone disponible le plus proche CAPABLE d'aller en (x, z), d'y rester loiter_s et de revenir."""
         cands = [d for d in self.drones if d.m.role == role and d.available and self.can_reach(d, x, z, loiter_s)]
         if not cands:
@@ -309,23 +316,28 @@ class Fleet:
         e = d.capacity * 0.9 / 1.15 * 3600 - d.m.power(d.mass, 0 if not d.m.fixed_wing else va, rho) * (loiter_s + 120)
         return max(0.0, e / d.m.power(d.mass, va, rho) * va / 2 / 1000)
 
-    def _orchestrate(self, t: float) -> None:
-        o = self.ocfg
-        weather = self.sim.weather
-        # 1) patrouille des Sentinelles
-        if o.get("patrouille_auto", True) and weather.danger() >= int(o.get("danger_min_patrouille", 2)):
-            for k, d in enumerate([d for d in self.drones if d.m.role == "sentinelle"]):
-                if d.available and weather.gust_now < d.m.wind_max:
-                    d.assign({"type": "patrol", "points": self.plans[k % len(self.plans)], "agl": d.m.mission_agl}, t)
-                    self._say("PC", f"{d.id} : décollage, patrouille du secteur {k + 1}.")
-        # 2) incidents (les alertes non confirmées qui se recouvrent sont fusionnées)
-        self._merge_incidents()
+    # ------------------------------------------------------------- situation (suivi des incidents)
+    def _situation(self, t: float) -> None:
+        self._merge_incidents(t)
         for inc in self.incidents:
-            if inc["status"] in CLOSED:
-                continue
-            self._incident(inc, t)
+            if inc["status"] not in CLOSED:
+                self._incident(inc, t)
 
-    def _merge_incidents(self) -> None:
+    def incident(self, iid) -> dict | None:
+        return next((i for i in self.incidents if i["id"] == iid), None)
+
+    def assigned(self, inc: dict, kind: str | None = None) -> list[Drone]:
+        """Drones engagés sur l'incident (tâche « observe », « drop » ou « relay » qui le vise)."""
+        out = []
+        for d in self.drones:
+            task = d.task or {}
+            if task.get("incident") != inc["id"] or d.state in ("IDLE", "SWAP"):
+                continue
+            if kind is None or task.get("type") == kind:
+                out.append(d)
+        return out
+
+    def _merge_incidents(self, t: float) -> None:
         act = [i for i in self.incidents if i["status"] not in CLOSED]
         for ia, a in enumerate(act):
             for b in act[ia + 1:]:
@@ -341,139 +353,102 @@ class Fleet:
                         a["x"], a["z"] = a["wx"] / a["w"], a["wz"] / a["w"]
                 b["status"] = "fusionne"
                 b["merged_into"] = a["id"]
-                for did in [b["observer"], b["relay"], *b["droppers"]]:
-                    d = self.by_id.get(did or "")
-                    if d is not None and (d.task or {}).get("incident") == b["id"]:
+                keep_observer = not self.assigned(a, "observe")
+                for d in self.assigned(b):
+                    if d.task.get("type") == "observe" and keep_observer:
                         d.task["incident"] = a["id"]
-                        if did == b["observer"] and not a["observer"]:
-                            a["observer"] = did
-                        else:
-                            self._release_drone(d, d.task.get("since", 0.0))
-
-    def _release_drone(self, d: Drone, t: float) -> None:
-        """Fin de mission : une Sentinelle reprend sa patrouille, les autres rentrent."""
-        if d.m.role == "sentinelle" and d.flying:
-            k = [s.id for s in self.drones if s.m.role == "sentinelle"].index(d.id)
-            d.assign({"type": "patrol", "points": self.plans[k % len(self.plans)], "agl": d.m.mission_agl}, t)
-        else:
-            d.assign({"type": "return"}, t)
-
-    def _engaged(self, inc: dict) -> list[Drone]:
-        ids = [inc["observer"], inc["relay"], *inc["droppers"]]
-        return [self.by_id[i] for i in ids if i and self.by_id[i].flying]
+                        keep_observer = False
+                    elif not d.manual:
+                        self.release_drone(d, t)
 
     def _incident(self, inc: dict, t: float) -> None:
         o = self.ocfg
         cells = self._known_burning(inc)
+        changed = cells != inc.get("cells")
         inc["cells"] = cells
-        # observateur (Éclaireur) : confirmation puis surveillance
-        obs = self.by_id.get(inc["observer"] or "")
-        if obs is None or obs.manual or obs.state in ("RETURN_BASE", "LANDING", "SWAP", "IDLE") or \
-                (obs.task or {}).get("incident") != inc["id"]:
-            loiter = float(o.get("temps_sur_zone_s", 300))
-            nd = self._available("eclaireur", inc["x"], inc["z"], loiter)
-            if nd is not None:
-                inc["observer"] = nd.id
-                obs = nd
-                nd.assign(self._observe_task(inc, nd), t)
-                self._say("PC", f"{nd.id} : décollez, {'surveillance' if inc['confirmed'] else 'confirmation'} de l'alerte {inc['id']} "
-                                f"({math.hypot(inc['x'] - nd.x, inc['z'] - nd.z) / 1000:.1f} km).")
-            else:
-                sents = [d for d in self.drones if d.m.role == "sentinelle" and d.state == "PATROL" and not d.manual
-                         and self.can_reach(d, inc["x"], inc["z"], 2 * loiter)]
-                if sents:
-                    nd = min(sents, key=lambda d: math.hypot(d.x - inc["x"], d.z - inc["z"]))
-                    inc["observer"] = nd.id
-                    obs = nd
-                    nd.assign(self._observe_task(inc, nd), t)
-                    dist = math.hypot(inc["x"] - self.base[0], inc["z"] - self.base[1]) / 1000
-                    self._say("PC", f"{nd.id} : déroutement, {'surveillance' if inc['confirmed'] else 'confirmation'} de l'alerte "
-                                    f"{inc['id']} ({dist:.1f} km de la base : hors du rayon d'action des Éclaireurs, "
-                                    f"~{self.range_km('eclaireur', loiter):.1f} km).")
-                else:
-                    inc["observer"] = None
-                    obs = None
-        elif obs.task and (math.hypot(obs.task["target"][0] - inc["x"], obs.task["target"][1] - inc["z"]) > 40
-                           or obs.task.get("searching") != (not inc["confirmed"])):
-            obs.task.update(self._observe_task(inc, obs))  # cible affinée, fin de recherche (sans redécoller)
-        if obs is not None and inc["on_scene_t"] is None and math.hypot(obs.x - inc["x"], obs.z - inc["z"]) < 500:
+        obs = self.assigned(inc, "observe")
+        drops = self.assigned(inc, "drop")
+        relays = self.assigned(inc, "relay")
+        inc["observer"] = obs[0].id if obs else None
+        inc["droppers"] = [d.id for d in drops]
+        inc["relay"] = relays[0].id if relays else None
+        for d in obs:                                   # cible affinée, fin de recherche (sans redécoller)
+            if math.hypot(d.task["target"][0] - inc["x"], d.task["target"][1] - inc["z"]) > 40 or \
+                    d.task.get("searching") != (not inc["confirmed"]):
+                d.task.update(self.observe_task(inc, d))
+        if obs and inc["on_scene_t"] is None and any(math.hypot(d.x - inc["x"], d.z - inc["z"]) < 500 for d in obs):
             inc["on_scene_t"] = t
 
-        # alerte non confirmée : levée après 5 min sur zone sans point chaud
         if not inc["confirmed"]:
+            # alerte levée après un temps sur zone sans point chaud
             if inc["on_scene_t"] is not None and t - inc["on_scene_t"] > float(o.get("levee_alerte_s", 300)):
-                self._close(inc, t, "leve", f"alerte {inc['id']} levée : aucun point chaud trouvé sur zone.")
-            return
-
-        # feu établi : hors de portée des drones
-        max_cells = int(o.get("largage_max_cellules", 8))
-        if cells > max_cells and inc["status"] != "etabli":
-            inc["status"] = "etabli"
-            ha = cells * self.world.cell ** 2 / 10000
-            self.sim.emit("fire_out_of_reach", {"incident": inc["id"], "cells": cells, "area_ha": round(ha, 1),
-                                                "position": [round(inc["x"], 1), 0, round(inc["z"], 1)]})
-            self._say("PC", f"feu {inc['id']} ÉTABLI ({cells} cellules, ~{ha:.1f} ha) : au-delà des moyens drones. "
-                            f"Engagement des pompiers requis (services au sol : phase 5). Les drones restent en surveillance.", "haute")
-            for did in inc["droppers"]:
-                d = self.by_id[did]
-                if d.flying and not d.manual:
-                    d.assign({"type": "return"}, t)
-            inc["droppers"] = []
-        # attaque d'un feu naissant
-        if inc["status"] in ("confirme", "attaque") and 0 < cells <= max_cells:
-            inc["droppers"] = [i for i in inc["droppers"] if self.by_id[i].task and self.by_id[i].task.get("incident") == inc["id"]]
-            while len(inc["droppers"]) < int(o.get("largueurs_par_feu", 2)):
-                d = self._available("largueur", inc["x"], inc["z"], 150.0)
-                if d is None:
-                    if not inc["droppers"] and not inc.get("reach_warned") and \
-                            any(x.m.role == "largueur" and x.available for x in self.drones):
-                        inc["reach_warned"] = True
-                        dist = math.hypot(inc["x"] - self.base[0], inc["z"] - self.base[1]) / 1000
-                        self.sim.emit("fire_out_of_reach", {"incident": inc["id"], "reason": "distance", "distance_km": round(dist, 1),
-                                                            "position": [round(inc["x"], 1), 0, round(inc["z"], 1)]})
-                        self._say("PC", f"feu {inc['id']} à {dist:.1f} km de la base : hors du rayon d'action des Largueurs "
-                                        f"(~{self.range_km('largueur', 150):.1f} km sans vent). Base avancée (véhicule) "
-                                        f"ou pompiers requis — services au sol : phase 5.", "haute")
-                    break
-                tgt = self._nearest_known_burning(d.x, d.z, inc["x"], inc["z"]) or (inc["x"], inc["z"])
-                d.assign(self._drop_task(inc, tgt), t)
-                inc["droppers"].append(d.id)
-                self._say("PC", f"{d.id} : attaque du foyer {inc['id']}, {d.payload} boule(s) extinctrice(s).")
-            if inc["droppers"]:
-                inc["status"] = "attaque"
-        # mise à jour des cibles de largage
-        for did in list(inc["droppers"]):
-            d = self.by_id[did]
-            if not d.task or d.task.get("type") != "drop":
-                continue
-            tx, tz = d.task["target"]
-            r, c = self.world.rc(tx, tz)
-            if self.known[r, c] != BURNING:
-                tgt = self._nearest_known_burning(d.x, d.z, inc["x"], inc["z"])
-                if tgt is None:
-                    d.assign({"type": "return"}, t)
-                else:
-                    d.task["target"] = tgt
-        # relais radio si un drone engagé est hors liaison
-        lost = [d for d in self._engaged(inc) if not d.connected and d.lost_since is not None and t - d.lost_since > 8]
-        rel = self.by_id.get(inc["relay"] or "")
-        if lost and (rel is None or not (rel.flying or rel.state == "RELAY_LANDED")):
-            self._send_relay(inc, lost[0], t)
-        # extinction : aucune cellule en feu connue ET un observateur sur zone depuis le début du délai
-        watching = obs is not None and obs.flying and math.hypot(obs.x - inc["x"], obs.z - inc["z"]) < 600
-        if cells == 0 and watching:
-            inc["clear_since"] = inc["clear_since"] or t
-            if t - inc["clear_since"] > float(o.get("extinction_s", 90)):
-                dur = t - inc["t"]
-                self.sim.emit("fire_extinguished", {"incident": inc["id"], "duration_s": round(dur, 1),
-                                                    "position": [round(inc["x"], 1), 0, round(inc["z"], 1)]})
-                self._close(inc, t, "eteint", f"feu {inc['id']} éteint ({dur / 60:.0f} min après l'alerte). Retour des drones.")
+                self._close(inc, t, "leve", "alert_lifted")
+                return
         else:
-            inc["clear_since"] = None if cells else inc["clear_since"]
+            seuil = int(o.get("seuil_feu_etabli_cellules", 8))
+            if cells > seuil and inc["status"] != "etabli":
+                inc["status"] = "etabli"
+                changed = True
+                self.sim.emit("fire_established", self.incident_event(inc, t))
+            elif inc["status"] in ("confirme", "attaque"):
+                st = "attaque" if drops else "confirme"
+                changed |= st != inc["status"]
+                inc["status"] = st
+            # cibles de largage : cellule connue en feu la plus proche (visée tactique, à bord)
+            for d in drops:
+                tx, tz = d.task["target"]
+                r, c = self.world.rc(tx, tz)
+                if self.known[r, c] != BURNING:
+                    tgt = self._nearest_known_burning(d.x, d.z, inc["x"], inc["z"])
+                    if tgt is None:
+                        d.assign({"type": "return", "incident": inc["id"]}, t)
+                    else:
+                        d.task["target"] = tgt
+            # extinction : aucune cellule en feu connue ET un observateur sur zone pendant le délai
+            watching = any(d.flying and math.hypot(d.x - inc["x"], d.z - inc["z"]) < 600 for d in obs)
+            if cells == 0 and watching:
+                inc["clear_since"] = inc["clear_since"] or t
+                if t - inc["clear_since"] > float(o.get("extinction_s", 90)):
+                    self._close(inc, t, "eteint", "fire_extinguished")
+                    return
+            elif cells:
+                inc["clear_since"] = None
+        # point de situation : à chaque changement, et périodiquement (les règles peuvent réessayer)
+        period = float(o.get("periode_suivi_s", 30))
+        if changed or t - inc.get("last_update", -1e9) >= period:
+            inc["last_update"] = t
+            self.sim.emit("incident_update", self.incident_event(inc, t))
 
-    def _observe_task(self, inc: dict, d: Drone) -> dict:
+    def incident_event(self, inc: dict, t: float) -> dict:
+        assigned = self.assigned(inc)
+        unlinked = [d.id for d in assigned if not d.connected and d.lost_since is not None and t - d.lost_since > 8]
+        return {
+            "incident": inc["id"], "status": inc["status"], "confirmed": inc["confirmed"], "cells": inc.get("cells", 0),
+            "area_ha": round(inc.get("cells", 0) * self.world.cell ** 2 / 10000, 2),
+            "position": [round(inc["x"], 1), round(self.world.height_at(inc["x"], inc["z"]), 1), round(inc["z"], 1)],
+            "latlon": self._latlon(inc["x"], inc["z"]), "precision_m": inc["precision"],
+            "distance_km": round(math.hypot(inc["x"] - self.base[0], inc["z"] - self.base[1]) / 1000, 1),
+            "age_s": round(t - inc["t"]), "source": inc["source"],
+            "observers": len(self.assigned(inc, "observe")), "droppers": len(self.assigned(inc, "drop")),
+            "relays": len(self.assigned(inc, "relay")), "unlinked": len(unlinked),
+            "unlinked_drone": unlinked[0] if unlinked else None,
+        }
+
+    def _close(self, inc: dict, t: float, status: str, event: str) -> None:
+        inc["status"] = status
+        inc["t_end"] = t
+        self.sim.emit(event, dict(self.incident_event(inc, t), duration_s=round(t - inc["t"], 1),
+                                  duration_min=round((t - inc["t"]) / 60, 1)))
+
+    # ------------------------------------------------------------- actions (appelées par les règles)
+    def observe_task(self, inc: dict | None, d: Drone, target=None) -> dict:
         """Orbite d'observation ; en recherche (alerte imprécise), orbite plus large et plus haute.
         La caméra thermique est inclinée pour viser le centre de l'orbite."""
+        if inc is None:
+            radius = d.m.orbit_r
+            agl = d.m.mission_agl
+            return {"type": "observe", "target": tuple(target), "radius": radius, "agl": agl,
+                    "pitch": -math.degrees(math.atan2(agl, radius))}
         searching = not inc["confirmed"]
         if d.m.fixed_wing:
             radius, agl = max(d.m.orbit_r, min(400.0, 0.5 * inc["precision"])), d.m.mission_agl
@@ -485,10 +460,16 @@ class Fleet:
         return {"type": "observe", "target": (inc["x"], inc["z"]), "radius": radius, "incident": inc["id"],
                 "agl": agl, "pitch": pitch, "searching": searching}
 
-    def _drop_task(self, inc: dict, tgt) -> dict:
-        def on_release(d: Drone, inc=inc):
-            self._release(d, inc)
+    def drop_task(self, inc: dict, d: Drone, target=None) -> dict:
+        tx, tz = target if target is not None else (inc["x"], inc["z"])
+        tgt = self._nearest_known_burning(d.x, d.z, tx, tz) or (tx, tz)
+
+        def on_release(dr: Drone, inc=inc):
+            self._release(dr, inc)
         return {"type": "drop", "target": tgt, "incident": inc["id"], "_on_release": on_release}
+
+    def operator_incident(self, d: Drone, x: float, z: float, t: float) -> dict:
+        return self._find(x, z, 800) or self._new_incident(d, {"x": x, "z": z, "precision_m": 30}, t, "operateur")
 
     def _release(self, d: Drone, inc: dict) -> None:
         """Boule larguée : point d'impact (précision du largage), tentative d'extinction."""
@@ -499,60 +480,81 @@ class Fleet:
         ok, age = self.sim.fire.suppress(r, c, d.m.payload["efficacite"], rng)
         if self.world.inside(r, c):
             self.known[r, c] = self.sim.fire.state[r, c]
-        self.sim.emit("ball_dropped", {"drone": d.id, "incident": inc["id"], "success": ok,
-                                       "fire_age_s": None if age is None else round(age),
+        self.sim.emit("ball_dropped", {"drone": d.id, "role": d.m.role, "incident": inc["id"], "success": ok,
+                                       "fire_age_s": None if age is None else round(age), "payload_left": d.payload,
                                        "position": [round(ix, 1), round(d.y - d.agl(), 1), round(iz, 1)]})
         if age is None:
             txt = "boule larguée hors foyer (cellule plus en feu)"
         elif ok:
             txt = f"boule larguée — foyer éteint (feu de {age / 60:.1f} min)"
         else:
-            txt = f"boule larguée — sans effet suffisant (feu de {age / 60:.1f} min, trop développé)"
+            txt = (f"boule larguée — sans effet suffisant (feu de {age / 60:.1f} min, trop développé)" if age >= 120 else
+                   f"boule larguée — sans effet suffisant (foyer de {age / 60:.1f} min ; efficacité limitée dans ce combustible)")
         self._say(d.id, f"{txt}. Reste {d.payload} boule(s).")
 
-    def _send_relay(self, inc: dict, lost: Drone, t: float) -> None:
-        rel = self._available("relais", lost.x, lost.z)
-        if rel is None:
-            return
-        pt = self._relay_point(lost.x, lost.z, lost.y)
-        rel.assign({"type": "relay", "target": pt, "incident": inc["id"], "agl": rel.m.mission_agl}, t)
-        inc["relay"] = rel.id
-        self.sim.emit("relay_deployed", {"drone": rel.id, "incident": inc["id"], "for": lost.id,
-                                         "position": [round(pt[0], 1), round(self.world.height_at(*pt), 1), round(pt[1], 1)]})
-        self._say("PC", f"{rel.id} : déploiement en relais radio pour {lost.id} ({self._latlon(*pt)}).")
+    def relay_targets(self, d: Drone) -> list[tuple[float, float, float]]:
+        """Points que le relais doit voir pour couvrir le drone : toute son orbite d'observation (centre et
+        4 points du cercle, à sa hauteur de vol), sinon sa position actuelle."""
+        task = d.task or {}
+        if task.get("type") in ("observe", "orbit") and task.get("target"):
+            cx, cz = task["target"]
+            rad = float(task.get("radius") or d.m.orbit_r)
+            agl = float(task.get("agl") or d.m.mission_agl)
+            pts = [(cx, cz)] + [(cx + rad * math.cos(k * math.pi / 2), cz + rad * math.sin(k * math.pi / 2)) for k in range(4)]
+            return [(px, pz, self.world.height_at(px, pz) + agl) for px, pz in pts]
+        return [(d.x, d.z, d.y)]
 
-    def _relay_point(self, x: float, z: float, y: float) -> tuple[float, float]:
-        """Point haut voyant à la fois la station sol et le drone (recherche sur une grille de 150 m)."""
+    def relay_point(self, targets: list[tuple[float, float, float]], hover_agl: float = 100.0):
+        """Point relais voyant la station sol et TOUS les points cibles (grille de 150 m). Posé (antenne à
+        1,5 m, moteurs coupés) si le terrain est dégagé et que la vue est assurée au sol, sinon en vol
+        stationnaire à hover_agl. Retourne (x, z, posé) ; à défaut, le point voyant le plus de cibles."""
         w = self.world
         sx, sy, sz = self.station
-        mx, mz = (sx + x) / 2, (sz + z) / 2
-        span = max(1500.0, math.hypot(x - sx, z - sz) * 0.6)
-        best, best_score = (mx, mz), -1e9
+        cx = sum(p[0] for p in targets) / len(targets)
+        cz = sum(p[1] for p in targets) / len(targets)
+        mx, mz = (sx + cx) / 2, (sz + cz) / 2
+        span = max(1500.0, math.hypot(cx - sx, cz - sz) * 0.6)
+        best, best_score = (mx, mz, False), -1e9
         step = 150.0
+
+        def sees(gx, gz, h) -> int:
+            if not line_of_sight(w, sx, sz, sy, gx, gz, h, step=w.cell * 2):
+                return -1
+            return sum(line_of_sight(w, gx, gz, h, px, pz, py, step=w.cell * 2) for px, pz, py in targets)
+
         for gx in np.arange(mx - span, mx + span + 1, step):
             for gz in np.arange(mz - span, mz + span + 1, step):
                 r, c = w.rc(gx, gz)
                 if not w.inside(r, c):
                     continue
                 g = float(w.dem[r, c])
-                h = g + 60.0
-                if not line_of_sight(w, sx, sz, sy, gx, gz, h, step=w.cell * 2):
+                landed = False
+                n = -1
+                if w.landcover[r, c] in (20, 30, 40, 60):          # dégagé : essai posé d'abord
+                    n = sees(gx, gz, g + 1.5)
+                    landed = n == len(targets)
+                if not landed:
+                    n = sees(gx, gz, g + hover_agl)
+                if n < 0:
                     continue
-                if not line_of_sight(w, gx, gz, h, x, z, y, step=w.cell * 2):
-                    continue
-                landable = w.landcover[r, c] in (20, 30, 40, 60)
-                score = g + (80.0 if landable else 0.0) - 0.02 * math.hypot(gx - x, gz - z)
+                score = 1000.0 * n + (150.0 if landed else 0.0) + 0.1 * g - 0.02 * math.hypot(gx - cx, gz - cz)
                 if score > best_score:
-                    best, best_score = (float(gx), float(gz)), score
+                    best, best_score = (float(gx), float(gz), landed), score
         return best
 
-    def _close(self, inc: dict, t: float, status: str, text: str) -> None:
-        inc["status"] = status
-        inc["t_end"] = t
-        self._say("PC", text)
-        for d in self._engaged(inc) + [self.by_id[i] for i in [inc["relay"]] if i]:
-            if not d.manual and (d.task or {}).get("incident") == inc["id"]:
-                self._release_drone(d, t)
+    def patrol_points(self, d: Drone, center=None, radius: float = 1000.0) -> list[tuple[float, float]]:
+        if d.m.role == "sentinelle" and center is None:
+            k = [s.id for s in self.drones if s.m.role == "sentinelle"].index(d.id)
+            return self.plans[k % len(self.plans)]
+        cx, cz = center if center is not None else ((d.x, d.z) if d.flying else self.base)
+        return [(cx + radius * math.cos(a), cz + radius * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
+
+    def release_drone(self, d: Drone, t: float) -> None:
+        """Fin de mission : une Sentinelle reprend sa patrouille, les autres rentrent."""
+        if d.m.role == "sentinelle" and d.flying:
+            d.assign({"type": "patrol", "points": self.patrol_points(d), "agl": d.m.mission_agl}, t)
+        else:
+            d.assign({"type": "return"}, t)
 
     # ------------------------------------------------------------- ordres de l'opérateur
     def command(self, a: dict, t: float) -> str | None:
@@ -580,25 +582,19 @@ class Fleet:
         if kind == "goto":
             d.assign({"type": "goto", "target": tgt, "agl": a.get("altitude")}, t)
         elif kind in ("orbit", "observe"):
-            d.assign({"type": "observe", "target": tgt}, t)
+            d.assign(self.observe_task(None, d, tgt), t)
         elif kind == "fight":
             if not d.m.payload or d.payload <= 0:
                 d.manual = False
                 return f"{d.id} : pas de charge utile à larguer"
-            inc = self._find(tgt[0], tgt[1], 800) or self._new_incident(d, {"x": tgt[0], "z": tgt[1], "precision_m": 30}, t, "operateur")
-            d.assign(self._drop_task(inc, tgt), t)
+            inc = self.operator_incident(d, tgt[0], tgt[1], t)
+            d.assign(self.drop_task(inc, d, tgt), t)
         elif kind in ("refill", "return_base"):
             d.assign({"type": "return"}, t)
         elif kind == "hold":
             d.assign({"type": "hold", "target": (d.x, d.z)}, t)
         elif kind == "patrol":
-            if d.m.role == "sentinelle":
-                k = [s.id for s in self.drones if s.m.role == "sentinelle"].index(d.id)
-                pts = self.plans[k % len(self.plans)]
-            else:
-                cx, cz = (d.x, d.z) if d.flying else self.base
-                pts = [(cx + 1000 * math.cos(a), cz + 1000 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
-            d.assign({"type": "patrol", "points": pts}, t)
+            d.assign({"type": "patrol", "points": self.patrol_points(d)}, t)
         elif kind == "track":
             d.manual = False
             return f"{d.id} : filature des braconniers disponible en phase 5"
@@ -649,9 +645,13 @@ class Fleet:
 
     def counts(self) -> dict:
         av = [d for d in self.drones if d.available]
-        return {"available_action_drones": len(av),
-                "drones_in_flight": sum(1 for d in self.drones if d.flying),
-                "incidents_active": sum(1 for i in self.incidents if i["status"] not in CLOSED)}
+        out = {"available_action_drones": len(av),
+               "drones_in_flight": sum(1 for d in self.drones if d.flying),
+               "incidents_active": sum(1 for i in self.incidents if i["status"] not in CLOSED)}
+        for role in {d.m.role for d in self.drones}:
+            out[f"available_{role}"] = sum(1 for d in av if d.m.role == role)
+            out[f"flying_{role}"] = sum(1 for d in self.drones if d.m.role == role and d.flying)
+        return out
 
     def incidents_state(self) -> list[dict]:
         out = []

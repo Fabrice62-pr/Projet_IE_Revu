@@ -1,0 +1,142 @@
+{
+  "rules": [
+    {
+      "name": "Démarrage : patrouille si le danger d'incendie est élevé",
+      "on": "simulation_started",
+      "conditions": [ { "field": "world.fire_danger", "op": ">=", "value": 2 } ],
+      "actions": [
+        { "type": "patrol", "drone": "available:sentinelle" },
+        { "type": "radio", "text": "{assigned} : décollage, patrouille des secteurs (danger d'incendie {world.fire_danger_name}).",
+          "conditions": [ { "field": "event.assigned_count", "op": ">", "value": 0 } ] }
+      ]
+    },
+    {
+      "name": "Danger en hausse : lancer la patrouille",
+      "on": "fire_danger_changed",
+      "conditions": [ { "field": "event.level", "op": ">=", "value": 2 } ],
+      "actions": [
+        { "type": "patrol", "drone": "available:sentinelle" },
+        { "type": "radio", "text": "{assigned} : décollage, danger d'incendie {name}.",
+          "conditions": [ { "field": "event.assigned_count", "op": ">", "value": 0 } ] }
+      ]
+    },
+    {
+      "name": "Sentinelle prête : reprise de la patrouille",
+      "on": "drone_ready",
+      "conditions": [
+        { "field": "event.role", "op": "==", "value": "sentinelle" },
+        { "field": "world.fire_danger", "op": ">=", "value": 2 }
+      ],
+      "actions": [
+        { "type": "patrol", "drone": "event.drone" },
+        { "type": "radio", "text": "{drone} : batterie échangée, reprise de la patrouille.",
+          "conditions": [ { "field": "event.assigned_count", "op": ">", "value": 0 } ] }
+      ]
+    },
+    {
+      "name": "Alerte sans observateur : un Éclaireur part confirmer ou surveiller",
+      "on": "incident_update",
+      "conditions": [ { "field": "event.observers", "op": "==", "value": 0 } ],
+      "actions": [
+        { "type": "observe", "drone": "available:eclaireur", "count": 1, "reach": true, "loiter_s": 300,
+          "target": "event.position", "on_none": "observer_unavailable" },
+        { "type": "radio", "text": "{assigned} : décollez, {incident} à {distance_km} km de la base ({latlon}).",
+          "conditions": [ { "field": "event.assigned_count", "op": ">", "value": 0 } ] }
+      ]
+    },
+    {
+      "name": "Repli : la Sentinelle la plus proche se déroute pour observer",
+      "on": "observer_unavailable",
+      "actions": [
+        { "type": "observe", "drone": "patrolling:sentinelle", "count": 1, "reach": true, "loiter_s": 600,
+          "target": "event.position" },
+        { "type": "radio", "text": "{assigned} : déroutement vers {incident} ({distance_km} km de la base : aucun Éclaireur disponible ou à portée).",
+          "conditions": [ { "field": "event.assigned_count", "op": ">", "value": 0 } ] }
+      ]
+    },
+    {
+      "name": "Feu confirmé : journal",
+      "on": "fire_detected",
+      "actions": [
+        { "type": "log", "message": "{incident} confirmé par {drone} : {latlon} (± {precision_m} m), {cells} cellule(s) en feu, {distance_base_km} km de la base", "level": "warn" }
+      ]
+    },
+    {
+      "name": "Feu confirmé et naissant : attaque par Largueurs",
+      "on": "incident_update",
+      "conditions": [
+        { "field": "event.confirmed", "op": "==", "value": true },
+        { "field": "event.status", "op": "!=", "value": "etabli" },
+        { "field": "event.cells", "op": ">", "value": 0 },
+        { "field": "event.droppers", "op": "==", "value": 0 }
+      ],
+      "actions": [
+        { "type": "drop", "drone": "available:largueur", "count": 2, "reach": true, "loiter_s": 150,
+          "target": "event.position", "on_none": "attack_impossible" },
+        { "type": "radio", "text": "{assigned} : attaque de {incident} ({cells} cellule(s) en feu), boules extinctrices.",
+          "conditions": [ { "field": "event.assigned_count", "op": ">", "value": 0 } ] }
+      ]
+    },
+    {
+      "name": "Attaque impossible : signaler (une fois par feu)",
+      "on": "attack_impossible",
+      "once_per": "event.incident",
+      "actions": [
+        { "type": "radio", "priority": "haute",
+          "text": "{incident} à {distance_km} km de la base : aucun Largueur disponible ou à portée. Base avancée ou pompiers requis (services au sol : phase 5)." }
+      ]
+    },
+    {
+      "name": "Feu établi : rappel des Largueurs, alerte des pompiers",
+      "on": "fire_established",
+      "actions": [
+        { "type": "return_base", "drone": "incident:{incident}:largueur" },
+        { "type": "radio", "priority": "haute",
+          "text": "{incident} ÉTABLI ({cells} cellules, ~{area_ha} ha) : au-delà des moyens drones. Engagement des pompiers requis ; les drones restent en surveillance." }
+      ]
+    },
+    {
+      "name": "Drone engagé hors liaison radio : déployer un Relais",
+      "on": "incident_update",
+      "conditions": [
+        { "field": "event.unlinked", "op": ">", "value": 0 },
+        { "field": "event.relays", "op": "==", "value": 0 }
+      ],
+      "actions": [
+        { "type": "relay", "drone": "available:relais", "count": 1, "for": "event.unlinked_drone" },
+        { "type": "radio", "text": "{assigned} : relais radio pour {unlinked_drone} ({relay_latlon}, {relay_mode}).",
+          "conditions": [ { "field": "event.assigned_count", "op": ">", "value": 0 } ] }
+      ]
+    },
+    {
+      "name": "Feu éteint : fin de mission",
+      "on": "fire_extinguished",
+      "actions": [
+        { "type": "end_mission" },
+        { "type": "radio", "text": "{incident} éteint ({duration_min} min après l'alerte). Retour des drones." }
+      ]
+    },
+    {
+      "name": "Alerte levée : fin de mission",
+      "on": "alert_lifted",
+      "actions": [
+        { "type": "end_mission" },
+        { "type": "radio", "text": "Alerte {incident} levée : aucun point chaud trouvé sur zone." }
+      ]
+    },
+    {
+      "name": "Nuit : seules les caméras thermiques détectent",
+      "on": "nightfall",
+      "actions": [
+        { "type": "log", "message": "Nuit ({clock}) : la fumée n'est plus visible par les caméras ; détection thermique seulement.", "level": "info" }
+      ]
+    },
+    {
+      "name": "Vent fort : signaler les retours forcés",
+      "on": "flight_restricted",
+      "actions": [
+        { "type": "log", "message": "{drone} rentre : vent au-delà de sa limite (rafales {world.wind_gust} m/s).", "level": "warn" }
+      ]
+    }
+  ]
+}

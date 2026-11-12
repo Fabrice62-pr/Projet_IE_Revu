@@ -292,11 +292,10 @@ class Drone:
             self.state = "LANDING"
             return
         if mode == "relay" and dist < 8 and not self.m.fixed_wing:
-            r, c = self.world.rc(self.x, self.z)
-            if self.world.landcover[r, c] in (20, 30, 40, 60):    # arbustes bas, prairie, cultures, sol nu
+            if (self.task or {}).get("land"):                      # point dégagé d'où la vue est assurée au sol
                 self.state = "LANDING"
                 return
-            mode = "stop"                                          # forêt, eau, bâti : relais en vol
+            mode = "stop"                                          # sinon : relais en vol stationnaire
         if mode == "drop":
             mode, agl = self._drop_logic(dist, t)
         if self.m.fixed_wing and mode in ("stop", "relay", "drop"):
