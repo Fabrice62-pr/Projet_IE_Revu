@@ -232,6 +232,7 @@ body.no-labels .u-mark .lbl, body.no-labels .place-label { display: none; }
 .btn.svc { border-left: 3px solid var(--c); }
 .btn.svc.pompiers { --c: var(--pompiers); } .btn.svc.gardes { --c: var(--gardes); } .btn.svc.police { --c: var(--police); }
 .btn.svc.urgences { --c: var(--urgences); }
+.btn.svc.drones { --c: var(--accent); }
 .sim-note { font-size: 11px; color: var(--faint); }
 
 /* victimes */

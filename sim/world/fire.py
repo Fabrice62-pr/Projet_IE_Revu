@@ -45,6 +45,7 @@ class Fire:
         self.base = self.state.copy()
         self.burn_left = np.zeros(self.state.shape, np.float32)
         self.ignite_t = np.full(self.state.shape, -1.0, np.float32)   # instant d'inflammation (âge du foyer)
+        self.wet_until = np.zeros(self.state.shape, np.float32)       # mouillé par les lances : ininflammable
         self.t = 0.0
 
         n = int(self.fuel.max()) + 1
@@ -160,7 +161,7 @@ class Fire:
         BL[B] -= dt
         ended = B & (BL <= 0)
         S[ended] = BURNT
-        ign = (S == FUEL) & (self.rng.random(S.shape, dtype=np.float32) > survive)
+        ign = (S == FUEL) & (self.rng.random(S.shape, dtype=np.float32) > survive) & (self.wet_until[r0:r1, c0:c1] <= self.t)
         n_ign = int(ign.sum())
         if n_ign:
             S[ign] = BURNING
@@ -190,7 +191,8 @@ class Fire:
             a = math.radians(weather.wind_dir + float(self.rng.normal(0, 15)))
             r = int(rows[i] + round(math.sin(a) * d / self.cell))
             c = int(cols[i] + round(math.cos(a) * d / self.cell))
-            if self.world.inside(r, c) and self.state[r, c] == FUEL and self.rng.random() < f_moist:
+            if self.world.inside(r, c) and self.state[r, c] == FUEL and self.wet_until[r, c] <= self.t \
+                    and self.rng.random() < f_moist:
                 self.state[r, c] = BURNING
                 self.burn_left[r, c] = self.burn_s[self.fuel[r, c]]
                 self.ignite_t[r, c] = self.t
@@ -214,6 +216,22 @@ class Fire:
             self.burnt_count += 1
             return True, age
         return False, age
+
+    def extinguish(self, r: int, c: int, wet_s: float = 1200.0) -> bool:
+        """Cellule éteinte à la lance ; elle et ses voisines restent mouillées wet_s secondes."""
+        if not self.world.inside(r, c) or self.state[r, c] != BURNING:
+            return False
+        self.state[r, c] = BURNT
+        self.burn_left[r, c] = 0.0
+        self.burning_count -= 1
+        self.burnt_count += 1
+        self.wet(r, c, 1, wet_s)
+        return True
+
+    def wet(self, r: int, c: int, radius: int, seconds: float) -> None:
+        r0, r1 = max(r - radius, 0), min(r + radius + 1, self.state.shape[0])
+        c0, c1 = max(c - radius, 0), min(c + radius + 1, self.state.shape[1])
+        self.wet_until[r0:r1, c0:c1] = np.maximum(self.wet_until[r0:r1, c0:c1], self.t + seconds)
 
     # ------------------------------------------------------------- bilan
     def stats(self) -> dict:

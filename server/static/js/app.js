@@ -22,7 +22,7 @@ const DRONE_STATES = {
   HOLD: "Stationnaire", OBSERVE: "Observation", ORBIT: "Orbite", GOTO: "Déplacement", TRACK: "Filature",
   // simulation sim/ (drones réels)
   SWAP: "Échange de batterie", LANDING: "Atterrissage", DROP: "Largage", RELAY: "Relais radio (en vol)",
-  RELAY_LANDED: "Relais radio (posé)",
+  RELAY_LANDED: "Relais radio (posé)", TRANSPORT: "Transporté (base avancée)",
 };
 const ROLE_LABEL = {
   sentinelle: "Aile volante de patrouille (détection)", eclaireur: "Quadricoptère de confirmation",
@@ -35,7 +35,13 @@ const AMB_STATES = {
 };
 const KIND_LABEL = {
   fire_truck: "Fourgon pompe-tonne", log_truck: "Grumier (bûcherons)", poacher_van: "Camionnette de braconniers",
-  ambulance: "Ambulance (SAMU)",
+  ambulance: "Ambulance (SAMU)", mobile_base: "Base avancée mobile (4x4, drones, relais radio)",
+};
+// véhicules au sol de la simulation géoréférencée (sim/ground.py)
+const VEH_STATES = {
+  BASE: "Au poste", ROUTE: "En route", ATTAQUE: "Attaque du feu", SUR_PLACE: "Sur place", VERS_EAU: "Vers le point d'eau",
+  RAVITAILLEMENT: "Ravitaillement en eau", RETOUR: "Retour", PATROUILLE: "Patrouille des pistes",
+  INSTALLATION: "Installation", DEPLOYEE: "Déployée", RAPPEL: "Rappel (attend ses drones)",
 };
 const SEV_LABEL = { legere: "légère", grave: "grave", critique: "critique" };
 const CAS_STATUS = {
@@ -49,7 +55,7 @@ const PERSON_LABEL = {
 const unitLabel = (u) => u.kind === "drone"
   ? (u.model_name ? `${u.model_name} · ${ROLE_LABEL[u.role] || u.role}` : u.role === "surveillance" ? "Drone de surveillance" : "Drone d'action")
   : u.kind === "patrol" ? (u.service === "police" ? "Voiture de police" : "4x4 des gardes forestiers") : (KIND_LABEL[u.kind] || u.kind);
-const stateLabel = (u) => (u.kind === "drone" ? DRONE_STATES[u.state] : u.kind === "ambulance" ? AMB_STATES[u.state] : null) || cap(u.state);
+const stateLabel = (u) => (u.kind === "drone" ? DRONE_STATES[u.state] : u.kind === "ambulance" ? AMB_STATES[u.state] : VEH_STATES[u.state]) || cap(u.state);
 const compass = (deg) => ["E", "SE", "S", "SO", "O", "NO", "N", "NE"][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 
 const DRONE_CMDS = [
@@ -487,6 +493,8 @@ function refreshCard() {
     stats.push(`<div class="stat"><label>Position</label><b>${lat.toFixed(5)}, ${lon.toFixed(5)}</b></div>`);
   } else stats.push(`<div class="stat"><label>Position</label><b>${Math.round(u.x)} ; ${Math.round(u.z)}</b></div>`);
   if (u.mission) stats.push(`<div class="stat"><label>Mission</label><b>${esc(u.mission)}${u.failsafe ? ` · retour auto (${esc(u.failsafe)})` : ""}</b></div>`);
+  if (u.cells_out != null) stats.push(`<div class="stat"><label>Cellules éteintes</label><b>${u.cells_out}</b></div>`);
+  if (u.drones && u.drones.length) stats.push(`<div class="stat"><label>Drones</label><b>${esc(u.drones.join(", "))}</b></div>`);
   if (u.kind === "ambulance") stats.push(`<div class="stat"><label>Victime</label><b>${esc(u.victim || "-")}</b></div>`);
   $("[data-f=stats]", card).innerHTML = stats.join("");
   const rel = $("[data-cmd=release]", card);
@@ -771,6 +779,7 @@ $$("[data-svc]").forEach((b) => b.addEventListener("click", () => {
     return;
   }
   if (kind === "recall_firefighters") { command({ type: "recall_firefighters", unit: "all" }, "Fourgons rappelés"); return; }
+  if (kind === "recall_forward_base") { command({ type: "recall_forward_base" }, "Base avancée rappelée"); return; }
   if (kind === "recall_ambulances") { command({ type: "recall_ambulances", unit: "all" }, "Ambulances rappelées"); return; }
   if (kind === "dispatch_ambulance") {
     // la victime signalée en attente la plus proche du clic (sinon : la plus grave)
@@ -787,7 +796,7 @@ $$("[data-svc]").forEach((b) => b.addEventListener("click", () => {
     return;
   }
   const what = { dispatch_firefighters: ["le feu à attaquer", "Pompiers engagés"], dispatch_rangers: ["les braconniers à intercepter", "Gardes forestiers engagés"],
-    dispatch_police: ["les braconniers à intercepter", "Police engagée"] }[kind];
+    dispatch_police: ["le point à boucler", "Police engagée"], deploy_forward_base: ["le feu à rejoindre", "Base avancée en route"] }[kind];
   startPick(`Cliquez sur la carte : ${what[0]}`, b, (x, z) => command({ type: kind, target: [x, z], count: 2 }, what[1]));
 }));
 

@@ -10,12 +10,15 @@ from pathlib import Path
 import numpy as np
 
 from .fleet import Fleet
+from .ground import Ground
 from .orchestrator import Orchestrator
 from .world.fire import BURNING, Fire
 from .world.weather import PRECIP, Weather
 from .world.worldpack import ROOT, World
 
-ENGINE_NAME = "sim-python 0.3 (phase 3 : règles)"
+GROUND_ACTIONS = ("dispatch_firefighters", "recall_firefighters", "dispatch_rangers", "recall_rangers",
+                  "dispatch_police", "recall_police", "deploy_forward_base", "recall_forward_base")
+ENGINE_NAME = "sim-python 0.5 (phase 5 : services au sol)"
 DEFAULT_CONFIG = ROOT / "data" / "sim" / "config.json"
 
 
@@ -35,6 +38,7 @@ class Simulation:
         self.fire = Fire(self.world, cfg.get("fire", {}), self.nrng)
         self.orch = None
         self.fleet = Fleet(self)
+        self.ground = Ground(self)
 
         self.dt = float(cfg.get("dt", 0.5))
         self.speeds = [float(s) for s in cfg.get("speeds", [0.5, 1, 2, 4, 8])]
@@ -89,6 +93,8 @@ class Simulation:
         self.weather.step(dt)
         spots = self.fire.step(dt, self.weather, self.speed)
         self.fleet.step(dt, self.t)
+        self.ground.step(dt, self.t)
+        self.ground.carried()
         if self.orch is not None:
             self.orch.step(dt)
         for r, c in spots:
@@ -122,6 +128,9 @@ class Simulation:
     def command(self, a: dict, source: str = "opérateur") -> None:
         kind = str(a.get("type", ""))
         w = self.weather
+        if kind in GROUND_ACTIONS:
+            self.log(self.ground_command(a), "cmd")
+            return
         if "drone" in a or kind in ("release", "set_camera"):
             msg = self.fleet.command(a, self.t)
             if msg:
@@ -154,6 +163,36 @@ class Simulation:
         else:
             self.log(f"Ordre « {kind} » non disponible dans cette phase (services au sol : phase 5)", "warn")
 
+    def ground_command(self, a: dict, incident=None) -> str:
+        """Engagement / rappel des services au sol (opérateur ou règles). Retourne un texte de journal."""
+        kind = a["type"]
+        g = self.ground
+        svc = {"firefighters": "pompiers", "rangers": "garde", "police": "police"}
+        if kind.startswith("dispatch_"):
+            service = svc[kind.split("_", 1)[1]]
+            tgt = a.get("target")
+            if not isinstance(tgt, (list, tuple)):
+                return f"{kind} : cible absente"
+            units = g.dispatch(service, (float(tgt[0]), float(tgt[-1])), int(a.get("count", 2)), self.t, incident,
+                               a.get("unit") if a.get("unit") not in (None, "", "all") else None)
+            self._last_units = units
+            return (f"{', '.join(u.id for u in units)} engagé(s)" if units else f"Aucun véhicule « {service} » disponible ou aucun itinéraire")
+        if kind.startswith("recall_") and kind != "recall_forward_base":
+            service = svc[kind.split("_", 1)[1]]
+            units = g.recall(service, self.t, str(a.get("unit") or "all"), incident)
+            self._last_units = units
+            return f"{', '.join(u.id for u in units) or 'aucun véhicule'} rappelé(s)"
+        if kind == "deploy_forward_base":
+            tgt = a.get("target")
+            v = g.deploy_forward_base((float(tgt[0]), float(tgt[-1])), self.t, incident) if isinstance(tgt, (list, tuple)) else None
+            self._last_units = [v] if v else []
+            return f"{v.id} en route ({', '.join(v.loaded)})" if v else "Base avancée indisponible (déjà déployée, aucun drone disponible ou aucun emplacement routier)"
+        if kind == "recall_forward_base":
+            g.recall_forward_base(self.t)
+            self._last_units = []
+            return "Base avancée rappelée (attend que ses drones soient posés)"
+        return f"Ordre « {kind} » inconnu"
+
     def _ignite(self, pos, source: str) -> None:
         if pos == "random":
             rc = self.fire.random_forest_cell(float(self.cfg.get("fire", {}).get("random_ignition_max_km", 7)) * 1000)
@@ -181,7 +220,7 @@ class Simulation:
         s.update(self.fire.stats())
         s.update({
             "zone": self.world.zone,
-            **self.fleet.counts(), "available_fire_trucks": 0, "available_ambulances": 0,
+            **self.fleet.counts(), **self.ground.counts(), "available_ambulances": 0,
             "casualties_waiting": 0, "casualties_in_care": 0, "casualties_admitted": 0,
         })
         return s

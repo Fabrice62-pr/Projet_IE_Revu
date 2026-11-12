@@ -74,7 +74,8 @@ class Bridge:
             rec = True
             self.last_rec_t = sim.t
         return {"type": "telemetry", "t": round(sim.t, 2), "rec": rec, "parks": [], "sim": sim.sim_block(),
-                "units": sim.fleet.units(), "people": [], "fire": self._fire_changes(), "casualties": [],
+                "units": sim.fleet.units() + sim.ground.units(), "people": sim.ground.people(),
+                "fire": self._fire_changes(), "casualties": [],
                 "radio": sim.fleet.radio_state(), "incidents": sim.fleet.incidents_state(),
                 "video": self._video_state(), "world": sim.world_state()}
 

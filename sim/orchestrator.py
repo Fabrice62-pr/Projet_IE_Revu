@@ -47,8 +47,7 @@ from .world.worldpack import ROOT
 
 DEFAULT_RULES = ROOT / "data" / "sim" / "rules.json"
 LOITER = {"observe": 300.0, "drop": 150.0, "relay": 600.0, "patrol": 600.0}
-GODOT_ONLY = {"dispatch", "refill_fire_truck", "dispatch_firefighters", "recall_firefighters", "dispatch_rangers",
-              "dispatch_police", "recall_rangers", "recall_police", "dispatch_ambulance", "recall_ambulances",
+GODOT_ONLY = {"dispatch", "refill_fire_truck", "dispatch_ambulance", "recall_ambulances",
               "report_casualty", "evacuate_park", "clear_track", "spawn_poachers", "track", "injure",
               "set_drone_param", "set_fire_param", "set_time_scale", "set_temperature"}
 
@@ -380,6 +379,21 @@ class Orchestrator:
             else:
                 return self._warn(f"set_param : section inconnue « {sec} »")
             sim.log(f"Paramètre {sec}.{param} = {val}", "rule")
+        elif t in ("dispatch_firefighters", "recall_firefighters", "dispatch_rangers", "recall_rangers",
+                   "dispatch_police", "recall_police", "deploy_forward_base", "recall_forward_base"):
+            b = {k: self.resolve(v, ctx) for k, v in a.items()}
+            if "target" in b:
+                b["target"] = list(self._xz(a["target"], ctx) or ()) or None
+            iid = inc["id"] if inc else None
+            text = sim.ground_command(b, iid)
+            units = getattr(sim, "_last_units", [])
+            ctx["assigned"] = ", ".join(u.id for u in units)
+            ctx["assigned_count"] = len(units)
+            if units or t.startswith("recall"):
+                ctx["_acted"] = True
+                sim.log(text, "cmd")
+            elif a.get("on_none"):
+                self._assigned(ctx, [], a)
         elif t in ("ignite", "set_wind", "rain", "stop_rain", "snow", "stop_snow", "set_time"):
             b = {k: self.resolve(v, ctx) for k, v in a.items()}
             if t == "ignite" and isinstance(b.get("position"), (list, tuple)):

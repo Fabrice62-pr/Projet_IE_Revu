@@ -28,6 +28,7 @@ SERVICE_ACTIONS = {
     "dispatch_firefighters": ["target"], "dispatch_rangers": ["target"], "dispatch_police": ["target"],
     "evacuate_park": ["park"], "recall_firefighters": [], "recall_rangers": [], "recall_police": [],
     "dispatch_ambulance": ["target"], "recall_ambulances": [],
+    "deploy_forward_base": ["target"], "recall_forward_base": [],     # base avancée mobile (simulation sim/)
 }
 SIM_ACTIONS = {
     "ignite": [], "spawn_poachers": [], "injure": ["position"], "rain": [], "stop_rain": [], "snow": [], "stop_snow": [],

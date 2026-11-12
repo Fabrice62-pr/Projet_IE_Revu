@@ -40,8 +40,9 @@ class Radio:
     def quality(self, rssi: float) -> float:
         return max(0.0, min(1.0, (rssi - self.sens - self.margin) / 20.0))
 
-    def step(self, dt: float, station: tuple[float, float, float], nodes: list[dict]) -> bool:
-        """nodes : [{id, pos (x, y, z), relay (bool), gain, active (bool)}]. Retourne vrai si recalculé."""
+    def step(self, dt: float, stations, nodes: list[dict]) -> bool:
+        """stations : [(id, (x, y, z))] (station du PC, bases avancées) ;
+        nodes : [{id, pos (x, y, z), relay (bool), gain, active (bool)}]. Retourne vrai si recalculé."""
         self._acc += dt
         if self._acc < self.period:
             return False
@@ -49,9 +50,9 @@ class Radio:
         ok = self.sens + self.margin
         active = [n for n in nodes if n["active"]]
         self.links = []
-        connected = {"PC": True}
+        connected = {sid: True for sid, _ in stations}
         best: dict[str, float] = {}
-        queue = deque([("PC", station, self.g_default)])
+        queue = deque([(sid, pos, self.g_default) for sid, pos in stations])
         while queue:                                       # recherche en largeur depuis la station sol
             src_id, src_pos, src_g = queue.popleft()
             for n in active:

@@ -61,6 +61,8 @@ class Fleet:
                 d = Drone(f"{m.prefix}-{i + 1}", m, home, w, sim.nrng, self._emitter, swap)
                 d._failsafe_s = float(rcfg.get("failsafe_s", 120))
                 d._failsafe_patrol_s = float(rcfg.get("failsafe_patrouille_s", 900))
+                d.base_home = home      # base principale (la base avancée mobile peut la déplacer)
+                d.carrier = None
                 d.pending = []          # détections gardées à bord en attendant la liaison
                 self.drones.append(d)
                 slot += 1
@@ -127,7 +129,9 @@ class Fleet:
         nodes = [{"id": d.id, "pos": (d.x, d.y + (1.5 if d.state == "RELAY_LANDED" else 0.0), d.z),
                   "relay": d.m.role == "relais", "gain": d.m.radio_gain,
                   "active": d.flying or d.state == "RELAY_LANDED"} for d in self.drones]
-        if self.radio.step(dt, self.station, nodes):
+        ground = getattr(self.sim, "ground", None)
+        stations = [("PC", self.station)] + (ground.stations() if ground else [])
+        if self.radio.step(dt, stations, nodes):
             for d in self.drones:
                 ok = self.radio.connected.get(d.id, True)
                 if ok != d.connected:
@@ -255,6 +259,25 @@ class Fleet:
             inc["x"] = 0.8 * inc["x"] + 0.2 * det["x"]
             inc["z"] = 0.8 * inc["z"] + 0.2 * det["z"]
 
+    def ground_report(self, uid: str, service: str, x: float, z: float, t: float) -> None:
+        """Feu vu par une équipe au sol : alerte confirmée directement (observation visuelle)."""
+        inc = self._find(x, z, 600)
+        if inc is not None and inc["confirmed"]:
+            return
+        if inc is None:
+            inc = {"id": f"F{len(self.incidents) + 1}", "x": x, "z": z, "precision": 30.0, "status": "signale", "t": t,
+                   "source": uid, "kind": "sol", "confirmed": False, "observer": None, "droppers": [], "relay": None,
+                   "on_scene_t": None, "clear_since": None, "w": 0.0, "wx": 0.0, "wz": 0.0}
+            self.incidents.append(inc)
+        inc.update(confirmed=True, status="confirme", t_confirm=t, x=x, z=z, precision=30.0)
+        cells = self._known_burning(inc)
+        self.sim.radio(uid, "PC", "gardes" if service == "garde" else "pompiers",
+                       f"feu {inc['id']} vu au sol : {self._latlon(x, z)}, {cells} cellule(s) en feu.", "haute")
+        self.sim.emit("fire_detected", {"drone": uid, "role": service, "incident": inc["id"],
+                                        "position": [round(x, 1), round(self.world.height_at(x, z), 1), round(z, 1)],
+                                        "latlon": self._latlon(x, z), "temp_c": None, "precision_m": 30.0, "cells": cells,
+                                        "delay_s": 0.0, "distance_base_km": round(math.hypot(x - self.base[0], z - self.base[1]) / 1000, 1)})
+
     def _known_burning(self, inc: dict, radius: float = 500.0) -> int:
         w = self.world
         r0, c0 = w.rc(inc["x"], inc["z"])
@@ -289,12 +312,13 @@ class Fleet:
         w = self.sim.weather
         rho = air_density(self.station[1], w.temperature)
         wx, wz = w.wind_vector()
-        sx, sz = (d.x, d.z) if d.flying else self.base
+        hx, hz = d.home                                  # base du drone (principale ou avancée)
+        sx, sz = (d.x, d.z) if d.flying else (hx, hz)
         dist_out = math.hypot(x - sx, z - sz)
-        dist_back = math.hypot(x - self.base[0], z - self.base[1])
+        dist_back = math.hypot(x - hx, z - hz)
         mass = d.mass
         e = 0.0
-        for dist, (ax, az) in ((dist_out, (x - sx, z - sz)), (dist_back, (self.base[0] - x, self.base[1] - z))):
+        for dist, (ax, az) in ((dist_out, (x - sx, z - sz)), (dist_back, (hx - x, hz - z))):
             if dist > 1:
                 gs, va = ground_speed(d.m, rho, wx, wz, ax / dist, az / dist)
                 e += d.m.power(mass, va, rho) * dist / gs
@@ -410,7 +434,9 @@ class Fleet:
                     else:
                         d.task["target"] = tgt
             # extinction : aucune cellule en feu connue ET un observateur sur zone pendant le délai
-            watching = any(d.flying and math.hypot(d.x - inc["x"], d.z - inc["z"]) < 600 for d in obs)
+            ground = getattr(self.sim, "ground", None)
+            watching = any(d.flying and math.hypot(d.x - inc["x"], d.z - inc["z"]) < 600 for d in obs) \
+                or (ground is not None and ground.near(inc["x"], inc["z"], 600))
             if cells == 0 and watching:
                 inc["clear_since"] = inc["clear_since"] or t
                 if t - inc["clear_since"] > float(o.get("extinction_s", 90)):

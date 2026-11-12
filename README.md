@@ -146,6 +146,14 @@ drones en 3D à leurs dimensions réelles (`server/static/models/*.glb`, génér
 panaches de fumée poussés par le vent, alertes, liaisons radio, éclairage solaire à l'heure simulée,
 suivi d'un drone (`/vue3d?suivre=ECL-1`, ou bouton « Suivre en 3D » de la fiche du drone).
 
+Phase 5a : **services au sol sur le réseau routier réel** (`sim/ground.py`, `sim/world/roads.py` : graphe
+OSM de ~29 500 nœuds, itinéraires les plus rapides qui évitent le feu) : 3 fourgons d'incendie (citerne
+4 000 L, 2 lances, 300 m de tuyaux, extinction par cellule, ravitaillement au point d'eau le plus rapide,
+attente sur la piste quand le feu est hors de portée), gardes forestiers (patrouille des pistes, ils
+confirment les feux qu'ils voient), police, et **base avancée mobile** (BAM : 4x4 qui transporte 2 Éclaireurs
+et 2 Largueurs à 500–1 500 m d'un feu hors de portée, devient leur base et une station radio). Règles,
+boutons du dashboard et vue 3D à jour. Configuration : section `services` de `data/sim/config.json`.
+
 Repère : celui de Godot (x vers l'Est, z vers le Sud, en mètres), centré sur la ville d'Ifrane ; la
 carte publie la conversion vers latitude / longitude (`meta.geo`), le dashboard s'en sert pour
 afficher la carte réelle (fonds relief hors ligne, topographique, satellite, OSM).

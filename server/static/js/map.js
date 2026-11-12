@@ -29,7 +29,7 @@ const ROAD_STYLE = {
 };
 
 export const COLORS = {
-  action: "#44c2d8", surveillance: "#a98bf5", sentinelle: "#a98bf5", eclaireur: "#44c2d8", relais: "#7fd18b", largueur: "#ff9b4a", fire_truck: "#ef5050", garde: "#4fb35d", police: "#4a8ff7",
+  action: "#44c2d8", surveillance: "#a98bf5", sentinelle: "#a98bf5", eclaireur: "#44c2d8", relais: "#7fd18b", largueur: "#ff9b4a", mobile_base: "#44c2d8", fire_truck: "#ef5050", garde: "#4fb35d", police: "#4a8ff7",
   log_truck: "#c9944f", poacher_van: "#e04aa8", ambulance: "#f2f2f2",
   visiteur: "#d8d0bd", pompier: "#ef5050", policier: "#4a8ff7", bucheron: "#c9944f", braconnier: "#e04aa8",
   ambulancier: "#f2f2f2",

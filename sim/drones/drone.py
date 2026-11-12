@@ -130,8 +130,8 @@ class Drone:
         self._temp = weather.temperature
         rho = air_density(self.y, weather.temperature)
         wx, wz = weather.wind_vector()
-        if self.state == "IDLE":
-            self.energy = self.capacity                    # sur la base : batterie chargée / échangée
+        if self.state in ("IDLE", "TRANSPORT"):
+            self.energy = self.capacity                    # sur la base (ou dans la base avancée) : batterie chargée
             self.power_w = 0.0
             return
         if self.state == "SWAP":

@@ -13,7 +13,7 @@ const ROLE_NAME = { sentinelle: "Sentinelle · aile volante", eclaireur: "Éclai
 const STATES = {
   IDLE: "Au sol", SWAP: "Échange de batterie", STARTING: "Décollage", PATROL: "Patrouille", OBSERVE: "Observation",
   ORBIT: "Orbite", GOTO: "Déplacement", HOLD: "Stationnaire", DROP: "Largage", RELAY: "Relais (vol)",
-  RELAY_LANDED: "Relais (posé)", RETURN_BASE: "Retour base", LANDING: "Atterrissage",
+  RELAY_LANDED: "Relais (posé)", RETURN_BASE: "Retour base", LANDING: "Atterrissage", TRANSPORT: "Transporté (base avancée)",
 };
 const INC_LABEL = { signale: "alerte", confirme: "confirmé", attaque: "attaque", etabli: "établi" };
 
@@ -251,6 +251,53 @@ function updateDrones(t) {
     if (!seen.has(id)) { viewer.entities.remove(d.entity); viewer.entities.remove(d.trailEntity); viewer.entities.remove(d.goalEntity); S.drones.delete(id); }
   }
   if (FOLLOW && !S.followed && S.drones.has(FOLLOW)) { S.followed = true; select(FOLLOW, true); }
+}
+
+// ------------------------------------------------------------------ véhicules et équipes au sol
+const VEH_COLOR = { fire_truck: "#ef5050", garde: "#4fb35d", police: "#4a8ff7", mobile_base: "#44c2d8" };
+const VEH_STATES = {
+  BASE: "au poste", ROUTE: "en route", ATTAQUE: "attaque", SUR_PLACE: "sur place", VERS_EAU: "vers l'eau",
+  RAVITAILLEMENT: "ravitaillement", RETOUR: "retour", PATROUILLE: "patrouille", INSTALLATION: "installation",
+  DEPLOYEE: "déployée", RAPPEL: "rappel",
+};
+const vehicles = new Map();
+const crew = scene.primitives.add(new Cesium.PointPrimitiveCollection());
+
+function updateVehicles(t) {
+  const now = performance.now();
+  const seen = new Set();
+  for (const u of t.units || []) {
+    if (u.kind === "drone") continue;
+    seen.add(u.id);
+    const col = Cesium.Color.fromCssColorString(VEH_COLOR[u.kind === "patrol" ? u.service : u.kind] || "#dddddd");
+    let v = vehicles.get(u.id);
+    if (!v) {
+      v = { from: [u.x, u.y, u.z], to: [u.x, u.y, u.z], t0: now, dur: 0, data: u };
+      v.entity = viewer.entities.add({
+        id: `veh:${u.id}`,
+        position: new Cesium.CallbackProperty(() => interp(v), false),
+        point: { pixelSize: 11, color: col, outlineColor: Cesium.Color.BLACK, outlineWidth: 2, disableDepthTestDistance: 2500 },
+        label: { text: u.id, font: "600 11px Consolas, monospace", fillColor: col, showBackground: true,
+          backgroundColor: Cesium.Color.fromCssColorString("rgba(8,12,14,.8)"), pixelOffset: new Cesium.Cartesian2(0, -20),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 30000) },
+      });
+      vehicles.set(u.id, v);
+    }
+    const k = v.dur ? Math.min(1, (now - v.t0) / v.dur) : 1;
+    v.from = v.from.map((p, i) => p + (v.to[i] - p) * k);
+    v.to = [u.x, u.y, u.z];
+    v.t0 = now;
+    v.dur = S.lastTele ? 400 : 0;
+    v.data = u;
+    v.entity.label.text = `${u.id} · ${VEH_STATES[u.state] || u.state}`;
+  }
+  for (const [id, v] of vehicles) if (!seen.has(id)) { viewer.entities.remove(v.entity); vehicles.delete(id); }
+  crew.removeAll();
+  for (const [x, z, kind] of t.people || []) {
+    crew.add({ position: cart(x, groundAt(x, z) + 1.5, z), pixelSize: 5,
+      color: Cesium.Color.fromCssColorString(kind === "pompier" ? "#ef5050" : kind === "garde" ? "#4fb35d" : "#4a8ff7"),
+      outlineColor: Cesium.Color.BLACK, outlineWidth: 1, disableDepthTestDistance: 1500 });
+  }
 }
 
 // ------------------------------------------------------------------ feu, fumée
@@ -499,6 +546,7 @@ function onTelemetry(t) {
   if (!S.meta) return;
   applyFire(t.fire);
   updateDrones(t);
+  updateVehicles(t);
   renderTop(t);
   setClock(t.world || {});
   const now = performance.now();
