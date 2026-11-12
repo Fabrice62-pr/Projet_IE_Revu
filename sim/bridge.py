@@ -48,6 +48,7 @@ class Bridge:
         if self._map_msg is None:
             t0 = time.perf_counter()
             meta = self.sim.world.map_meta(self.sim.seed)
+            meta["places"] += self.sim.civil.map_places()     # sites de visiteurs (parcs de loisirs)
             meta["build_ms"] = round((time.perf_counter() - t0) * 1000)
             png = base64.b64encode(self.sim.world.relief_png()).decode("ascii")
             self._map_msg = json.dumps({"type": "map", "seed": self.sim.seed, "png": png, "meta": meta})
@@ -73,9 +74,10 @@ class Bridge:
         if self.rec_period > 0 and sim.t - self.last_rec_t >= self.rec_period - 1e-3:
             rec = True
             self.last_rec_t = sim.t
-        return {"type": "telemetry", "t": round(sim.t, 2), "rec": rec, "parks": [], "sim": sim.sim_block(),
-                "units": sim.fleet.units() + sim.ground.units(), "people": sim.ground.people(),
-                "fire": self._fire_changes(), "casualties": [],
+        return {"type": "telemetry", "t": round(sim.t, 2), "rec": rec, "parks": sim.civil.parks(), "sim": sim.sim_block(),
+                "units": sim.fleet.units() + sim.ground.units() + sim.civil.units(),
+                "people": sim.ground.people() + sim.civil.people(),
+                "fire": self._fire_changes(), "casualties": sim.civil.casualties_telemetry(sim.t),
                 "radio": sim.fleet.radio_state(), "incidents": sim.fleet.incidents_state(),
                 "video": self._video_state(), "world": sim.world_state()}
 

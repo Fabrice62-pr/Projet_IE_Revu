@@ -140,9 +140,14 @@ class Drone:
                 self.capacity = self.m.energy_wh * cold_factor(weather.temperature)
                 self.energy = self.capacity
                 self.payload = self.m.payload_count
-                self.state = "IDLE"
                 self.failsafe = None
-                self.emit("drone_ready", {"drone": self.id}, None)
+                if self.task and self.task.get("type") != "return":     # ordre reçu pendant l'échange
+                    self.state = "STARTING"
+                    self.timer = 5.0
+                    self.emit("drone_takeoff", {"drone": self.id, "task": self.task["type"]}, None)
+                else:
+                    self.state = "IDLE"
+                    self.emit("drone_ready", {"drone": self.id}, None)
             return
         if self.state == "RELAY_LANDED":
             self.power_w = self.m.landed_w

@@ -42,6 +42,8 @@ const VEH_STATES = {
   BASE: "Au poste", ROUTE: "En route", ATTAQUE: "Attaque du feu", SUR_PLACE: "Sur place", VERS_EAU: "Vers le point d'eau",
   RAVITAILLEMENT: "Ravitaillement en eau", RETOUR: "Retour", PATROUILLE: "Patrouille des pistes",
   INSTALLATION: "Installation", DEPLOYEE: "Déployée", RAPPEL: "Rappel (attend ses drones)",
+  COUPE: "Coupe en cours", SCIERIE: "À la scierie", DEPART: "Départ", FUITE: "En fuite", INTERPELLES: "Interpellés",
+  PARTI: "Partis",
 };
 const SEV_LABEL = { legere: "légère", grave: "grave", critique: "critique" };
 const CAS_STATUS = {
@@ -279,7 +281,7 @@ function renderFleet(t) {
   syncList($("#fleet-ground"), ground);
   const parks = $("#fleet-parks");
   parks.innerHTML = (t.parks || []).map((p, i) =>
-    `<li class="park${p.evacuating ? " evac" : ""}"><span>Parc n°${i + 1}${p.evacuating ? " · évacuation" : ""}</span><b>${p.visitors}</b></li>`).join("");
+    `<li class="park${p.evacuating ? " evac" : ""}"><span>${esc(p.name || `Parc n°${i + 1}`)}${p.evacuating ? " · évacuation" : ""}</span><b>${p.visitors}</b></li>`).join("");
 }
 
 function syncList(ul, units) {

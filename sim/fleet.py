@@ -120,6 +120,17 @@ class Fleet:
     # ------------------------------------------------------------- pas de simulation
     def step(self, dt: float, t: float) -> None:
         weather = self.sim.weather
+        civil = getattr(self.sim, "civil", None)
+        for d in self.drones:                         # filature : la cible suit le véhicule observé
+            follow = (d.task or {}).get("follow")
+            if follow and civil is not None:
+                pos = civil.unit_position(follow)
+                if pos is None:
+                    d.task.pop("follow", None)
+                    if not d.manual:
+                        self.release_drone(d, t)
+                else:
+                    d.task["target"] = pos
         for d in self.drones:
             d.step(dt, t, weather)
             if d.connected:
@@ -627,8 +638,12 @@ class Fleet:
         elif kind == "patrol":
             d.assign({"type": "patrol", "points": self.patrol_points(d)}, t)
         elif kind == "track":
-            d.manual = False
-            return f"{d.id} : filature des braconniers disponible en phase 5"
+            civil = self.sim.civil
+            van = next((v for v in civil.vehicles if v.service == "braconniers" and getattr(v, "group", None) == a.get("group")), None)
+            if van is None:
+                d.manual = False
+                return f"{d.id} : groupe de braconniers introuvable"
+            d.assign(dict(self.observe_task(None, d, (van.x, van.z)), follow=van.id, radius=150.0, agl=100.0), t)
         else:
             d.manual = False
             return None

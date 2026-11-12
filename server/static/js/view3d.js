@@ -254,11 +254,16 @@ function updateDrones(t) {
 }
 
 // ------------------------------------------------------------------ véhicules et équipes au sol
-const VEH_COLOR = { fire_truck: "#ef5050", garde: "#4fb35d", police: "#4a8ff7", mobile_base: "#44c2d8" };
+const VEH_COLOR = { fire_truck: "#ef5050", garde: "#4fb35d", police: "#4a8ff7", mobile_base: "#44c2d8",
+  ambulance: "#f2f2f2", log_truck: "#c9944f", poacher_van: "#e04aa8" };
+const PERSON_COLOR = { pompier: "#ef5050", garde: "#4fb35d", policier: "#4a8ff7", ambulancier: "#f2f2f2",
+  bucheron: "#c9944f", braconnier: "#e04aa8", visiteur: "#d8d0bd", voiture: "#9aa3a7" };
 const VEH_STATES = {
   BASE: "au poste", ROUTE: "en route", ATTAQUE: "attaque", SUR_PLACE: "sur place", VERS_EAU: "vers l'eau",
   RAVITAILLEMENT: "ravitaillement", RETOUR: "retour", PATROUILLE: "patrouille", INSTALLATION: "installation",
-  DEPLOYEE: "déployée", RAPPEL: "rappel",
+  DEPLOYEE: "déployée", RAPPEL: "rappel", HOPITAL: "à l'hôpital", APPROCHE: "approche à pied", RECHERCHE: "recherche",
+  SOINS: "soins", BRANCARDAGE: "brancardage", ATTENTE: "attente", COUPE: "coupe", SCIERIE: "scierie",
+  FUITE: "fuite", INTERPELLES: "interpellés", DEPART: "départ",
 };
 const vehicles = new Map();
 const crew = scene.primitives.add(new Cesium.PointPrimitiveCollection());
@@ -267,7 +272,7 @@ function updateVehicles(t) {
   const now = performance.now();
   const seen = new Set();
   for (const u of t.units || []) {
-    if (u.kind === "drone") continue;
+    if (u.kind === "drone" || (!u.known && S.view !== "truth")) continue;   // braconniers non repérés
     seen.add(u.id);
     const col = Cesium.Color.fromCssColorString(VEH_COLOR[u.kind === "patrol" ? u.service : u.kind] || "#dddddd");
     let v = vehicles.get(u.id);
@@ -293,9 +298,10 @@ function updateVehicles(t) {
   }
   for (const [id, v] of vehicles) if (!seen.has(id)) { viewer.entities.remove(v.entity); vehicles.delete(id); }
   crew.removeAll();
-  for (const [x, z, kind] of t.people || []) {
-    crew.add({ position: cart(x, groundAt(x, z) + 1.5, z), pixelSize: 5,
-      color: Cesium.Color.fromCssColorString(kind === "pompier" ? "#ef5050" : kind === "garde" ? "#4fb35d" : "#4a8ff7"),
+  for (const [x, z, kind, known] of t.people || []) {
+    if (!known && S.view !== "truth") continue;     // visiteurs, voitures, braconniers non repérés
+    crew.add({ position: cart(x, groundAt(x, z) + 1.5, z), pixelSize: kind === "voiture" ? 6 : 5,
+      color: Cesium.Color.fromCssColorString(PERSON_COLOR[kind] || "#cccccc"),
       outlineColor: Cesium.Color.BLACK, outlineWidth: 1, disableDepthTestDistance: 1500 });
   }
 }

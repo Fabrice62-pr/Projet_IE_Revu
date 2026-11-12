@@ -29,7 +29,10 @@ SPEEDS = {   # km/h par classe de voie
     "leger": {"principale": 80, "secondaire": 65, "tertiaire": 55, "urbaine": 35, "piste": 30},
 }
 CODES = {"pompiers": ("FPT", "fire_truck", "lourd", "caserne"), "garde": ("GAR", "patrol", "leger", "maison_forestiere"),
-         "police": ("POL", "patrol", "leger", "police"), "base_avancee": ("BAM", "mobile_base", "leger", "base_drones")}
+         "police": ("POL", "patrol", "leger", "police"), "base_avancee": ("BAM", "mobile_base", "leger", "base_drones"),
+         # acteurs civils et urgences (sim/civil.py, pilotés par leur propre contrôleur)
+         "ambulance": ("AMB", "ambulance", "leger", None), "bucherons": ("GRU", "log_truck", "lourd", None),
+         "braconniers": ("BRA", "poacher_van", "leger", None), "circulation": ("CAR", "car", "leger", None)}
 
 
 class Vehicle:
@@ -39,6 +42,7 @@ class Vehicle:
         _, self.kind, weight, _ = CODES[service]
         self.speeds = {k: v * KMH for k, v in SPEEDS[weight].items()}
         self.g = ground
+        self.ctl = None                                     # contrôleur (sinon : services au sol)
         self.home = home
         self.x, self.z = home
         self.heading = 0.0
@@ -134,12 +138,12 @@ class Vehicle:
                     dx, dz = self.dest
                     if not self.drive(dx, dz, self.purpose, t):
                         self.path = []
-                        self.g.on_arrival(self, t, blocked=True)
+                        (self.ctl or self.g).on_arrival(self, t, blocked=True)
                         return
             if self._advance(dt):
-                self.g.on_arrival(self, t)
+                (self.ctl or self.g).on_arrival(self, t)
         else:
-            self.g.on_station(self, dt, t)
+            (self.ctl or self.g).on_station(self, dt, t)
 
 
 class Ground:
@@ -154,7 +158,7 @@ class Ground:
         self.vehicles: list[Vehicle] = []
         for service, (prefix, _, _, place) in CODES.items():
             c = self.cfg.get(service, {})
-            p = w.place(place)
+            p = w.place(place) if place else None
             if p is None:
                 continue
             hx, hz = w.frame.to_xz(p["lat"], p["lon"])
@@ -507,10 +511,12 @@ class Ground:
                 self.sim.emit("ground_unit_dispatched", dict(self._ev(v), eta_min=round(v.eta_s() / 60, 1)))
         return out
 
-    def recall(self, service: str, t: float, unit: str = "all", incident=None) -> list[Vehicle]:
+    def recall(self, service: str, t: float, unit: str = "all", incident=None, follow=None) -> list[Vehicle]:
         out = []
         for v in self.vehicles:
             if v.service != service or v.state in ("BASE", "RETOUR"):
+                continue
+            if follow and (v.task or {}).get("follow") != follow:
                 continue
             if unit not in ("all", v.id) or (incident and (v.task or {}).get("incident") not in (incident, None)):
                 continue

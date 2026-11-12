@@ -154,6 +154,14 @@ confirment les feux qu'ils voient), police, et **base avancée mobile** (BAM : 4
 et 2 Largueurs à 500–1 500 m d'un feu hors de portée, devient leur base et une station radio). Règles,
 boutons du dashboard et vue 3D à jour. Configuration : section `services` de `data/sim/config.json`.
 
+Phase 5b : **acteurs civils et urgences** (`sim/civil.py`) : visiteurs sur les sites réels (campings,
+pique-nique, belvédères, parcs ; affluence selon l'heure), qui signalent un feu qu'ils voient (appel au
+PC, position imprécise) et sont évacués quand le feu approche ; victimes (signalées par un témoin ou
+repérées par un drone) et ambulances (route, approche à pied, recherche, soins, brancardage, hôpital) ;
+bûcherons (chantier sur piste, fuite devant le feu) ; braconniers (coupe illégale repérée par les drones,
+filature, poursuite et interpellation par les gardes et la police, risque de départ de feu) ; circulation.
+Section `civils` de `data/sim/config.json`, 8 nouvelles règles.
+
 Repère : celui de Godot (x vers l'Est, z vers le Sud, en mètres), centré sur la ville d'Ifrane ; la
 carte publie la conversion vers latitude / longitude (`meta.geo`), le dashboard s'en sert pour
 afficher la carte réelle (fonds relief hors ligne, topographique, satellite, OSM).

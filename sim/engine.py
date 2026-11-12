@@ -10,15 +10,17 @@ from pathlib import Path
 import numpy as np
 
 from .fleet import Fleet
+from .civil import Civil
 from .ground import Ground
 from .orchestrator import Orchestrator
 from .world.fire import BURNING, Fire
 from .world.weather import PRECIP, Weather
 from .world.worldpack import ROOT, World
 
+CIVIL_ACTIONS = ("dispatch_ambulance", "recall_ambulances", "evacuate_park", "spawn_poachers", "injure")
 GROUND_ACTIONS = ("dispatch_firefighters", "recall_firefighters", "dispatch_rangers", "recall_rangers",
                   "dispatch_police", "recall_police", "deploy_forward_base", "recall_forward_base")
-ENGINE_NAME = "sim-python 0.5 (phase 5 : services au sol)"
+ENGINE_NAME = "sim-python 0.6 (phase 5 : services au sol et acteurs civils)"
 DEFAULT_CONFIG = ROOT / "data" / "sim" / "config.json"
 
 
@@ -39,6 +41,7 @@ class Simulation:
         self.orch = None
         self.fleet = Fleet(self)
         self.ground = Ground(self)
+        self.civil = Civil(self)
 
         self.dt = float(cfg.get("dt", 0.5))
         self.speeds = [float(s) for s in cfg.get("speeds", [0.5, 1, 2, 4, 8])]
@@ -95,6 +98,7 @@ class Simulation:
         self.fleet.step(dt, self.t)
         self.ground.step(dt, self.t)
         self.ground.carried()
+        self.civil.step(dt, self.t)
         if self.orch is not None:
             self.orch.step(dt)
         for r, c in spots:
@@ -130,6 +134,10 @@ class Simulation:
         w = self.weather
         if kind in GROUND_ACTIONS:
             self.log(self.ground_command(a), "cmd")
+            return
+        if kind in CIVIL_ACTIONS:
+            text, _ = self.civil.command(a, self.t)
+            self.log(text, "cmd")
             return
         if "drone" in a or kind in ("release", "set_camera"):
             msg = self.fleet.command(a, self.t)
@@ -175,11 +183,14 @@ class Simulation:
                 return f"{kind} : cible absente"
             units = g.dispatch(service, (float(tgt[0]), float(tgt[-1])), int(a.get("count", 2)), self.t, incident,
                                a.get("unit") if a.get("unit") not in (None, "", "all") else None)
+            for u in units:                        # poursuite d'un véhicule (braconniers) : itinéraire mis à jour
+                if a.get("follow"):
+                    u.task["follow"] = str(a["follow"])
             self._last_units = units
             return (f"{', '.join(u.id for u in units)} engagé(s)" if units else f"Aucun véhicule « {service} » disponible ou aucun itinéraire")
         if kind.startswith("recall_") and kind != "recall_forward_base":
             service = svc[kind.split("_", 1)[1]]
-            units = g.recall(service, self.t, str(a.get("unit") or "all"), incident)
+            units = g.recall(service, self.t, str(a.get("unit") or "all"), incident, a.get("follow"))
             self._last_units = units
             return f"{', '.join(u.id for u in units) or 'aucun véhicule'} rappelé(s)"
         if kind == "deploy_forward_base":
@@ -220,8 +231,7 @@ class Simulation:
         s.update(self.fire.stats())
         s.update({
             "zone": self.world.zone,
-            **self.fleet.counts(), **self.ground.counts(), "available_ambulances": 0,
-            "casualties_waiting": 0, "casualties_in_care": 0, "casualties_admitted": 0,
+            **self.fleet.counts(), **self.ground.counts(), **self.civil.counts(),
         })
         return s
 

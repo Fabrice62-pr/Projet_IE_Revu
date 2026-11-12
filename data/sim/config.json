@@ -81,6 +81,18 @@
     "vue_sol_m": 300
   },
 
+  "civils": {
+    "visiteurs": { "sites_max": 10, "rayon_alerte_m": 1500,
+                   "note": "sites réels du paquet monde (campings, pique-nique, belvédères, parcs) ; affluence selon l'heure" },
+    "ambulances": { "vehicules": 2 },
+    "urgences": { "deces": false, "degradation_par_minute": { "legere": 0.6, "grave": 2.0, "critique": 3.5 },
+                  "soins_s": { "legere": 300, "grave": 600, "critique": 900 } },
+    "bucherons": { "actifs": true, "vehicules": 1, "duree_coupe_s": 2400, "fuite_m": 800 },
+    "braconniers": { "actifs": true, "premier_s": 900, "intervalle_s": [1800, 3600], "groupes_max": 1, "equipage": 3,
+                     "risque_feu": 0.12, "sirene_m": 1200 },
+    "circulation": { "voitures": 18 }
+  },
+
   "bridge": {
     "url": "ws://127.0.0.1:8765/sim",
     "telemetry_hz": 1.0,

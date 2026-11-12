@@ -158,7 +158,7 @@ Automate cellulaire sur la grille de 30 m alignée sur le relief :
 | **2. Drones réels** ✅ | fiches `data/drones`, physique, batterie, capteurs, autopilote type MAVLink, comportement embarqué, radio | La flotte patrouille, détecte, confirme et largue, avec des contraintes réalistes |
 | **3. Orchestrateur** ✅ | portage du moteur de règles, règles adaptées aux nouveaux rôles (`drop_ball`, `relay`, `confirm`…) | Les règles JSON pilotent la flotte comme aujourd'hui |
 | **4. Vue monde 3D** ✅ | page CesiumJS synchronisée | Suivi des drones en 3D sur le vrai relief |
-| **5. Acteurs annexes** (5a ✅ pompiers, gardes, police, base avancée ; 5b : visiteurs, victimes, ambulances, bûcherons, braconniers, circulation) | pompiers, ambulances, police, gardes, bûcherons, braconniers, visiteurs et circulation sur les routes OSM | Le monde complet d'Ifrane |
+| **5. Acteurs annexes** ✅ (5a : pompiers, gardes, police, base avancée ; 5b : visiteurs, victimes, ambulances, bûcherons, braconniers, circulation) | pompiers, ambulances, police, gardes, bûcherons, braconniers, visiteurs et circulation sur les routes OSM | Le monde complet d'Ifrane |
 | **6. Vers le prototype** | pont MAVLink, ArduPilot SITL posé à Ifrane, puis matériel dans la boucle (Raspberry Pi) | Le même code tourne en simulation et sur le vrai drone |
 
 ## 8. Constats de la phase 2 (simulation)

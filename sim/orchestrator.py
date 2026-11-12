@@ -47,8 +47,7 @@ from .world.worldpack import ROOT
 
 DEFAULT_RULES = ROOT / "data" / "sim" / "rules.json"
 LOITER = {"observe": 300.0, "drop": 150.0, "relay": 600.0, "patrol": 600.0}
-GODOT_ONLY = {"dispatch", "refill_fire_truck", "dispatch_ambulance", "recall_ambulances",
-              "report_casualty", "evacuate_park", "clear_track", "spawn_poachers", "track", "injure",
+GODOT_ONLY = {"dispatch", "refill_fire_truck", "report_casualty", "clear_track",
               "set_drone_param", "set_fire_param", "set_time_scale", "set_temperature"}
 
 
@@ -389,11 +388,28 @@ class Orchestrator:
             units = getattr(sim, "_last_units", [])
             ctx["assigned"] = ", ".join(u.id for u in units)
             ctx["assigned_count"] = len(units)
-            if units or t.startswith("recall"):
+            if units:
                 ctx["_acted"] = True
                 sim.log(text, "cmd")
             elif a.get("on_none"):
                 self._assigned(ctx, [], a)
+        elif t in ("dispatch_ambulance", "recall_ambulances", "evacuate_park", "spawn_poachers", "injure"):
+            b = {k: self.resolve(v, ctx) for k, v in a.items()}
+            text, units = sim.civil.command(b, now)
+            ctx["assigned"] = ", ".join(u.id for u in units)
+            ctx["assigned_count"] = len(units)
+            if units or t in ("recall_ambulances", "evacuate_park"):
+                ctx["_acted"] = True
+                sim.log(text, "cmd")
+        elif t == "track":                            # filature d'un véhicule (braconniers) par un drone
+            uid = str(self.resolve(a.get("unit", "event.unit_id"), ctx))
+            pos = sim.civil.unit_position(uid)
+            if pos is None:
+                return
+            ds = self.select(a, ctx, pos, operator, LOITER["observe"])
+            for d in ds:
+                d.assign(dict(fleet.observe_task(None, d, pos), follow=uid, radius=150.0, agl=100.0), now)
+            self._assigned(ctx, ds, a, pos)
         elif t in ("ignite", "set_wind", "rain", "stop_rain", "snow", "stop_snow", "set_time"):
             b = {k: self.resolve(v, ctx) for k, v in a.items()}
             if t == "ignite" and isinstance(b.get("position"), (list, tuple)):

@@ -459,6 +459,207 @@
       ]
     },
     {
+      "name": "Victime signalée : une ambulance part",
+      "on": "casualty_reported",
+      "conditions": [
+        {
+          "field": "event.first_report",
+          "op": "==",
+          "value": true
+        }
+      ],
+      "actions": [
+        {
+          "type": "dispatch_ambulance",
+          "victim": "event.victim_id"
+        },
+        {
+          "type": "radio",
+          "service": "urgences",
+          "priority": "haute",
+          "text": "{victim_id} signalé par {reporter} ({cause_label}, état {severity}) : {assigned} engagée.",
+          "conditions": [
+            {
+              "field": "event.assigned_count",
+              "op": ">",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "type": "radio",
+          "service": "urgences",
+          "priority": "haute",
+          "text": "{victim_id} signalé ({cause_label}, état {severity}) : aucune ambulance disponible, mise en attente.",
+          "conditions": [
+            {
+              "field": "event.assigned_count",
+              "op": "==",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Victime signalée approximativement : un Éclaireur la localise",
+      "on": "casualty_reported",
+      "conditions": [
+        {
+          "field": "event.approx",
+          "op": "==",
+          "value": true
+        },
+        {
+          "field": "event.first_report",
+          "op": "==",
+          "value": true
+        }
+      ],
+      "actions": [
+        {
+          "type": "observe",
+          "drone": "available:eclaireur",
+          "count": 1,
+          "reach": true,
+          "loiter_s": 300,
+          "target": "event.position"
+        },
+        {
+          "type": "radio",
+          "service": "urgences",
+          "text": "{assigned} : localisation de {victim_id} (position approximative, {latlon}).",
+          "conditions": [
+            {
+              "field": "event.assigned_count",
+              "op": ">",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ambulance disponible : victime en attente",
+      "on": "ambulance_available",
+      "conditions": [
+        {
+          "field": "world.casualties_waiting",
+          "op": ">",
+          "value": 0
+        }
+      ],
+      "actions": [
+        {
+          "type": "dispatch_ambulance",
+          "victim": "auto"
+        }
+      ]
+    },
+    {
+      "name": "Feu proche d'un site de visiteurs : évacuation",
+      "on": "park_evacuation",
+      "actions": [
+        {
+          "type": "evacuate_park",
+          "park": "event.park"
+        },
+        {
+          "type": "dispatch_rangers",
+          "count": 1,
+          "target": "event.position"
+        },
+        {
+          "type": "radio",
+          "service": "gardes",
+          "priority": "haute",
+          "text": "Feu à {distance} m du site « {name} » ({visitors} visiteurs) : évacuation, garde {assigned} en route.",
+          "conditions": [
+            {
+              "field": "event.assigned_count",
+              "op": ">",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Site évacué",
+      "on": "park_evacuated",
+      "actions": [
+        {
+          "type": "radio",
+          "service": "gardes",
+          "text": "Site « {name} » évacué : {evacuated} personne(s) mises à l'abri."
+        }
+      ]
+    },
+    {
+      "name": "Braconniers repérés : filature par le drone, interception",
+      "on": "poachers_detected",
+      "actions": [
+        {
+          "type": "track",
+          "drone": "event.drone",
+          "unit": "event.unit_id"
+        },
+        {
+          "type": "dispatch_rangers",
+          "count": 1,
+          "target": "event.position",
+          "follow": "event.unit_id"
+        },
+        {
+          "type": "dispatch_police",
+          "count": 1,
+          "target": "event.position",
+          "follow": "event.unit_id"
+        },
+        {
+          "type": "radio",
+          "service": "police",
+          "priority": "haute",
+          "text": "Coupe illégale en cours ({count} braconniers, {unit_id}) à {latlon} : interception, {drone} en filature."
+        }
+      ]
+    },
+    {
+      "name": "Braconniers interpellés ou en fuite : fin de l'opération",
+      "on": [
+        "poachers_arrested",
+        "poachers_escaped"
+      ],
+      "actions": [
+        {
+          "type": "recall_rangers",
+          "delay": 120,
+          "follow": "event.unit_id"
+        },
+        {
+          "type": "recall_police",
+          "delay": 120,
+          "follow": "event.unit_id"
+        },
+        {
+          "type": "log",
+          "message": "Braconniers {unit_id} : {state}.",
+          "level": "warn"
+        }
+      ]
+    },
+    {
+      "name": "Bûcherons : feu à proximité du chantier",
+      "on": "lumber_fleeing",
+      "actions": [
+        {
+          "type": "log",
+          "message": "{unit} : chantier évacué, feu à {distance} m.",
+          "level": "warn"
+        }
+      ]
+    },
+    {
       "name": "Nuit : seules les caméras thermiques détectent",
       "on": "nightfall",
       "actions": [
