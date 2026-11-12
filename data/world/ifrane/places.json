@@ -1,0 +1,467 @@
+{
+  "origine": {
+    "lat": 33.527605,
+    "lon": -5.107408,
+    "alt": 1652.3,
+    "source": "osm"
+  },
+  "lieux": [
+    {
+      "id": "base_drones",
+      "nom": "Base drones",
+      "type": "drone_base",
+      "lat": 33.527605,
+      "lon": -5.104177,
+      "source": "provisoire",
+      "alt": 1630.6,
+      "a_verifier": true
+    },
+    {
+      "id": "caserne",
+      "nom": "Protection civile d'Ifrane",
+      "type": "fire_station",
+      "lat": 33.53031,
+      "lon": -5.107408,
+      "source": "provisoire",
+      "alt": 1644.5,
+      "a_verifier": true
+    },
+    {
+      "id": "hopital",
+      "nom": "Hôpital",
+      "type": "hospital",
+      "lat": 33.536066,
+      "lon": -5.116821,
+      "source": "osm",
+      "osm": "w482573247",
+      "alt": 1620.5,
+      "a_verifier": false
+    },
+    {
+      "id": "police",
+      "nom": "Police",
+      "type": "police",
+      "lat": 33.528638,
+      "lon": -5.11157,
+      "source": "osm",
+      "osm": "n3680482103",
+      "nom_osm": "Gendarmerie Royal",
+      "alt": 1648.0,
+      "a_verifier": false
+    },
+    {
+      "id": "maison_forestiere",
+      "nom": "Maison forestière (Eaux et Forêts)",
+      "type": "ranger_station",
+      "lat": 33.527605,
+      "lon": -5.110639,
+      "source": "provisoire",
+      "alt": 1647.8,
+      "a_verifier": true
+    },
+    {
+      "id": "scierie",
+      "nom": "Scierie",
+      "type": "sawmill",
+      "lat": 33.5249,
+      "lon": -5.107408,
+      "source": "provisoire",
+      "alt": 1650.5,
+      "a_verifier": true
+    },
+    {
+      "id": "aerodrome",
+      "nom": "Aérodrome d'Ifrane",
+      "type": "aerodrome",
+      "lat": 33.50583,
+      "lon": -5.154719,
+      "source": "osm",
+      "osm": "w1060256787",
+      "nom_osm": "Aéroport d'Ifrane",
+      "alt": 1657.6,
+      "a_verifier": false
+    }
+  ],
+  "points_eau": [
+    {
+      "nom": "Dayet Maskar",
+      "osm": "w1259819770",
+      "lat": 33.639681,
+      "lon": -5.101956,
+      "alt": 1369.0,
+      "superficie_m2": 525567
+    },
+    {
+      "nom": "Dayet Hachlaf",
+      "osm": "w409874093",
+      "lat": 33.547778,
+      "lon": -5.000964,
+      "alt": 1665.0,
+      "superficie_m2": 286295
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w147156551",
+      "lat": 33.655029,
+      "lon": -5.041553,
+      "alt": 1463.0,
+      "superficie_m2": 109065
+    },
+    {
+      "nom": "Barrage Ben Smim",
+      "osm": "w1172877854",
+      "lat": 33.492643,
+      "lon": -5.178428,
+      "alt": 1379.1,
+      "superficie_m2": 107394
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w322305193",
+      "lat": 33.509388,
+      "lon": -5.087931,
+      "alt": 1663.7,
+      "superficie_m2": 78920
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w309117782",
+      "lat": 33.58462,
+      "lon": -4.980912,
+      "alt": 1653.5,
+      "superficie_m2": 66401
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w322305191",
+      "lat": 33.517678,
+      "lon": -5.090864,
+      "alt": 1654.5,
+      "superficie_m2": 43299
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w147207975",
+      "lat": 33.545535,
+      "lon": -5.095773,
+      "alt": 1604.6,
+      "superficie_m2": 38000
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w147207943",
+      "lat": 33.551692,
+      "lon": -5.102384,
+      "alt": 1598.0,
+      "superficie_m2": 35485
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w659611310",
+      "lat": 33.574846,
+      "lon": -5.093065,
+      "alt": 1574.5,
+      "superficie_m2": 15949
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w153351504",
+      "lat": 33.531541,
+      "lon": -5.105941,
+      "alt": 1625.5,
+      "superficie_m2": 8650
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w659613425",
+      "lat": 33.465789,
+      "lon": -5.146394,
+      "alt": 1576.9,
+      "superficie_m2": 7241
+    },
+    {
+      "nom": "Plan d'eau",
+      "osm": "w690596765",
+      "lat": 33.523184,
+      "lon": -5.100604,
+      "alt": 1642.5,
+      "superficie_m2": 4011
+    }
+  ],
+  "sites_visiteurs": [
+    {
+      "nom": "viewpoint",
+      "type": "viewpoint",
+      "osm": "n550164405",
+      "lat": 33.456574,
+      "lon": -5.037712,
+      "alt": 1919.8
+    },
+    {
+      "nom": "centre de Vacance Marsa Maroc",
+      "type": "camp_site",
+      "osm": "n2464563023",
+      "lat": 33.52376,
+      "lon": -5.130257,
+      "alt": 1658.3
+    },
+    {
+      "nom": "Camping ARZ (Complexe touristique)",
+      "type": "camp_site",
+      "osm": "n3304408877",
+      "lat": 33.514355,
+      "lon": -5.134693,
+      "alt": 1633.0
+    },
+    {
+      "nom": "ضايةعوا",
+      "type": "attraction",
+      "osm": "n4348057789",
+      "lat": 33.652324,
+      "lon": -5.029577,
+      "alt": 1463.0
+    },
+    {
+      "nom": "attraction",
+      "type": "attraction",
+      "osm": "n4433787791",
+      "lat": 33.494487,
+      "lon": -5.123574,
+      "alt": 1672.6
+    },
+    {
+      "nom": "park",
+      "type": "park",
+      "osm": "n4756724874",
+      "lat": 33.526094,
+      "lon": -5.102036,
+      "alt": 1639.8
+    },
+    {
+      "nom": "Centre Estivage ONCF",
+      "type": "camp_site",
+      "osm": "n5885873685",
+      "lat": 33.527976,
+      "lon": -5.130477,
+      "alt": 1656.5
+    },
+    {
+      "nom": "picnic_site",
+      "type": "picnic_site",
+      "osm": "n6612005587",
+      "lat": 33.492857,
+      "lon": -5.076301,
+      "alt": 1688.9
+    },
+    {
+      "nom": "picnic_site",
+      "type": "picnic_site",
+      "osm": "n6781564183",
+      "lat": 33.561624,
+      "lon": -5.12386,
+      "alt": 1514.9
+    },
+    {
+      "nom": "Ifrane forêt",
+      "type": "viewpoint",
+      "osm": "n6896951986",
+      "lat": 33.478666,
+      "lon": -5.155571,
+      "alt": 1655.0
+    },
+    {
+      "nom": "viewpoint",
+      "type": "viewpoint",
+      "osm": "n12046923722",
+      "lat": 33.495382,
+      "lon": -5.159757,
+      "alt": 1656.4
+    },
+    {
+      "nom": "viewpoint",
+      "type": "viewpoint",
+      "osm": "n12046952678",
+      "lat": 33.465551,
+      "lon": -5.163655,
+      "alt": 1600.9
+    },
+    {
+      "nom": "Station de Pisciculture Ras El Ma",
+      "type": "attraction",
+      "osm": "n12058037869",
+      "lat": 33.464258,
+      "lon": -5.148528,
+      "alt": 1565.5
+    },
+    {
+      "nom": "Park Ras Elma",
+      "type": "park",
+      "osm": "n12058037870",
+      "lat": 33.476901,
+      "lon": -5.13657,
+      "alt": 1600.8
+    },
+    {
+      "nom": "Camping Ras El Ma",
+      "type": "camp_site",
+      "osm": "n12058037871",
+      "lat": 33.479343,
+      "lon": -5.134772,
+      "alt": 1646.4
+    },
+    {
+      "nom": "Sidi Rashid Park (Ras Al Ma'a)",
+      "type": "park",
+      "osm": "n12058046870",
+      "lat": 33.458418,
+      "lon": -5.148531,
+      "alt": 1540.8
+    },
+    {
+      "nom": "Parc D'Ifrane",
+      "type": "park",
+      "osm": "w147207982",
+      "lat": 33.541828,
+      "lon": -5.111001,
+      "alt": 1625.5
+    },
+    {
+      "nom": "Parc National D'Ifrane",
+      "type": "nature_reserve",
+      "osm": "w311634039",
+      "lat": 33.55735,
+      "lon": -5.038104,
+      "alt": 1740.9
+    },
+    {
+      "nom": "Park Essalam",
+      "type": "park",
+      "osm": "w325764375",
+      "lat": 33.520204,
+      "lon": -5.119819,
+      "alt": 1634.4
+    },
+    {
+      "nom": "park",
+      "type": "park",
+      "osm": "w363938511",
+      "lat": 33.520748,
+      "lon": -5.116837,
+      "alt": 1626.6
+    },
+    {
+      "nom": "Park Mohammed 5",
+      "type": "park",
+      "osm": "w363938520",
+      "lat": 33.527076,
+      "lon": -5.110664,
+      "alt": 1648.3
+    },
+    {
+      "nom": "park",
+      "type": "park",
+      "osm": "w363938529",
+      "lat": 33.525047,
+      "lon": -5.114633,
+      "alt": 1635.1
+    },
+    {
+      "nom": "park",
+      "type": "park",
+      "osm": "w624149460",
+      "lat": 33.530811,
+      "lon": -5.104164,
+      "alt": 1626.7
+    },
+    {
+      "nom": "De La Paix Botanical Garden حديقة السلام",
+      "type": "park",
+      "osm": "w625120868",
+      "lat": 33.528033,
+      "lon": -5.107813,
+      "alt": 1642.3
+    },
+    {
+      "nom": "park",
+      "type": "park",
+      "osm": "w625120897",
+      "lat": 33.528359,
+      "lon": -5.106046,
+      "alt": 1638.0
+    },
+    {
+      "nom": "park",
+      "type": "park",
+      "osm": "w743434736",
+      "lat": 33.52756,
+      "lon": -5.105839,
+      "alt": 1642.3
+    },
+    {
+      "nom": "park",
+      "type": "park",
+      "osm": "w1061115720",
+      "lat": 33.521578,
+      "lon": -5.122298,
+      "alt": 1631.6
+    }
+  ],
+  "localites": [
+    {
+      "nom": "Ifrane",
+      "type": "town",
+      "lat": 33.527605,
+      "lon": -5.107408,
+      "alt": 1652.3
+    },
+    {
+      "nom": "Ben Smim",
+      "type": "village",
+      "lat": 33.503274,
+      "lon": -5.186631,
+      "alt": 1371.1
+    },
+    {
+      "nom": "Lahrahir Dayat Aoua",
+      "type": "village",
+      "lat": 33.653767,
+      "lon": -5.008361,
+      "alt": 1466.5
+    },
+    {
+      "nom": "Tizguite",
+      "type": "village",
+      "lat": 33.564927,
+      "lon": -5.144048,
+      "alt": 1532.8
+    },
+    {
+      "nom": "Zaouiat Sidi Abdeslam",
+      "type": "hamlet",
+      "lat": 33.568183,
+      "lon": -5.133788,
+      "alt": 1490.3
+    },
+    {
+      "nom": "Timdiqine",
+      "type": "neighbourhood",
+      "lat": 33.540267,
+      "lon": -5.119072,
+      "alt": 1620.3
+    },
+    {
+      "nom": "Azrou",
+      "type": "town",
+      "lat": 33.451896,
+      "lon": -5.219452,
+      "alt": 1265.8
+    },
+    {
+      "nom": "Zaouiat Sidi Abdeslam",
+      "type": "hamlet",
+      "lat": 33.569103,
+      "lon": -5.133435,
+      "alt": 1488.9
+    }
+  ]
+}

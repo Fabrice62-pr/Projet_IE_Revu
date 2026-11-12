@@ -1,0 +1,5 @@
+# Construction des paquets monde (tools/build_worldpack.py) — inutile pour lancer la simulation
+numpy>=2.0
+rasterio>=1.4
+shapely>=2.0
+requests>=2.31

@@ -1,0 +1,126 @@
+{
+  "zone": "ifrane",
+  "nom": "Ifrane",
+  "description": "Forêt d'Ifrane, Moyen Atlas (Maroc) : ville d'Ifrane, cédraies, Michlifen.",
+  "construit_le": "2026-11-12T20:49:07",
+  "grille": {
+    "sud": 33.45,
+    "ouest": -5.22,
+    "nord": 33.659891641,
+    "est": -4.97997089,
+    "lignes": 776,
+    "colonnes": 743,
+    "dlat": 0.000270479,
+    "dlon": 0.000323054,
+    "cellule_m": 30.0,
+    "m_par_deg_lat": 110914.374272531,
+    "m_par_deg_lon": 92863.736557296
+  },
+  "origine": {
+    "lat": 33.527605,
+    "lon": -5.107408,
+    "alt": 1652.3,
+    "source": "osm"
+  },
+  "altitude": {
+    "min": 1225.4,
+    "max": 2099.4,
+    "moyenne": 1598.1
+  },
+  "combustible": {
+    "0": {
+      "nom": "non combustible",
+      "couleur": null,
+      "part": 0.0106
+    },
+    "1": {
+      "nom": "herbe, prairie",
+      "couleur": [
+        201,
+        192,
+        106
+      ],
+      "part": 0.3653
+    },
+    "2": {
+      "nom": "cultures",
+      "couleur": [
+        217,
+        168,
+        91
+      ],
+      "part": 0.1459
+    },
+    "3": {
+      "nom": "maquis, broussailles",
+      "couleur": [
+        154,
+        138,
+        58
+      ],
+      "part": 0.064
+    },
+    "4": {
+      "nom": "forêt claire",
+      "couleur": [
+        79,
+        138,
+        60
+      ],
+      "part": 0.0365
+    },
+    "5": {
+      "nom": "forêt dense",
+      "couleur": [
+        31,
+        94,
+        44
+      ],
+      "part": 0.3777
+    }
+  },
+  "couvert_arbore_moyen": 38.7,
+  "fichiers": {
+    "grilles": "grids.npz",
+    "lieux": "places.json",
+    "osm": {
+      "routes": "osm/routes.geojson",
+      "eau": "osm/eau.geojson",
+      "occupation": "osm/occupation.geojson",
+      "batiments": "osm/batiments.geojson",
+      "pois": "osm/pois.geojson"
+    },
+    "rendus": {
+      "relief": "render/relief.png",
+      "ombrage": "render/ombrage.png",
+      "combustible": "render/combustible.png",
+      "dem": "render/dem.bin",
+      "fuel": "render/fuel.bin"
+    }
+  },
+  "sources": [
+    {
+      "nom": "Copernicus GLO-30 DEM",
+      "licence": "Copernicus DEM licence",
+      "attribution": "© DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni par l'ESA (Copernicus)",
+      "tuiles": [
+        "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N33_00_W006_00_DEM/Copernicus_DSM_COG_10_N33_00_W006_00_DEM.tif",
+        "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N33_00_W005_00_DEM/Copernicus_DSM_COG_10_N33_00_W005_00_DEM.tif"
+      ]
+    },
+    {
+      "nom": "ESA WorldCover 2021 v200",
+      "licence": "CC BY 4.0",
+      "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)",
+      "tuiles": [
+        "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N33W006_Map.tif"
+      ]
+    },
+    {
+      "nom": "OpenStreetMap",
+      "licence": "ODbL 1.0",
+      "attribution": "© contributeurs OpenStreetMap",
+      "date_donnees": "2026-11-12T20:46:50Z"
+    }
+  ]
+}

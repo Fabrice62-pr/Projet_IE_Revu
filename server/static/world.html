@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monde réel — Ifrane</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101618'/%3E%3Cpath d='M4 24l8-12 5 7 4-5 7 10z' fill='%2344c2d8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/static/world.css">
+</head>
+<body>
+  <aside class="side">
+    <header class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20l7-11 4 6 3-4 6 9z"/></svg>
+      <div><strong id="w-name">Monde réel</strong><span id="w-desc">Paquet monde</span></div>
+    </header>
+
+    <section>
+      <h2>Zone</h2>
+      <dl class="facts">
+        <dt>Emprise</dt><dd id="w-size">–</dd>
+        <dt>Grille</dt><dd id="w-grid">–</dd>
+        <dt>Altitude</dt><dd id="w-alt">–</dd>
+        <dt>Couvert arboré</dt><dd id="w-trees">–</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Curseur</h2>
+      <dl class="facts mono" id="cursor">
+        <dt>Position</dt><dd id="c-pos">–</dd>
+        <dt>Altitude</dt><dd id="c-alt">–</dd>
+        <dt>Combustible</dt><dd id="c-fuel">–</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Combustible</h2>
+      <ul class="legend" id="fuel-legend"></ul>
+    </section>
+
+    <section>
+      <h2>Lieux clés <small>déplaçables</small></h2>
+      <ul class="places" id="places"></ul>
+      <p class="hint">Les lieux <b class="tag warn">à vérifier</b> ont été placés provisoirement.
+        Faites-les glisser au bon endroit, puis copiez les coordonnées dans <code>data/world/ifrane/zone.json</code>
+        et reconstruisez le paquet.</p>
+    </section>
+
+    <section>
+      <h2>Points d'eau</h2>
+      <ul class="places" id="waters"></ul>
+    </section>
+
+    <footer class="sources" id="sources"></footer>
+  </aside>
+
+  <main id="map"></main>
+
+  <script src="/static/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="/static/js/world.js"></script>
+</body>
+</html>

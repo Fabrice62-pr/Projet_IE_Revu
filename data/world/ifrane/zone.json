@@ -1,0 +1,24 @@
+{
+  "nom": "Ifrane",
+  "description": "Forêt d'Ifrane, Moyen Atlas (Maroc) : ville d'Ifrane, cédraies, Michlifen.",
+  "emprise": { "sud": 33.45, "ouest": -5.22, "nord": 33.66, "est": -4.98 },
+  "cellule_m": 30,
+  "origine": null,
+  "lieux": [
+    { "id": "base_drones", "nom": "Base drones", "type": "drone_base", "lat": null, "lon": null,
+      "osm": null, "pres_de": "caserne",
+      "note": "Pas d'équivalent OSM : placée à côté de la caserne tant que lat/lon ne sont pas renseignés." },
+    { "id": "caserne", "nom": "Protection civile d'Ifrane", "type": "fire_station", "lat": null, "lon": null,
+      "osm": { "amenity": "fire_station" } },
+    { "id": "hopital", "nom": "Hôpital", "type": "hospital", "lat": null, "lon": null,
+      "osm": { "amenity": "hospital" } },
+    { "id": "police", "nom": "Police", "type": "police", "lat": null, "lon": null,
+      "osm": { "amenity": "police" } },
+    { "id": "maison_forestiere", "nom": "Maison forestière (Eaux et Forêts)", "type": "ranger_station", "lat": null, "lon": null,
+      "osm": { "office": "forestry" } },
+    { "id": "scierie", "nom": "Scierie", "type": "sawmill", "lat": null, "lon": null,
+      "osm": { "industrial": "sawmill" } },
+    { "id": "aerodrome", "nom": "Aérodrome d'Ifrane", "type": "aerodrome", "lat": null, "lon": null,
+      "osm": { "aeroway": "aerodrome" } }
+  ]
+}

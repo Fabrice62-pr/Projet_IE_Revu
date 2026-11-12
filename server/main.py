@@ -622,6 +622,34 @@ def history_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "history.html")
 
 
+# ======================================================================= monde réel (paquets monde)
+
+WORLD_DIR = Path(__file__).resolve().parent.parent / "data" / "world"
+
+
+@app.get("/monde", include_in_schema=False)
+def world_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "world.html")
+
+
+@app.get("/api/world")
+def api_worlds() -> list[str]:
+    """Zones disponibles (paquets monde construits par tools/build_worldpack.py)."""
+    return sorted(p.parent.name for p in WORLD_DIR.glob("*/meta.json"))
+
+
+@app.get("/api/world/{zone}/{path:path}", include_in_schema=False)
+def api_world_file(zone: str, path: str) -> FileResponse:
+    base = (WORLD_DIR / zone).resolve()
+    p = (base / path).resolve()
+    if WORLD_DIR.resolve() not in base.parents or base not in p.parents or not p.is_file() or "_cache" in p.parts:
+        raise HTTPException(404, "fichier inconnu")
+    media = "application/geo+json" if p.suffix == ".geojson" else None
+    if p.suffix == ".bin":
+        media = "application/octet-stream"
+    return FileResponse(p, media_type=media)
+
+
 @app.get("/api/runs/{run_id}/stats")
 def api_run_stats(run_id: int) -> dict:
     """Bilan d'une simulation : feu, secours, braconnage, drones, vision, communications, météo."""

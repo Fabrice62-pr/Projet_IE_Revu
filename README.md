@@ -99,7 +99,25 @@ server/                        poste de commandement (Python, FastAPI)
   static/                      dashboard web (HTML/CSS/JS sans compilation, Leaflet copié dans vendor/)
 tools/download_assets.py       télécharge les textures / le ciel CC0 (Poly Haven)
 tools/compute_sun.gd           calcule la direction du soleil du ciel HDRI -> assets/sky/sun.json
+tools/build_worldpack.py       construit le paquet monde d'une zone réelle (relief, combustible, OSM)
+data/world/<zone>/             paquets monde (zone.json = définition éditable de la zone)
+docs/PLAN_IFRANE.md            plan de migration vers la simulation géoréférencée (forêt d'Ifrane)
 ```
+
+## Monde réel (migration en cours — voir `docs/PLAN_IFRANE.md`)
+
+La simulation migre vers une **carte réelle** : la forêt d'Ifrane (Maroc). Phase 0 : le paquet monde.
+
+```bash
+pip install -r tools/requirements-geo.txt
+python tools/build_worldpack.py ifrane          # relief Copernicus 30 m, WorldCover 10 m, OpenStreetMap
+python -m server                                 # puis ouvrir http://127.0.0.1:8765/monde
+```
+
+Le paquet construit est versionné dans `data/world/ifrane/` : la simulation n'a pas besoin d'Internet.
+Les lieux absents d'OpenStreetMap (caserne, base drones, maison forestière, scierie) sont placés
+provisoirement : sur la page `/monde`, les faire glisser au bon endroit, copier les coordonnées dans
+`data/world/ifrane/zone.json`, puis relancer `build_worldpack.py` (OSM reste en cache, `--refresh` pour le renouveler).
 
 Principe : les drones **n'exécutent que des commandes** et **publient des événements**.
 L'orchestrateur écoute les événements et décide via les règles. Changer le comportement
