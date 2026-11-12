@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import sys
 import time
+import traceback
 from pathlib import Path
 
 from .bridge import Bridge
@@ -29,7 +30,15 @@ async def sim_loop(sim: Simulation) -> None:
         acc += real * sim.speed
         n = 0
         while acc >= sim.dt and n < MAX_STEPS_PER_FRAME:
-            sim.step()
+            try:
+                sim.step()
+            except Exception:  # noqa: BLE001 — erreur interne : on la signale et on met en pause
+                tb = traceback.format_exc()
+                print(tb)
+                sim.paused = True
+                sim.log("Erreur interne de la simulation (pause automatique) : "
+                        + tb.strip().splitlines()[-1] + " — détail dans la console de python -m sim", "warn")
+                break
             acc -= sim.dt
             n += 1
         if n == MAX_STEPS_PER_FRAME:

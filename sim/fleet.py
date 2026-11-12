@@ -373,6 +373,8 @@ class Fleet:
         inc["droppers"] = [d.id for d in drops]
         inc["relay"] = relays[0].id if relays else None
         for d in obs:                                   # cible affinée, fin de recherche (sans redécoller)
+            if (d.task or {}).get("type") != "observe":
+                continue
             if math.hypot(d.task["target"][0] - inc["x"], d.task["target"][1] - inc["z"]) > 40 or \
                     d.task.get("searching") != (not inc["confirmed"]):
                 d.task.update(self.observe_task(inc, d))
@@ -396,6 +398,9 @@ class Fleet:
                 inc["status"] = st
             # cibles de largage : cellule connue en feu la plus proche (visée tactique, à bord)
             for d in drops:
+                # les règles déclenchées ci-dessus (fire_established...) ont pu changer la tâche du drone
+                if (d.task or {}).get("type") != "drop" or (d.task or {}).get("incident") != inc["id"]:
+                    continue
                 tx, tz = d.task["target"]
                 r, c = self.world.rc(tx, tz)
                 if self.known[r, c] != BURNING:

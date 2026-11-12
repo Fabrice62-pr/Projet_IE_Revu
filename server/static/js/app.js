@@ -390,7 +390,8 @@ function buildCard() {
   if (u.kind === "drone") {
     html += `<div class="btn-grid">${DRONE_CMDS.filter((c) => !c.role || c.role === u.role)
       .map((c) => `<button type="button" class="btn" data-cmd="${c.k}">${c.label}${c.pick ? '<span class="k">clic</span>' : ""}</button>`).join("")}
-      <button type="button" class="btn release" data-cmd="release" hidden>Rendre la main à l'orchestrateur</button></div>
+      <button type="button" class="btn release" data-cmd="release" hidden>Rendre la main à l'orchestrateur</button>
+      ${map.geo ? `<a class="btn" href="/vue3d?suivre=${encodeURIComponent(u.id)}" target="_blank" rel="noopener">Suivre en 3D ↗</a>` : ""}</div>
       <p class="hint" data-f="hint"></p>
       <div class="video-box">
         <img class="video" alt="Caméra embarquée de ${esc(u.id)}" src="/video/${encodeURIComponent(u.id)}">

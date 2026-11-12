@@ -51,6 +51,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 # sous Windows, le registre peut associer .js à text/plain : les navigateurs refusent alors les modules
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("model/gltf-binary", ".glb")   # modèles 3D des drones (vue 3D)
 
 
 class Settings:
@@ -687,6 +688,12 @@ WORLD_DIR = Path(__file__).resolve().parent.parent / "data" / "world"
 @app.get("/monde", include_in_schema=False)
 def world_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "world.html")
+
+
+@app.get("/vue3d", include_in_schema=False)
+def view3d_page() -> FileResponse:
+    """Vue monde 3D (CesiumJS) de la simulation géoréférencée."""
+    return FileResponse(STATIC_DIR / "view3d.html")
 
 
 @app.get("/api/world")

@@ -139,6 +139,13 @@ portée (`"reach": true`) et des règles de repli (`"on_none"`). Les règles se 
 simulation : dans le fichier (relu automatiquement) ou sur la page **Règles** du poste de commandement
 (`/regles` : activer / désactiver, éditer, appliquer, avec la référence des événements et actions).
 
+Phase 4 : **vue monde 3D** (`/vue3d`, CesiumJS 1.123 chargé depuis jsdelivr, sans compte Cesium ion) :
+relief du paquet monde (Copernicus 30 m), imagerie satellite Esri / plan OSM / relief hors ligne,
+drones en 3D à leurs dimensions réelles (`server/static/models/*.glb`, générés par
+`tools/make_drone_models.py`) orientés selon leur cap, traînées et trajectoires, feu drapé sur le relief,
+panaches de fumée poussés par le vent, alertes, liaisons radio, éclairage solaire à l'heure simulée,
+suivi d'un drone (`/vue3d?suivre=ECL-1`, ou bouton « Suivre en 3D » de la fiche du drone).
+
 Repère : celui de Godot (x vers l'Est, z vers le Sud, en mètres), centré sur la ville d'Ifrane ; la
 carte publie la conversion vers latitude / longitude (`meta.geo`), le dashboard s'en sert pour
 afficher la carte réelle (fonds relief hors ligne, topographique, satellite, OSM).

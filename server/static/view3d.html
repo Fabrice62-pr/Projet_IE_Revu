@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vue monde 3D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101618'/%3E%3Cpath d='M3 25l8-12 5 7 4-5 9 10z' fill='%2344c2d8'/%3E%3C/svg%3E">
+  <script>window.CESIUM_BASE_URL = "https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/";</script>
+  <script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Widgets/widgets.css">
+  <link rel="stylesheet" href="/static/view3d.css">
+</head>
+<body>
+  <div id="cesium"></div>
+
+  <header class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20l7-11 4 6 3-4 6 9z"/></svg>
+      <div><strong>Vue monde 3D</strong><span id="zone-name">…</span></div>
+    </div>
+    <div class="pill" id="conn" data-state="off"><i></i><span>Connexion…</span></div>
+    <div class="metric"><label>Heure</label><b id="m-clock">--:--</b></div>
+    <div class="metric"><label>Vent</label><b id="m-wind">--</b></div>
+    <div class="metric"><label>Feu</label><b id="m-fire">--</b></div>
+    <div class="spacer"></div>
+    <a class="btn" href="/" target="_blank" rel="noopener">Dashboard 2D ↗</a>
+  </header>
+
+  <div class="tools">
+    <div class="seg" id="imagery" role="group" aria-label="Fond">
+      <button type="button" data-img="sat" class="on">Satellite</button>
+      <button type="button" data-img="relief">Relief (hors ligne)</button>
+      <button type="button" data-img="osm">Plan</button>
+    </div>
+    <div class="seg" id="view" role="group" aria-label="Vue">
+      <button type="button" data-view="ops" class="on" title="Ce que sait le poste de commandement (vu par les caméras thermiques)">Opérationnelle</button>
+      <button type="button" data-view="truth" title="Le feu réel (vérité terrain)">Vérité terrain</button>
+    </div>
+    <div class="toggles" id="layers">
+      <label><input type="checkbox" data-layer="fire" checked>Feu</label>
+      <label><input type="checkbox" data-layer="smoke" checked>Fumée</label>
+      <label><input type="checkbox" data-layer="trails" checked>Traînées</label>
+      <label><input type="checkbox" data-layer="radio">Radio</label>
+      <label><input type="checkbox" data-layer="incidents" checked>Alertes</label>
+      <label><input type="checkbox" data-layer="fuel">Combustible</label>
+    </div>
+    <button type="button" class="btn" id="overview">Vue d'ensemble</button>
+  </div>
+
+  <aside class="panel" id="panel">
+    <h2>Flotte</h2>
+    <ul id="fleet"></ul>
+    <div id="card" class="card" hidden></div>
+  </aside>
+
+  <div class="empty" id="empty" hidden>
+    <p><b>En attente de la simulation géoréférencée.</b></p>
+    <p>Lancez <code>python -m server</code> puis <code>python -m sim</code>. La vue 3D n'est disponible que pour la carte réelle.</p>
+  </div>
+
+  <script type="module" src="/static/js/view3d.js"></script>
+</body>
+</html>

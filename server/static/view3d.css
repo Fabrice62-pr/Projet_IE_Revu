@@ -1,0 +1,80 @@
+/* Vue monde 3D : panneaux superposés au globe CesiumJS, couleurs du poste de commandement. */
+:root {
+  --bg: #0c1113;
+  --panel: rgba(16, 22, 25, .9);
+  --panel-2: #182125;
+  --line: #2a373c;
+  --text: #dce4e1;
+  --muted: #8b9894;
+  --faint: #5d6a67;
+  --accent: #44c2d8;
+  --ok: #4fb35d;
+  --warn: #e8b44a;
+  --bad: #ef5050;
+  --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+  --sans: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); }
+#cesium { position: absolute; inset: 0; }
+.cesium-viewer-bottom { left: auto; right: 8px; }
+.cesium-credit-lightbox-overlay { z-index: 50; }
+
+.bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 18px; padding: 8px 14px;
+  background: linear-gradient(rgba(12, 17, 19, .95), rgba(12, 17, 19, .82)); border-bottom: 1px solid var(--line); z-index: 10; }
+.brand { display: flex; gap: 10px; align-items: center; }
+.brand svg { width: 24px; height: 24px; fill: var(--accent); }
+.brand strong { display: block; font-size: 15px; }
+.brand span { color: var(--muted); font-size: 12px; }
+.spacer { flex: 1; }
+.metric label { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.metric b { font: 600 14px var(--mono); }
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; }
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.pill[data-state="live"] i { background: var(--ok); box-shadow: 0 0 0 3px rgba(79, 179, 93, .2); }
+.pill[data-state="live"] { color: var(--text); }
+
+.btn { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+
+.tools { position: absolute; top: 58px; left: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; z-index: 10; max-width: calc(100% - 320px); }
+.seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; color: var(--muted); background: transparent; border: 0; padding: 5px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { color: #071014; background: var(--accent); font-weight: 600; }
+.toggles { display: inline-flex; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+.toggles label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; color: var(--muted); }
+.toggles input { accent-color: var(--accent); margin: 0; }
+
+.panel { position: absolute; top: 58px; right: 12px; bottom: 34px; width: 290px; overflow-y: auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 10px 12px; z-index: 10; }
+h2 { margin: 2px 4px 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+#fleet { list-style: none; margin: 0; padding: 0; }
+#fleet li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 5px; cursor: pointer; }
+#fleet li:hover { background: var(--panel-2); }
+#fleet li.sel { background: rgba(68, 194, 216, .14); }
+#fleet .dot { width: 9px; height: 9px; border-radius: 50%; }
+#fleet .id { font: 600 12px var(--mono); }
+#fleet .st { display: block; color: var(--faint); font: 11px var(--sans); }
+#fleet .bat { font: 11px var(--mono); color: var(--muted); }
+#fleet .nolink .id { text-decoration: line-through; color: var(--warn); }
+
+.card { margin-top: 10px; padding: 10px; border-top: 1px solid var(--line); }
+.card h3 { margin: 0; font-size: 15px; }
+.card p { margin: 2px 0 8px; color: var(--muted); font-size: 12px; }
+.card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0 0 10px; }
+.card dt { color: var(--faint); font-size: 12px; }
+.card dd { margin: 0; text-align: right; font: 12px var(--mono); }
+.card .row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.empty { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 18px 22px; max-width: 460px; z-index: 20; }
+.empty p { margin: 4px 0; }
+code { font: 12px var(--mono); background: var(--panel-2); padding: 1px 5px; border-radius: 3px; }
+
+@media (max-width: 900px) {
+  .bar .metric { display: none; }
+  .tools { max-width: calc(100% - 24px); }
+  .panel { top: auto; height: 38vh; width: auto; left: 12px; }
+}
