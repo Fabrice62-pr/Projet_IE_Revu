@@ -345,3 +345,7 @@ body:not(.geo) .geo-only { display: none; }
 .leaflet-control-attribution { background: rgba(12,17,19,.8) !important; color: var(--faint); font-size: 10px; }
 .leaflet-control-attribution a { color: var(--muted); }
 body.geo .map-coords { bottom: 24px; }
+.u-mark.nolink svg { opacity: .4; }
+.u-mark.nolink .lbl { text-decoration: line-through; }
+.inc-label { font-weight: 600; color: #ffb27a !important; }
+.stat b.bad { color: var(--bad); }

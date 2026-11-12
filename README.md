@@ -122,6 +122,13 @@ python -m server                     # terminal 1 : poste de commandement, http:
 python -m sim                        # terminal 2 : simulation (data/sim/config.json), --speed 7 pour x64
 ```
 
+Phase 2 : flotte de drones réels low-cost (fiches dans `data/drones/`, synthèse et coûts dans
+`docs/DRONES.md`) : 2 Sentinelles (aile volante), 4 Éclaireurs (quadricoptères F450), 2 Relais LoRa,
+3 Largueurs (hexacoptères à boules extinctrices). Physique de vol (densité de l'air à 1 700 m,
+batterie et froid, vent), caméra thermique MLX90640 simulée (image 32 × 24 visible dans la fiche du
+drone), détection de fumée, radio LoRa masquée par le relief, retours automatiques (batterie, vent,
+liaison). Base drones choisie par `tools/choose_drone_base.py` (couverture radio de la forêt).
+
 Repère : celui de Godot (x vers l'Est, z vers le Sud, en mètres), centré sur la ville d'Ifrane ; la
 carte publie la conversion vers latitude / longitude (`meta.geo`), le dashboard s'en sert pour
 afficher la carte réelle (fonds relief hors ligne, topographique, satellite, OSM).

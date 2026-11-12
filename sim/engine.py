@@ -9,11 +9,12 @@ from pathlib import Path
 
 import numpy as np
 
+from .fleet import Fleet
 from .world.fire import BURNING, Fire
 from .world.weather import PRECIP, Weather
 from .world.worldpack import ROOT, World
 
-ENGINE_NAME = "sim-python 0.1 (phase 1)"
+ENGINE_NAME = "sim-python 0.2 (phase 2 : drones réels)"
 DEFAULT_CONFIG = ROOT / "data" / "sim" / "config.json"
 
 
@@ -31,6 +32,7 @@ class Simulation:
         f = self.world.frame
         self.weather = Weather(cfg.get("weather", {}), cfg.get("clock", {}), f.lat0, f.lon0, self.rng)
         self.fire = Fire(self.world, cfg.get("fire", {}), self.nrng)
+        self.fleet = Fleet(self)
 
         self.dt = float(cfg.get("dt", 0.5))
         self.speeds = [float(s) for s in cfg.get("speeds", [0.5, 1, 2, 4, 8])]
@@ -75,6 +77,7 @@ class Simulation:
         self._run_scenario()
         self.weather.step(dt)
         spots = self.fire.step(dt, self.weather, self.speed)
+        self.fleet.step(dt, self.t)
         for r, c in spots:
             x, z = self.world.cell_center(r, c)
             self.emit("fire_spot", {"position": [round(x, 1), self.world.height_at(x, z), round(z, 1)]})
@@ -106,6 +109,11 @@ class Simulation:
     def command(self, a: dict, source: str = "opérateur") -> None:
         kind = str(a.get("type", ""))
         w = self.weather
+        if "drone" in a or kind in ("release", "set_camera"):
+            msg = self.fleet.command(a, self.t)
+            if msg:
+                self.log(msg, "cmd")
+                return
         if kind == "sim_pause":
             self.paused = bool(a.get("paused", not self.paused))
             self.log("Simulation en pause" if self.paused else "Reprise de la simulation")
@@ -131,7 +139,7 @@ class Simulation:
             w.set_time(float(a["hour"]))
             self.log(f"Heure réglée sur {w.clock()}")
         else:
-            self.log(f"Ordre « {kind} » non disponible dans cette phase (drones et services au sol : phases 2 et 5)", "warn")
+            self.log(f"Ordre « {kind} » non disponible dans cette phase (services au sol : phase 5)", "warn")
 
     def _ignite(self, pos, source: str) -> None:
         if pos == "random":
@@ -160,7 +168,7 @@ class Simulation:
         s.update(self.fire.stats())
         s.update({
             "zone": self.world.zone,
-            "available_action_drones": 0, "available_fire_trucks": 0, "available_ambulances": 0,
+            **self.fleet.counts(), "available_fire_trucks": 0, "available_ambulances": 0,
             "casualties_waiting": 0, "casualties_in_care": 0, "casualties_admitted": 0,
         })
         return s

@@ -1,0 +1,48 @@
+{
+  "id": "relais",
+  "nom": "Relais",
+  "role": "relais",
+  "prefixe": "REL",
+  "type": "multirotor",
+  "description": "Quadricoptère relais radio LoRa : rétablit la liaison avec les drones masqués par le relief. Se pose sur un point haut dégagé quand c'est possible (relais posé : plusieurs heures d'autonomie, moteurs coupés).",
+  "cellule": {
+    "chassis": "F450 (450 mm)",
+    "masse_vide_kg": 0.95,
+    "rotors": 4,
+    "helice_pouces": 10,
+    "propulsion": "4 moteurs 2216 920 KV, ESC 4 x 30 A"
+  },
+  "batterie": {
+    "type": "LiPo 4S 6200 mAh",
+    "tension_v": 14.8,
+    "capacite_ah": 6.2,
+    "masse_kg": 0.62,
+    "utilisable": 0.85
+  },
+  "electronique": {
+    "controleur_vol": "Pixhawk 2.4.8 (ArduCopter)",
+    "ordinateur": "ESP32 (passerelle LoRa)",
+    "gps": "u-blox M10",
+    "radio": "LoRa SX1276 868 MHz, antenne 5 dBi",
+    "puissance_w": 4,
+    "puissance_pose_w": 1.5
+  },
+  "aero": { "rendement": 0.52, "cda_m2": 0.045 },
+  "performances": {
+    "vitesse_croisiere_ms": 11, "vitesse_max_ms": 15, "acceleration_ms2": 3,
+    "montee_ms": 3, "descente_ms": 2, "vent_max_ms": 10, "plafond_agl_m": 120
+  },
+  "mission": { "altitude_agl_m": 60, "orbite_rayon_m": 60 },
+  "capteurs": [
+    { "id": "gps", "modele": "u-blox M10", "type": "gps", "precision_m": 2.0 }
+  ],
+  "radio": { "gain_antenne_dbi": 5 },
+  "charge_utile": null,
+  "nomenclature": [
+    { "piece": "Châssis F450, 4 moteurs 2216, ESC, hélices 10\"", "prix_eur": 95 },
+    { "piece": "Pixhawk 2.4.8 + GPS M10", "prix_eur": 120 },
+    { "piece": "LiPo 4S 6200 mAh", "prix_eur": 70 },
+    { "piece": "ESP32 + LoRa SX1276 + antenne 5 dBi", "prix_eur": 35 },
+    { "piece": "Pieds d'atterrissage tout-terrain", "prix_eur": 20 }
+  ]
+}

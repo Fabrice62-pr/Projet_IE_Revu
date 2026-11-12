@@ -1,0 +1,54 @@
+{
+  "id": "sentinelle",
+  "nom": "Sentinelle",
+  "role": "sentinelle",
+  "prefixe": "SEN",
+  "type": "voilure_fixe",
+  "description": "Aile volante de patrouille longue durée : détection précoce des fumées (caméra) et des points chauds (thermique) sur de grands secteurs.",
+  "cellule": {
+    "chassis": "Aile volante EPP 2,12 m (type Skywalker X8)",
+    "masse_vide_kg": 2.25,
+    "propulsion": "1 moteur 3520 700 KV, hélice propulsive 12x8, ESC 60 A",
+    "envergure_m": 2.12,
+    "surface_alaire_m2": 0.80
+  },
+  "batterie": {
+    "type": "Li-ion 4S3P 21700 (Molicel P42A)",
+    "tension_v": 14.4,
+    "capacite_ah": 12.6,
+    "masse_kg": 0.85,
+    "utilisable": 0.85
+  },
+  "electronique": {
+    "controleur_vol": "Matek H743-WING (ArduPlane)",
+    "ordinateur": "Raspberry Pi Zero 2 W (détection fumée légère)",
+    "gps": "u-blox M10 + compas",
+    "radio": "LoRa SX1276 868 MHz (télémétrie, alertes)",
+    "puissance_w": 6
+  },
+  "aero": { "cd0": 0.032, "oswald": 0.8, "rendement": 0.55 },
+  "performances": {
+    "vitesse_croisiere_ms": 16, "vitesse_min_ms": 11, "vitesse_max_ms": 24,
+    "inclinaison_max_deg": 35, "montee_ms": 3, "descente_ms": 3,
+    "vent_max_ms": 12, "plafond_agl_m": 120
+  },
+  "mission": { "altitude_agl_m": 120, "orbite_rayon_m": 160 },
+  "capteurs": [
+    { "id": "camera", "modele": "Raspberry Pi Camera Module 3 Wide", "type": "visible",
+      "resolution": [4608, 2592], "champ_deg": [102, 67], "inclinaison_deg": -15, "portee_fumee_km": 15 },
+    { "id": "thermique", "modele": "Melexis MLX90640 BAA", "type": "thermique",
+      "resolution": [32, 24], "champ_deg": [55, 35], "inclinaison_deg": -35,
+      "plage_c": [-40, 300], "bruit_k": 0.6 },
+    { "id": "gps", "modele": "u-blox M10", "type": "gps", "precision_m": 2.0 }
+  ],
+  "charge_utile": null,
+  "nomenclature": [
+    { "piece": "Cellule aile volante EPP 2,1 m", "prix_eur": 140 },
+    { "piece": "Moteur, hélice, ESC, 2 servos", "prix_eur": 70 },
+    { "piece": "Matek H743-WING + GPS M10", "prix_eur": 110 },
+    { "piece": "Pack Li-ion 4S3P 21700", "prix_eur": 75 },
+    { "piece": "Raspberry Pi Zero 2 W + Camera Module 3 Wide", "prix_eur": 60 },
+    { "piece": "MLX90640 BAA (module I2C)", "prix_eur": 65 },
+    { "piece": "Module LoRa SX1276 + antenne", "prix_eur": 20 }
+  ]
+}

@@ -10,20 +10,20 @@
       "id": "base_drones",
       "nom": "Base drones",
       "type": "drone_base",
-      "lat": 33.527605,
-      "lon": -5.104177,
-      "source": "provisoire",
-      "alt": 1630.6,
-      "a_verifier": true
+      "lat": 33.492059,
+      "lon": -5.081894,
+      "source": "manuel",
+      "alt": 1728.0,
+      "a_verifier": false
     },
     {
       "id": "caserne",
       "nom": "Protection civile d'Ifrane",
       "type": "fire_station",
-      "lat": 33.53031,
-      "lon": -5.107408,
+      "lat": 33.527605,
+      "lon": -5.104177,
       "source": "provisoire",
-      "alt": 1644.5,
+      "alt": 1630.6,
       "a_verifier": true
     },
     {
@@ -53,20 +53,20 @@
       "id": "maison_forestiere",
       "nom": "Maison forestière (Eaux et Forêts)",
       "type": "ranger_station",
-      "lat": 33.527605,
-      "lon": -5.110639,
+      "lat": 33.529947,
+      "lon": -5.109023,
       "source": "provisoire",
-      "alt": 1647.8,
+      "alt": 1643.1,
       "a_verifier": true
     },
     {
       "id": "scierie",
       "nom": "Scierie",
       "type": "sawmill",
-      "lat": 33.5249,
-      "lon": -5.107408,
+      "lat": 33.525263,
+      "lon": -5.109023,
       "source": "provisoire",
-      "alt": 1650.5,
+      "alt": 1649.8,
       "a_verifier": true
     },
     {

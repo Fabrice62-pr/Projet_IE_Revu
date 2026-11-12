@@ -9,8 +9,14 @@ import base64
 import json
 import time
 
+import io
+import struct
+
 import numpy as np
 import websockets
+from PIL import Image
+
+from .drones.sensors import thermal_rgb
 
 from .engine import Simulation
 
@@ -32,6 +38,10 @@ class Bridge:
         self.known_sent = sim.fire.base.copy()
         self._map_msg: str | None = None
         self.stopped = False
+        self.background = False                # vignettes du mur vidéo demandées par un dashboard
+        self._sent_frame: dict[str, float] = {}
+        self._sent_real: dict[str, float] = {}
+        self._fps: dict[str, list[float]] = {}
 
     # ------------------------------------------------------------- messages
     def _map(self) -> str:
@@ -48,12 +58,13 @@ class Bridge:
         idx = np.flatnonzero(st != self.truth_sent)
         truth = [[int(i), int(st.flat[i])] for i in idx]
         self.truth_sent.flat[idx] = st.flat[idx]
-        if self.sim.cfg.get("known_fire", "verite") == "verite":
-            kidx = np.flatnonzero(st != self.known_sent)
-            known = [[int(i), int(st.flat[i])] for i in kidx]
-            self.known_sent.flat[kidx] = st.flat[kidx]
-        else:
-            known = []
+        mode = self.sim.cfg.get("known_fire", "drones")
+        kn = st if mode == "verite" else self.sim.fleet.known if mode == "drones" else None
+        known = []
+        if kn is not None:
+            kidx = np.flatnonzero(kn != self.known_sent)
+            known = [[int(i), int(kn.flat[i])] for i in kidx]
+            self.known_sent.flat[kidx] = kn.flat[kidx]
         return {"truth": truth, "known": known}
 
     def _telemetry(self) -> dict:
@@ -63,8 +74,52 @@ class Bridge:
             rec = True
             self.last_rec_t = sim.t
         return {"type": "telemetry", "t": round(sim.t, 2), "rec": rec, "parks": [], "sim": sim.sim_block(),
-                "units": [], "people": [], "fire": self._fire_changes(), "casualties": [], "video": {},
-                "world": sim.world_state()}
+                "units": sim.fleet.units(), "people": [], "fire": self._fire_changes(), "casualties": [],
+                "radio": sim.fleet.radio_state(), "incidents": sim.fleet.incidents_state(),
+                "video": self._video_state(), "world": sim.world_state()}
+
+    # ------------------------------------------------------------- vidéo thermique
+    def _video_state(self) -> dict:
+        now = time.monotonic()
+        cams = {}
+        for d in self.sim.fleet.drones:
+            if d.id not in self.sim.fleet.thermal:
+                continue
+            ts = [x for x in self._fps.get(d.id, []) if now - x < 3.0]
+            self._fps[d.id] = ts
+            pitch = d.cam_pitch if d.cam_pitch is not None else (d.task or {}).get("pitch")
+            if pitch is None:
+                pitch = self.sim.fleet.thermal[d.id].pitch
+            cams[d.id] = {"thermal": True, "w": 32, "h": 24, "fps": round(len(ts) / 3.0, 1), "mode": "thermique",
+                          "pitch": "verticale" if pitch <= -70 else "avant" if pitch >= -20 else "oblique",
+                          "model": self.sim.fleet.thermal[d.id].model}
+        return {"enabled": True, "engine": "sim", "cams": cams}
+
+    def _frame_bytes(self, d) -> bytes:
+        rgb = thermal_rgb(d.frame)
+        img = Image.fromarray(rgb, "RGB").resize((320, 240), Image.BICUBIC)
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=80)
+        head = {"drone": d.id, "t": round(d.frame_t, 2), "mode": "thermique", "w": 320, "h": 240,
+                "x": round(d.x, 1), "z": round(d.z, 1), "alt": round(d.agl(), 1),
+                "tmin": round(float(d.frame.min()), 1), "tmax": round(float(d.frame.max()), 1),
+                "capteur": self.sim.fleet.thermal[d.id].model}
+        h = json.dumps(head).encode("utf-8")
+        return struct.pack(">I", len(h)) + h + buf.getvalue()
+
+    async def _send_frames(self, ws) -> None:
+        """Images thermiques : drones regardés (à chaque nouvelle image), vignettes toutes les 3 s."""
+        now = time.monotonic()
+        focus = set(self.sim.fleet.focus)
+        for d in self.sim.fleet.drones:
+            if d.frame is None or not d.flying or self._sent_frame.get(d.id) == d.frame_t:
+                continue
+            if d.id not in focus and not (self.background and now - self._sent_real.get(d.id, 0) > 3.0):
+                continue
+            await ws.send(self._frame_bytes(d))
+            self._sent_frame[d.id] = d.frame_t
+            self._sent_real[d.id] = now
+            self._fps.setdefault(d.id, []).append(now)
 
     def _drain(self) -> list[str]:
         out = [json.dumps(m, ensure_ascii=False) for m in self.sim.outbox]
@@ -114,6 +169,7 @@ class Bridge:
             for m in self._drain():
                 await ws.send(m)
             await ws.send(json.dumps(self._telemetry(), ensure_ascii=False))
+            await self._send_frames(ws)
             await asyncio.sleep(self.live_period)
 
     async def _receiver(self, ws) -> None:
@@ -131,6 +187,10 @@ class Bridge:
                 self.sim.command(d["action"])
             elif kind == "radio":
                 self.sim.log(f"Message du PC à « {d.get('service', 'pc')} » : {d.get('text', '')}", "cmd")
+            elif kind == "video_config":
+                f = d.get("focus")
+                self.sim.fleet.focus = [str(x) for x in f] if isinstance(f, list) else []
+                self.background = bool(d.get("background", False))
             elif kind in ("action", "actions", "rules"):
                 self.sim.log("Mode décideur du serveur : orchestrateur Python prévu en phase 3", "warn")
 

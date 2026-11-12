@@ -44,6 +44,8 @@ class Fire:
         self.state = np.where(world.fuel > 0, FUEL, EMPTY).astype(np.uint8)
         self.base = self.state.copy()
         self.burn_left = np.zeros(self.state.shape, np.float32)
+        self.ignite_t = np.full(self.state.shape, -1.0, np.float32)   # instant d'inflammation (âge du foyer)
+        self.t = 0.0
 
         n = int(self.fuel.max()) + 1
         self.ros = np.zeros(max(n, 6), np.float32)       # m/s par combustible
@@ -87,6 +89,7 @@ class Fire:
         rr, cc = best
         self.state[rr, cc] = BURNING
         self.burn_left[rr, cc] = self.burn_s[self.fuel[rr, cc]]
+        self.ignite_t[rr, cc] = self.t
         self.burning_count += 1
         return best
 
@@ -105,6 +108,7 @@ class Fire:
     def step(self, dts: float, weather, speed: float = 1.0) -> list[tuple[int, int]]:
         """Avance de dts secondes simulées ; le pas du feu s'allonge en accéléré (calcul borné)."""
         self._acc += dts
+        self.t += dts
         tick = min(15.0, max(self.tick, 0.5 * speed))
         spots: list[tuple[int, int]] = []
         while self._acc >= tick:
@@ -161,6 +165,7 @@ class Fire:
         if n_ign:
             S[ign] = BURNING
             BL[ign] = self.burn_s[F[ign]] * self.rng.uniform(0.8, 1.2, n_ign).astype(np.float32)
+            self.ignite_t[r0:r1, c0:c1][ign] = self.t
         self.burning_count += n_ign - int(ended.sum())
         self.burnt_count += int(ended.sum())
 
@@ -188,9 +193,27 @@ class Fire:
             if self.world.inside(r, c) and self.state[r, c] == FUEL and self.rng.random() < f_moist:
                 self.state[r, c] = BURNING
                 self.burn_left[r, c] = self.burn_s[self.fuel[r, c]]
+                self.ignite_t[r, c] = self.t
                 self.burning_count += 1
                 out.append((r, c))
         return out
+
+    # ------------------------------------------------------------- extinction
+    def suppress(self, r: int, c: int, efficiency: dict, rng) -> tuple[bool, float | None]:
+        """Boule extinctrice sur la cellule (r, c). Efficace sur un foyer naissant : probabilité selon
+        le combustible, divisée quand le foyer a plus de 2 min (feu développé). Retourne (éteint, âge)."""
+        if not self.world.inside(r, c) or self.state[r, c] != BURNING:
+            return False, None
+        age = float(self.t - self.ignite_t[r, c])
+        youth = 1.0 if age < 120 else max(0.25, 1.0 - (age - 120.0) / 600.0)
+        p = float(efficiency.get(str(int(self.fuel[r, c])), 0.4)) * youth
+        if rng.random() < p:
+            self.state[r, c] = BURNT
+            self.burn_left[r, c] = 0.0
+            self.burning_count -= 1
+            self.burnt_count += 1
+            return True, age
+        return False, age
 
     # ------------------------------------------------------------- bilan
     def stats(self) -> dict:

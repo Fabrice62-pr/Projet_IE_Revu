@@ -30,6 +30,8 @@ class World:
         self.dem: np.ndarray = grids["dem"].astype(np.float32)          # (lignes, colonnes), ligne 0 au nord
         self.fuel: np.ndarray = grids["fuel"].astype(np.uint8)
         self.treecover: np.ndarray = grids["treecover"].astype(np.uint8)
+        self.landcover: np.ndarray = grids["landcover"].astype(np.uint8)   # classes ESA WorldCover
+        self.dem_min = float(self.dem.min())
 
         g = self.meta["grille"]
         self.rows, self.cols = int(g["lignes"]), int(g["colonnes"])

@@ -1,7 +1,7 @@
 {
   "zone": "ifrane",
   "seed": 2026,
-  "scenario": "Ifrane — feu sur carte réelle (phase 1)",
+  "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
   "dt": 0.5,
   "speeds": [0.5, 1, 2, 4, 8, 16, 32, 64],
   "speed_index": 1,
@@ -36,11 +36,34 @@
   },
 
   "scenario_events": [
-    { "t": 20, "action": { "type": "ignite", "position": "random" } }
+    { "t": 600, "action": { "type": "ignite", "position": "random" } }
   ],
 
-  "known_fire": "verite",
-  "known_fire_note": "phase 1 : le PC connaît tout le feu (pas encore de drones) ; « verite » ou « aucun »",
+  "known_fire": "drones",
+  "known_fire_note": "« drones » : le PC ne connaît du feu que ce que les caméras thermiques ont vu ; « verite » : tout",
+
+  "flotte": {
+    "composition": { "sentinelle": 2, "eclaireur": 4, "relais": 2, "largueur": 3 },
+    "mat_station_m": 10,
+    "echange_batterie_s": 120,
+    "note": "modèles : data/drones/*.json ; base : lieu « base_drones » du paquet monde"
+  },
+
+  "radio": {
+    "frequence_mhz": 868, "puissance_dbm": 14, "gain_antenne_dbi": 2, "sensibilite_dbm": -129,
+    "marge_db": 6, "pertes_supplementaires_db": 30, "perte_obstacle_db": 25, "failsafe_s": 120, "failsafe_patrouille_s": 900,
+    "note": "LoRa SX1276 SF9/125 kHz. 14 dBm = limite ETSI en Europe ; réglementation marocaine (ANRT) à vérifier."
+  },
+
+  "orchestration": {
+    "patrouille_auto": true,
+    "danger_min_patrouille": 2,
+    "largage_max_cellules": 8,
+    "largueurs_par_feu": 2,
+    "levee_alerte_s": 300,
+    "extinction_s": 90,
+    "note": "orchestration minimale codée (sim/fleet.py) : remplacée par le moteur de règles en phase 3"
+  },
 
   "bridge": {
     "url": "ws://127.0.0.1:8765/sim",

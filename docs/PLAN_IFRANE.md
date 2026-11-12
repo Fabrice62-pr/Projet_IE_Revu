@@ -155,13 +155,35 @@ Automate cellulaire sur la grille de 30 m alignée sur le relief :
 |---|---|---|
 | **0. Paquet monde** ✅ | `build_worldpack.py` : relief, combustible, OSM, lieux ; validation de l'emprise | Ifrane réelle affichée dans Leaflet (ombrage, forêt, routes) |
 | **1. Moteur et carte réelle** ✅ | `sim/engine.py`, `bridge.py`, météo, feu sur grille réelle, dashboard en coordonnées géographiques | Un feu se propage sur la vraie carte, en direct dans le dashboard |
-| **2. Drones réels** | fiches `data/drones`, physique, batterie, capteurs, autopilote type MAVLink, comportement embarqué, radio | La flotte patrouille, détecte, confirme et largue, avec des contraintes réalistes |
+| **2. Drones réels** ✅ | fiches `data/drones`, physique, batterie, capteurs, autopilote type MAVLink, comportement embarqué, radio | La flotte patrouille, détecte, confirme et largue, avec des contraintes réalistes |
 | **3. Orchestrateur** | portage du moteur de règles, règles adaptées aux nouveaux rôles (`drop_ball`, `relay`, `confirm`…) | Les règles JSON pilotent la flotte comme aujourd'hui |
 | **4. Vue monde 3D** | page CesiumJS synchronisée | Suivi des drones en 3D sur le vrai relief |
 | **5. Acteurs annexes** | pompiers, ambulances, police, gardes, bûcherons, braconniers, visiteurs et circulation sur les routes OSM | Le monde complet d'Ifrane |
 | **6. Vers le prototype** | pont MAVLink, ArduPilot SITL posé à Ifrane, puis matériel dans la boucle (Raspberry Pi) | Le même code tourne en simulation et sur le vrai drone |
 
-## 8. Points de vigilance
+## 8. Constats de la phase 2 (simulation)
+
+Performances calculées (détail : `docs/DRONES.md`, généré par `tools/drone_specs.py`) :
+
+| Rôle | Autonomie été / hiver | Rayon d'action (5 min sur zone, sans vent) |
+|---|---|---|
+| Sentinelle | 59 / 53 min | ~21 km |
+| Éclaireur | 23 / 21 min | ~2,9 km |
+| Relais | 29 / 25 min (plusieurs heures posé) | ~4,7 km |
+| Largueur (2 boules) | 15 / 14 min | ~0,9 km |
+
+- **La Sentinelle détecte, et confirme elle-même au-delà de 3 km.** La fumée est vue jusqu'à
+  ~15 km ; en dehors du rayon des Éclaireurs, la Sentinelle se déroute pour confirmer en thermique.
+- **Les boules extinctrices n'ont d'effet que dans les premières minutes.** Depuis une base unique,
+  le délai détection → largage dépasse souvent 7 à 10 min : le feu est déjà développé.
+- **Conséquences pour la suite** : base avancée mobile (véhicule transportant Éclaireurs et
+  Largueurs au plus près du feu, phase 5), détection fixe complémentaire (caméras de vigie sur les
+  points hauts), et engagement des pompiers dès qu'un feu est établi.
+- **Relief et radio** : à 868 MHz, les patrouilles passent régulièrement derrière des crêtes. En
+  patrouille, la perte de liaison n'interrompt pas la mission : les alertes sont gardées à bord et
+  transmises au retour de la liaison. Pour une intervention, un Relais est déployé sur un point haut.
+
+## 9. Points de vigilance
 
 - **Réglementation marocaine** : l'importation et l'usage de drones sont soumis à autorisation.
   À traiter avant tout vol du prototype.

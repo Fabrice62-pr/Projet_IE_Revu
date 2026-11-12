@@ -20,6 +20,13 @@ const DRONE_STATES = {
   IDLE: "Au sol", CHARGING: "En charge", STARTING: "Mise en route", PATROL: "Patrouille", TRANSIT: "En route vers le feu",
   FIGHTING: "Intervention (largages)", GO_REFILL: "Vers le point d'eau", REFILLING: "Remplissage", RETURN_BASE: "Retour base",
   HOLD: "Stationnaire", OBSERVE: "Observation", ORBIT: "Orbite", GOTO: "Déplacement", TRACK: "Filature",
+  // simulation sim/ (drones réels)
+  SWAP: "Échange de batterie", LANDING: "Atterrissage", DROP: "Largage", RELAY: "Relais radio (en vol)",
+  RELAY_LANDED: "Relais radio (posé)",
+};
+const ROLE_LABEL = {
+  sentinelle: "Aile volante de patrouille (détection)", eclaireur: "Quadricoptère de confirmation",
+  relais: "Quadricoptère relais radio LoRa", largueur: "Hexacoptère à boules extinctrices",
 };
 const AMB_STATES = {
   HOPITAL: "À l'hôpital (disponible)", ROUTE: "En route vers la victime", ATTENTE: "Attente : victime en zone de feu",
@@ -39,7 +46,8 @@ const PERSON_LABEL = {
   visiteur: "Visiteur du parc", promeneur: "Promeneur", pompier: "Pompier", bucheron: "Bûcheron", braconnier: "Braconnier",
   garde: "Garde forestier", policier: "Policier",
 };
-const unitLabel = (u) => u.kind === "drone" ? (u.role === "surveillance" ? "Drone de surveillance" : "Drone d'action")
+const unitLabel = (u) => u.kind === "drone"
+  ? (u.model_name ? `${u.model_name} · ${ROLE_LABEL[u.role] || u.role}` : u.role === "surveillance" ? "Drone de surveillance" : "Drone d'action")
   : u.kind === "patrol" ? (u.service === "police" ? "Voiture de police" : "4x4 des gardes forestiers") : (KIND_LABEL[u.kind] || u.kind);
 const stateLabel = (u) => (u.kind === "drone" ? DRONE_STATES[u.state] : u.kind === "ambulance" ? AMB_STATES[u.state] : null) || cap(u.state);
 const compass = (deg) => ["E", "SE", "S", "SO", "O", "NO", "N", "NE"][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
@@ -50,7 +58,9 @@ const DRONE_CMDS = [
   { k: "orbit", label: "Orbiter", pick: "Cliquez sur la carte : centre de l'orbite de" },
   { k: "observe", label: "Observer", pick: "Cliquez sur la carte : point à observer par" },
   { k: "fight", label: "Intervenir", pick: "Cliquez sur la carte : zone d'intervention de", role: "action" },
+  { k: "fight", label: "Larguer (boules)", pick: "Cliquez sur la carte : foyer visé par", role: "largueur" },
   { k: "refill", label: "Ravitailler en eau", role: "action" },
+  { k: "refill", label: "Recharger à la base", role: "largueur" },
   { k: "track", label: "Filer braconniers", role: "surveillance" },
   { k: "hold", label: "Stationnaire" },
   { k: "return_base", label: "Retour base" },
@@ -281,7 +291,7 @@ function syncList(ul, units) {
     }
     li.style.setProperty("--c", unitColor(u));
     li.classList.toggle("sel", u.id === S.selected);
-    $(".id", li).innerHTML = `${esc(u.id)}${u.manual ? '<span class="tag manual">MANUEL</span>' : ""}${!u.known ? '<span class="tag unknown">NON REPÉRÉ</span>' : ""}`;
+    $(".id", li).innerHTML = `${esc(u.id)}${u.manual ? '<span class="tag manual">MANUEL</span>' : ""}${!u.known ? '<span class="tag unknown">NON REPÉRÉ</span>' : ""}${u.link === false ? '<span class="tag unknown">HORS LIAISON</span>' : ""}`;
     $(".st", li).textContent = stateLabel(u);
     const side = $(".side", li);
     if (u.battery != null) {
@@ -464,11 +474,18 @@ function refreshCard() {
     const b = Math.round(u.battery);
     stats.push(`<div class="stat"><label>Batterie</label><b>${b} %</b>${gauge(b, 100, b < 25 ? "low" : b < 50 ? "mid" : "")}</div>`);
   }
-  if (u.water != null && u.max_water) stats.push(`<div class="stat"><label>Eau</label><b>${u.water} / ${u.max_water}</b>${gauge(u.water, u.max_water, "water")}</div>`);
+  if (u.water != null && u.max_water) stats.push(`<div class="stat"><label>${esc(u.payload_label || "Eau")}</label><b>${u.water} / ${u.max_water}</b>${gauge(u.water, u.max_water, "water")}</div>`);
+  if (u.endurance_min != null) stats.push(`<div class="stat"><label>Autonomie</label><b>${Math.round(u.endurance_min)} min</b></div>`);
+  if (u.link != null) stats.push(`<div class="stat"><label>Liaison LoRa</label><b class="${u.link ? "" : "bad"}">${u.link ? (u.rssi != null ? `${Math.round(u.rssi)} dBm` : "OK") : "PERDUE"}</b></div>`);
   if (u.alt != null) stats.push(`<div class="stat"><label>Hauteur sol</label><b>${Math.round(u.alt)} m</b></div>`);
   if (u.speed != null) stats.push(`<div class="stat"><label>Vitesse</label><b>${Math.round(u.speed * 3.6)} km/h</b></div>`);
+  if (u.power_w) stats.push(`<div class="stat"><label>Puissance</label><b>${u.power_w} W</b></div>`);
   stats.push(`<div class="stat"><label>Cap</label><b>${u.heading ?? "-"}° ${compass(u.heading || 0)}</b></div>`);
-  stats.push(`<div class="stat"><label>Position</label><b>${Math.round(u.x)} ; ${Math.round(u.z)}</b></div>`);
+  if (map.geo) {
+    const [lat, lon] = map.latlon(u.x, u.z);
+    stats.push(`<div class="stat"><label>Position</label><b>${lat.toFixed(5)}, ${lon.toFixed(5)}</b></div>`);
+  } else stats.push(`<div class="stat"><label>Position</label><b>${Math.round(u.x)} ; ${Math.round(u.z)}</b></div>`);
+  if (u.mission) stats.push(`<div class="stat"><label>Mission</label><b>${esc(u.mission)}${u.failsafe ? ` · retour auto (${esc(u.failsafe)})` : ""}</b></div>`);
   if (u.kind === "ambulance") stats.push(`<div class="stat"><label>Victime</label><b>${esc(u.victim || "-")}</b></div>`);
   $("[data-f=stats]", card).innerHTML = stats.join("");
   const rel = $("[data-cmd=release]", card);
@@ -579,7 +596,10 @@ function refreshVideo(card, u) {
   $$("[data-pitch]", card).forEach((b) => b.classList.toggle("on", b.dataset.pitch === cam.pitch));
   $$("[data-cmode]", card).forEach((b) => b.classList.toggle("on", b.dataset.cmode === cam.mode));
   const st = $("[data-f=camstats]", card);
-  if (v.enabled === false) st.textContent = "Caméras désactivées (Godot lancé sans affichage, ou cameras.enabled = false).";
+  if (v.engine === "sim") st.textContent = cam.model
+    ? `Caméra thermique ${cam.model} simulée : ${cam.w}×${cam.h} pixels (affichés en 320×240), ${cam.fps ?? 0} img/s. Pas de caméra visible simulée.`
+    : "Ce drone n'a pas de caméra.";
+  else if (v.enabled === false) st.textContent = "Caméras désactivées (Godot lancé sans affichage, ou cameras.enabled = false).";
   else st.textContent = `Caméra : ${cam.w || "-"}×${cam.h || "-"} · ${cam.fps ?? 0} img/s`
     + (cam.gpu_ms ? ` · rendu ${cam.gpu_ms} ms GPU` : "")
     + ` — jeu : ${v.engine_fps ?? "-"} img/s (vue principale ${v.main_gpu_ms ?? "-"} ms GPU), ${v.renders_per_s ?? 0} rendus caméra/s`;

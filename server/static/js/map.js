@@ -29,7 +29,7 @@ const ROAD_STYLE = {
 };
 
 export const COLORS = {
-  action: "#44c2d8", surveillance: "#a98bf5", fire_truck: "#ef5050", garde: "#4fb35d", police: "#4a8ff7",
+  action: "#44c2d8", surveillance: "#a98bf5", sentinelle: "#a98bf5", eclaireur: "#44c2d8", relais: "#7fd18b", largueur: "#ff9b4a", fire_truck: "#ef5050", garde: "#4fb35d", police: "#4a8ff7",
   log_truck: "#c9944f", poacher_van: "#e04aa8", ambulance: "#f2f2f2",
   visiteur: "#d8d0bd", pompier: "#ef5050", policier: "#4a8ff7", bucheron: "#c9944f", braconnier: "#e04aa8",
   ambulancier: "#f2f2f2",
@@ -343,8 +343,9 @@ export class MapView {
         el.classList.toggle("sel", u.id === this.selected);
         el.classList.toggle("manual", !!u.manual);
         el.classList.toggle("ghost", !u.known);
+        el.classList.toggle("nolink", u.link === false);
         // drones posés à la base : pas de nom (ils sont serrés), sauf celui sélectionné
-        el.classList.toggle("parked", u.kind === "drone" && ["IDLE", "CHARGING", "STARTING"].includes(u.state));
+        el.classList.toggle("parked", u.kind === "drone" && ["IDLE", "CHARGING", "STARTING", "SWAP"].includes(u.state));
       }
       if (u.goal && u.kind === "drone") {
         L.polyline([ll(u.x, u.z), ll(u.goal[0], u.goal[1])], {
@@ -355,6 +356,8 @@ export class MapView {
     for (const [id, m] of this.markers) {
       if (!seen.has(id)) { m.marker.remove(); this.markers.delete(id); }
     }
+    this._drawRadio(tele);
+    this._drawIncidents(tele, truth);
 
     this.people.clearLayers();
     for (const [x, z, kind, known] of tele.people || []) {
@@ -411,6 +414,40 @@ export class MapView {
     }
     for (const [id, m] of this.casMarkers) {
       if (!seen.has(id)) { m.marker.remove(); m.area?.remove(); this.casMarkers.delete(id); }
+    }
+  }
+
+  // Liaisons radio LoRa actives (simulation sim/) : station sol -> drones, relais -> drones.
+  _drawRadio(tele) {
+    const r = tele.radio;
+    if (!r || !r.links) return;
+    const pos = (id) => {
+      if (id === "PC") return r.station;
+      const u = (tele.units || []).find((x) => x.id === id);
+      return u ? [u.x, u.z] : null;
+    };
+    for (const [a, b, q] of r.links) {
+      const pa = pos(a), pb = pos(b);
+      if (!pa || !pb) continue;
+      L.polyline([ll(...pa), ll(...pb)], {
+        renderer: this.vector, color: "#7fd18b", weight: 1, opacity: 0.25 + 0.5 * q, dashArray: "1 5", interactive: false,
+      }).addTo(this.goals);
+    }
+  }
+
+  // Alertes feu (simulation sim/) : cercle d'imprécision de la position, plein une fois confirmées.
+  _drawIncidents(tele, truth) {
+    const COL = { signale: "#e8b44a", confirme: "#ff7a2a", attaque: "#ff7a2a", etabli: "#ef4040" };
+    for (const i of tele.incidents || []) {
+      const col = COL[i.status];
+      if (!col) continue;
+      L.circle(ll(i.x, i.z), {
+        renderer: this.vector, radius: Math.max(40, i.precision), color: col, weight: 1.5,
+        dashArray: i.confirmed ? null : "6 5", fillColor: col, fillOpacity: i.confirmed ? 0.08 : 0.04, interactive: false,
+      }).addTo(this.goals);
+      L.tooltip({ permanent: true, direction: "top", className: "place-label inc-label", interactive: false })
+        .setLatLng(ll(i.x, i.z)).setContent(`${i.id} · ${{ signale: "alerte", confirme: "confirmé", attaque: "attaque", etabli: "établi" }[i.status]}`)
+        .addTo(this.goals);
     }
   }
 

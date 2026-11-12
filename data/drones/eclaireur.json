@@ -1,0 +1,55 @@
+{
+  "id": "eclaireur",
+  "nom": "Éclaireur",
+  "role": "eclaireur",
+  "prefixe": "ECL",
+  "type": "multirotor",
+  "description": "Quadricoptère de confirmation : vole jusqu'à l'alerte, confirme le feu en thermique, le localise précisément et suit son évolution. IA embarquée (YOLO sur Hailo-8L).",
+  "cellule": {
+    "chassis": "F450 (450 mm)",
+    "masse_vide_kg": 1.03,
+    "rotors": 4,
+    "helice_pouces": 10,
+    "propulsion": "4 moteurs 2216 920 KV, ESC 4 x 30 A"
+  },
+  "batterie": {
+    "type": "LiPo 4S 5000 mAh 50C",
+    "tension_v": 14.8,
+    "capacite_ah": 5.0,
+    "masse_kg": 0.52,
+    "utilisable": 0.85
+  },
+  "electronique": {
+    "controleur_vol": "Pixhawk 2.4.8 (ArduCopter)",
+    "ordinateur": "Raspberry Pi 5 4 Go + Hailo-8L (AI Kit, 13 TOPS)",
+    "gps": "u-blox M10 + compas",
+    "radio": "LoRa SX1276 868 MHz + télémétrie SiK",
+    "puissance_w": 12
+  },
+  "aero": { "rendement": 0.52, "cda_m2": 0.045 },
+  "performances": {
+    "vitesse_croisiere_ms": 10, "vitesse_max_ms": 15, "acceleration_ms2": 3,
+    "montee_ms": 3, "descente_ms": 2, "vent_max_ms": 10, "plafond_agl_m": 120
+  },
+  "mission": { "altitude_agl_m": 80, "orbite_rayon_m": 70 },
+  "capteurs": [
+    { "id": "thermique", "modele": "Melexis MLX90640 BAA", "type": "thermique",
+      "resolution": [32, 24], "champ_deg": [55, 35], "inclinaison_deg": -45,
+      "plage_c": [-40, 300], "bruit_k": 0.6 },
+    { "id": "camera", "modele": "Raspberry Pi Camera Module 3", "type": "visible",
+      "resolution": [4608, 2592], "champ_deg": [66, 41], "inclinaison_deg": -30, "portee_fumee_km": 8 },
+    { "id": "lidar", "modele": "Benewake TF-Luna", "type": "telemetre", "portee_m": 8 },
+    { "id": "gaz", "modele": "Bosch BME680", "type": "gaz" },
+    { "id": "gps", "modele": "u-blox M10", "type": "gps", "precision_m": 2.0 }
+  ],
+  "charge_utile": null,
+  "nomenclature": [
+    { "piece": "Châssis F450, 4 moteurs 2216, ESC, hélices 10\"", "prix_eur": 95 },
+    { "piece": "Pixhawk 2.4.8 + GPS M10 + module d'alimentation", "prix_eur": 130 },
+    { "piece": "LiPo 4S 5000 mAh (x2 pour l'échange)", "prix_eur": 110 },
+    { "piece": "Raspberry Pi 5 4 Go + AI Kit Hailo-8L", "prix_eur": 140 },
+    { "piece": "MLX90640 BAA + Camera Module 3", "prix_eur": 95 },
+    { "piece": "TF-Luna + BME680", "prix_eur": 40 },
+    { "piece": "LoRa SX1276 + radio SiK", "prix_eur": 45 }
+  ]
+}
