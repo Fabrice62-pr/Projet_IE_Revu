@@ -18,6 +18,9 @@ const DroneScript := preload("res://scripts/drones/drone.gd")
 const OrchestratorScript := preload("res://scripts/orchestration/orchestrator.gd")
 const DirectorScript := preload("res://scripts/orchestration/scenario_director.gd")
 const BridgeScript := preload("res://scripts/orchestration/external_bridge.gd")
+const RadioScript := preload("res://scripts/orchestration/radio.gd")
+const MedicalScript := preload("res://scripts/emergency/medical.gd")
+const DroneCamerasScript := preload("res://scripts/drones/drone_cameras.gd")
 const HudScript := preload("res://scripts/ui/hud.gd")
 const CameraScript := preload("res://scripts/camera/free_camera.gd")
 const NetworkScript := preload("res://scripts/world/road_network.gd")
@@ -115,6 +118,12 @@ func _ready() -> void:
 	var bp: Vector2 = terrain.base_pos2
 	details.build_windsock(Vector3(bp.x + 14.0, terrain.height_at(bp.x + 14.0, bp.y - 34.0) + 0.4, bp.y - 34.0))
 
+	# radio créée AVANT l'orchestrateur : elle reçoit chaque événement en premier, donc l'alerte
+	# (« feu près du parc ») précède dans les communications l'ordre que les règles en tirent
+	var radio := RadioScript.new()   # messages radio PC <-> drones et services (dashboard)
+	radio.name = "Radio"
+	add_child(radio)
+
 	orchestrator = OrchestratorScript.new()
 	orchestrator.name = "Orchestrator"
 	add_child(orchestrator)
@@ -146,6 +155,12 @@ func _ready() -> void:
 	GameState.poaching = poaching
 	poaching.setup(network, city, terrain, forest)
 
+	var medical := MedicalScript.new()   # urgences : blessés, ambulances de l'hôpital
+	medical.name = "Medical"
+	add_child(medical)
+	GameState.medical = medical
+	medical.setup(network, city, terrain, forest)
+
 	var director := DirectorScript.new()
 	director.name = "ScenarioDirector"
 	add_child(director)
@@ -153,6 +168,12 @@ func _ready() -> void:
 	var bridge := BridgeScript.new()
 	bridge.name = "ExternalBridge"
 	add_child(bridge)
+
+	var cams := DroneCamerasScript.new()   # caméras embarquées des drones (flux vidéo du dashboard)
+	cams.name = "DroneCameras"
+	add_child(cams)
+	bridge.cameras = cams
+	cams.setup.call_deferred(bridge)   # une fois toute la scène construite (étiquettes, personnages)
 
 	camera = CameraScript.new()
 	camera.name = "Camera"
@@ -419,6 +440,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_L:
 			GameState.show_labels = not GameState.show_labels
 		KEY_N:
+			var bridge = get_node_or_null("ExternalBridge")
+			if bridge:
+				bridge.end_reason = "nouveau monde (touche N)"
 			GameState.seed_value = randi() % 100000
 			get_tree().reload_current_scene()
 
@@ -429,10 +453,25 @@ func _toggle_pause() -> void:
 
 
 func _change_speed(dir: int) -> void:
-	speed_index = clampi(speed_index + dir, 0, SPEEDS.size() - 1)
+	set_speed_index(speed_index + dir)
+
+
+## Pause / vitesse : aussi pilotées depuis le panneau « Simulation » du dashboard.
+func set_paused(p: bool) -> void:
+	if p != GameState.paused:
+		_toggle_pause()
+		EventBus.log_msg("Simulation en pause" if p else "Reprise de la simulation")
+
+
+func set_speed_index(i: int) -> void:
+	speed_index = clampi(i, 0, SPEEDS.size() - 1)
 	if not GameState.paused:
 		Engine.time_scale = float(SPEEDS[speed_index])
 	EventBus.log_msg("Vitesse de simulation x%s" % str(SPEEDS[speed_index]))
+
+
+func speed_factor() -> float:
+	return float(SPEEDS[speed_index])
 
 
 func _physics_process(_delta: float) -> void:

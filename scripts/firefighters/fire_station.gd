@@ -121,6 +121,8 @@ func dispatch(count: int, target: Vector3, unit: String = "") -> int:
 		var stage := _stage_for(target, t)
 		t.cmd_dispatch(target, stage)
 		EventBus.log_msg("%s -> départ en intervention (équipage de %d)" % [t.drone_id, t.crew.size()], "cmd")
+		EventBus.radio("PC", t.drone_id, "pompiers", "Engagez-vous sur l'incendie en (%d ; %d)" % [int(target.x), int(target.z)],
+			"haute", {"position": [snappedf(target.x, 0.1), snappedf(target.z, 0.1)]})
 	return chosen.size()
 
 

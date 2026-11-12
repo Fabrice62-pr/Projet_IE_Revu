@@ -72,8 +72,47 @@
     "ranger_vehicles": 2,
     "police_vehicles": 2
   },
+  "urgences": {
+    "ambulances": 3,
+    "deces": false,
+    "degradation_par_minute": { "legere": 0.6, "grave": 2.0, "critique": 3.5 },
+    "soins_s": { "legere": 15, "grave": 30, "critique": 45 },
+    "risques": {
+      "brulure_par_s": 0.06,
+      "fumee_par_s": 0.004,
+      "protection_pompiers": 0.15,
+      "chaleur_pompier_par_s": 0.0005,
+      "tronconneuse_par_s": 0.0008,
+      "chute_poursuite_par_s": 0.002,
+      "blessure_interpellation": 0.12,
+      "chute_arbre": 0.6
+    },
+    "detection_drone": 0.45,
+    "delai_temoin_s": [30, 90]
+  },
+  "cameras": {
+    "enabled": true,
+    "focus_size": [640, 360],
+    "focus_fps": 8,
+    "background_size": [320, 180],
+    "background_fps": 1,
+    "max_per_frame": 2,
+    "jpeg_quality_focus": 0.72,
+    "jpeg_quality_background": 0.6
+  },
+  "vision": {
+    "alert_threshold": 0.6,
+    "event_interval_s": 20,
+    "false_positive_rate": 0.015,
+    "archive_threshold": 0.6,
+    "archive_interval_s": 10,
+    "events_source": "simulee"
+  },
   "external_bridge": {
-    "enabled": false,
-    "url": "ws://127.0.0.1:8765"
+    "enabled": true,
+    "url": "ws://127.0.0.1:8765/sim",
+    "telemetry_hz": 1.0,
+    "live_hz": 5.0,
+    "people_record_s": 2.0
   }
 }

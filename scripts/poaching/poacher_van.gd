@@ -66,7 +66,7 @@ func info() -> Dictionary:
 
 ## Braconniers encore libres (ni menottés, ni sortis de la carte).
 func free_members() -> Array:
-	return crew.filter(func(m): return not m.cuffed and not m.escaped)
+	return crew.filter(func(m): return not m.cuffed and not m.escaped and not m.injured)
 
 
 func is_over() -> bool:

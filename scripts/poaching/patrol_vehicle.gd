@@ -304,6 +304,12 @@ func _on_foot(dt: float) -> void:
 ## Menottage puis escorte du braconnier jusqu'au véhicule.
 func _escort_step(f, k: int, dt: float) -> void:
 	var m = escort[f]
+	if m.injured:
+		# blessé pendant l'interpellation : il reste sur place pour les secours (sous surveillance)
+		escort.erase(f)
+		cuff_t.erase(f)
+		f.go_to(door(k), false)
+		return
 	if cuff_t.get(f, 0.0) > 0.0:
 		cuff_t[f] -= dt
 		if cuff_t[f] <= 0.0:

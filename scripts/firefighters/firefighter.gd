@@ -23,6 +23,7 @@ var move_speed := WALK
 var pause_t := 0.0
 var phase := 0.0
 var aboard := false
+var injured := false            # blessé (emergency/medical.gd) : au sol, ne reçoit plus d'ordres
 var spray_target = null        # Vector3 visé par la lance
 var wander_zones: Array = []   # zones de la caserne où il circule au repos (Rect2)
 var pump_face := Vector3.ZERO  # tableau de pompe que regarde le conducteur
@@ -55,6 +56,8 @@ func _ready() -> void:
 # ------------------------------------------------------------ ordres
 
 func go_to(p: Vector3, running: bool = false) -> void:
+	if injured:
+		return
 	goal = p
 	move_speed = RUN if running else WALK
 	state = "MOVING"
@@ -63,6 +66,8 @@ func go_to(p: Vector3, running: bool = false) -> void:
 
 
 func board() -> void:
+	if injured:
+		return
 	aboard = true
 	visible = false
 	state = "ABOARD"
@@ -73,6 +78,8 @@ func board() -> void:
 
 
 func alight(at: Vector3) -> void:
+	if injured:
+		return
 	aboard = false
 	visible = true
 	global_position = at
@@ -85,6 +92,8 @@ func arrived() -> bool:
 
 
 func spray_at(target: Vector3) -> void:
+	if injured:
+		return
 	spray_target = target
 	state = "SPRAYING"
 	nozzle.visible = true
@@ -96,6 +105,8 @@ func spray_at(target: Vector3) -> void:
 
 ## Lance en main, pointée sur la cible, en attendant la mise en eau.
 func aim_at(target: Vector3) -> void:
+	if injured:
+		return
 	spray_target = target
 	state = "AIMING"
 	nozzle.visible = true
@@ -115,6 +126,8 @@ func stop_spray() -> void:
 
 ## Conducteur : reste au tableau de pompe du camion.
 func work_pump(face: Vector3) -> void:
+	if injured:
+		return
 	pump_face = face
 	state = "PUMP"
 	stop_spray()
@@ -124,6 +137,8 @@ func work_pump(face: Vector3) -> void:
 
 ## Raccorde un tuyau sur la sortie de pompe `outlet` : il se déroule ensuite derrière lui.
 func attach_hose(outlet: Vector3) -> void:
+	if injured:
+		return
 	hose_on = true
 	hose_rewind = false
 	hose_charged = false
@@ -215,7 +230,38 @@ func _hide_hose() -> void:
 	hose_drawn = 0.0
 
 
+## Blessé (chaleur, épuisement, brûlures) : lance et tuyau lâchés, allongé au sol, immobile.
+## Vu comme « à bord » par son fourgon (qui repartira sans lui) ; pris en charge par les ambulanciers.
+func injure() -> void:
+	if injured:
+		return
+	stop_spray()
+	hose_on = false
+	hose_rewind = false
+	hose_pts.clear()
+	_hide_hose()
+	injured = true
+	aboard = true
+	visible = true
+	state = "LIE"
+	var p := global_position
+	global_position = Vector3(p.x, _ground_y(p.x, p.z), p.z)
+	lie_pose()
+
+
+func lie_pose() -> void:
+	body.position.y = 0.15
+	body.rotation.x = 1.5
+	for l in legs:
+		l.rotation.x = 0.0
+	for a in arms:
+		a.rotation.x = 0.15
+	label.visible = false
+
+
 func idle() -> void:
+	if injured:
+		return
 	state = "IDLE"
 	stop_spray()
 

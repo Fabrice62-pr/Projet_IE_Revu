@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Historique des simulations</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101618'/%3E%3Cpath d='M16 6l8 18-8-4-8 4z' fill='%23a98bf5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/static/vendor/uplot/uPlot.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/history.css">
+</head>
+<body class="hist">
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 16-7-3.6L5 19z"/></svg>
+      <div><strong>Historique des simulations</strong><span>Orchestrateur de drones</span></div>
+    </div>
+    <nav class="hnav" aria-label="Sections">
+      <a href="#/" data-nav="list">Simulations</a>
+      <a href="#/" data-nav="run" class="dis">Bilan</a>
+      <a href="#/" data-nav="replay" class="dis">Replay</a>
+      <a href="#/" data-nav="compare" class="dis">Comparaison</a>
+    </nav>
+    <span class="spacer"></span>
+    <span class="h-run" id="h-run"></span>
+    <a class="btn" href="/" target="_blank" rel="noopener">Poste de commandement ↗</a>
+  </header>
+
+  <!-- liste -->
+  <main class="hview" id="view-list">
+    <div class="h-head">
+      <h1>Simulations enregistrées</h1>
+      <p class="h-sub" id="list-sub"></p>
+      <div class="h-actions">
+        <span class="hint" id="cmp-hint">Cochez de 2 à 5 simulations pour les comparer.</span>
+        <button type="button" class="btn primary" id="cmp-go" disabled>Comparer</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="htable" id="runs-table">
+        <thead><tr>
+          <th scope="col"><span class="sr">Comparer</span></th><th scope="col">N°</th><th scope="col">Début</th><th scope="col">Durée</th>
+          <th scope="col">Scénario</th><th scope="col">Décisions</th><th scope="col" class="num">Feux</th>
+          <th scope="col" class="num">Brûlé</th><th scope="col" class="num">Victimes</th><th scope="col" class="num">Braconniers</th>
+          <th scope="col" class="num">Vol drones</th><th scope="col"><span class="sr">Actions</span></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- bilan -->
+  <main class="hview" id="view-run" hidden>
+    <div class="h-head">
+      <h1 id="run-title">Simulation</h1>
+      <p class="h-sub" id="run-sub"></p>
+      <div class="h-actions">
+        <a class="btn" id="run-replay" href="#/">Replay sur la carte</a>
+        <a class="btn" id="run-export" href="#/" download>Exporter (ZIP)</a>
+        <button type="button" class="btn" id="run-cmp">Ajouter à la comparaison</button>
+        <button type="button" class="btn danger" id="run-del">Supprimer</button>
+      </div>
+    </div>
+    <div class="kpis" id="run-kpis"></div>
+    <h2 class="sec">Évolution dans le temps <span>survolez une courbe pour lire les valeurs · glissez pour zoomer, double-clic pour revenir</span></h2>
+    <div class="charts" id="run-charts"></div>
+    <div class="blocks" id="run-blocks"></div>
+  </main>
+
+  <!-- replay -->
+  <section class="hview replay" id="view-replay" hidden aria-label="Replay">
+    <div class="mapzone rp-map">
+      <div id="rp-map"></div>
+      <div class="map-tools">
+        <div class="seg" role="radiogroup" aria-label="Vue de la carte">
+          <button type="button" data-view="ops" class="on" title="Seulement ce que le poste de commandement savait">Vue opérationnelle</button>
+          <button type="button" data-view="truth" title="Tout ce qui s'est réellement passé">Vérité terrain</button>
+        </div>
+        <div class="layers" id="rp-layers">
+          <label><input type="checkbox" data-layer="fire" checked> Feu</label>
+          <label><input type="checkbox" data-layer="units" checked> Unités</label>
+          <label><input type="checkbox" data-layer="casualties" checked> Victimes</label>
+          <label><input type="checkbox" data-layer="people" checked> Personnes</label>
+          <label><input type="checkbox" data-layer="goals" checked> Trajets</label>
+          <label><input type="checkbox" data-layer="labels" checked> Noms</label>
+        </div>
+      </div>
+      <div class="rp-hud" id="rp-hud"></div>
+      <figure class="rp-image" id="rp-image" hidden><img alt=""><figcaption></figcaption></figure>
+      <div class="map-coords" id="rp-coords"></div>
+      <div class="map-empty" id="rp-wait">Chargement du replay…</div>
+    </div>
+    <aside class="rp-side panel">
+      <section class="card rp-sel" id="rp-sel"><p class="empty">Cliquez une unité sur la carte pour suivre son état.</p></section>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="radio" class="on">Messages <span class="count" id="rp-n-radio"></span></button>
+        <button type="button" role="tab" data-tab="logs">Journal <span class="count" id="rp-n-logs"></span></button>
+        <button type="button" role="tab" data-tab="events">Événements <span class="count" id="rp-n-events"></span></button>
+      </div>
+      <ol class="feed" id="rp-feed"></ol>
+    </aside>
+    <footer class="rp-bar">
+      <button type="button" class="btn rp-play" id="rp-play" aria-label="Lecture">▶</button>
+      <div class="seg small" id="rp-speeds" role="radiogroup" aria-label="Vitesse">
+        <button type="button" data-speed="1">x1</button><button type="button" data-speed="5">x5</button><button type="button" data-speed="10" class="on">x10</button><button type="button" data-speed="30">x30</button><button type="button" data-speed="60">x60</button>
+      </div>
+      <b class="rp-time" id="rp-time">0:00</b>
+      <div class="rp-track">
+        <div class="rp-marks" id="rp-marks"></div>
+        <input type="range" id="rp-slider" min="0" max="1" step="0.1" value="0" aria-label="Instant du replay">
+      </div>
+      <span class="rp-end" id="rp-end">0:00</span>
+      <div class="rp-legend">
+        <span><i style="--c:var(--fire)"></i>feu</span><span><i style="--c:var(--sev-critique)"></i>blessé</span>
+        <span><i style="--c:var(--braconniers)"></i>braconniers</span><span><i style="--c:var(--gardes)"></i>feu éteint / interpellation</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- comparaison -->
+  <main class="hview" id="view-compare" hidden>
+    <div class="h-head">
+      <h1>Comparaison</h1>
+      <p class="h-sub" id="cmp-sub"></p>
+      <div class="h-actions">
+        <a class="btn" id="cmp-csv" href="#/" download>Exporter (CSV)</a>
+      </div>
+    </div>
+    <div class="cmp-chart">
+      <div class="cmp-pick">
+        <label for="cmp-series">Courbe comparée</label>
+        <select id="cmp-series"></select>
+      </div>
+      <div class="chart" id="cmp-plot"></div>
+    </div>
+    <div class="table-wrap"><table class="htable cmp" id="cmp-table"></table></div>
+    <p class="hint">★ meilleure valeur de la ligne (quand « meilleur » a un sens : délai plus court, surface brûlée plus petite…).</p>
+  </main>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="/static/vendor/leaflet/leaflet.js"></script>
+  <script src="/static/vendor/uplot/uPlot.iife.min.js"></script>
+  <script type="module" src="/static/js/history.js"></script>
+</body>
+</html>

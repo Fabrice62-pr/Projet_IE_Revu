@@ -184,6 +184,33 @@ func _settle(v: Dictionary) -> void:
 	v["phase"] = "STAY"
 
 
+## Visiteur blessé (emergency/medical.gd) : il quitte le groupe des visiteurs (place libérée,
+## remis au sol s'il était assis ou dans un hamac) ; les secours le prennent en charge.
+func detach(p: Node3D) -> void:
+	for v in visitors:
+		if v["p"] != p:
+			continue
+		var spot: Dictionary = v["spot"]
+		if spot.get("busy") == p:
+			spot["busy"] = null
+		if spot.get("node") is Node3D:
+			(spot["node"] as Node3D).set_meta("occupied", false)
+		if p.ride != null or p.state in ["SIT", "LIE"]:
+			var ground: Vector3 = spot["pos"]
+			p.stand()
+			p.global_position = Vector3(ground.x, terrain.height_at(ground.x, ground.z), ground.z) + Vector3(0.6, 0, 0.6)
+		visitors.erase(v)
+		return
+
+
+## Le parc où se trouve (ou d'où vient) ce visiteur, -1 sinon.
+func park_of(p: Node3D) -> int:
+	for v in visitors:
+		if v["p"] == p:
+			return v["park"]
+	return -1
+
+
 func _leave(v: Dictionary, run: bool) -> void:
 	var p = v["p"]
 	var spot: Dictionary = v["spot"]

@@ -1,5 +1,6 @@
 extends Node3D
 const Look := preload("res://scripts/render/look.gd")
+const Radio := preload("res://scripts/orchestration/radio.gd")
 ## Fourgon pompe-tonne (FPT) : citerne d'eau, 4 pompiers, lances d'incendie.
 ##
 ## Comme les drones, le camion EXÉCUTE des commandes (cmd_dispatch, cmd_return)
@@ -165,6 +166,7 @@ func _say(msg: String) -> void:
 		return
 	announced[msg] = true
 	EventBus.log_msg(msg, "info")
+	Radio.unit_report(msg)   # compte rendu radio au PC (dashboard)
 
 
 ## Place de chaque pompier à côté du camion (portes de cabine / caisse).

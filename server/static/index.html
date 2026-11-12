@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poste de commandement — Drones</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101618'/%3E%3Cpath d='M16 6l8 18-8-4-8 4z' fill='%2344c2d8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 16-7-3.6L5 19z"/></svg>
+      <div><strong>Poste de commandement</strong><span>Orchestrateur de drones</span></div>
+    </div>
+    <div class="pill" id="conn" data-state="off"><i></i><span>Hors ligne</span></div>
+    <a class="btn hist-link" href="/history" target="_blank" rel="noopener" title="Simulations enregistrées : bilans, replay, comparaison">Historique ↗</a>
+    <div class="metric" title="Heure simulée">
+      <label>Heure</label><b id="m-clock">--:--</b><em id="m-daynight"></em>
+    </div>
+    <div class="metric" title="Temps écoulé depuis le début de la simulation">
+      <label>Simulation</label><b id="m-simtime">0:00</b><em id="m-speed">x1</em>
+    </div>
+    <div class="metric">
+      <label>Température</label><b id="m-temp">--</b><em id="m-precip"></em>
+    </div>
+    <div class="metric">
+      <label>Vent</label>
+      <b><svg id="m-wind-arrow" class="wind-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h10M9 4l4 4-4 4"/></svg><span id="m-wind">--</span></b>
+      <em id="m-gust"></em>
+    </div>
+    <div class="metric">
+      <label>Risque feu</label><b id="m-danger">--</b><em id="m-fire"></em>
+    </div>
+    <div class="metric">
+      <label>Moyens disponibles</label><b id="m-means">--</b><em>drones · fourgons · ambulances</em>
+    </div>
+    <div class="metric">
+      <label>Victimes</label><b id="m-cas">0</b><em id="m-cas-detail">aucune signalée</em>
+    </div>
+  </header>
+
+  <aside class="fleet panel" aria-label="Flotte et moyens">
+    <h2>Victimes <span class="h-count" id="cas-count"></span></h2>
+    <ul id="fleet-casualties" class="unit-list"><li class="none">Aucune victime signalée</li></ul>
+    <h2>Flotte de drones</h2>
+    <ul id="fleet-drones" class="unit-list"></ul>
+    <h2>Moyens au sol</h2>
+    <ul id="fleet-ground" class="unit-list"></ul>
+    <h2>Parcs de loisirs</h2>
+    <ul id="fleet-parks" class="park-list"></ul>
+  </aside>
+
+  <section class="mapzone" aria-label="Carte">
+    <div id="map"></div>
+    <div class="map-tools">
+      <div class="seg" role="radiogroup" aria-label="Vue de la carte">
+        <button type="button" data-view="ops" class="on" title="Seulement ce que le poste de commandement sait">Vue opérationnelle</button>
+        <button type="button" data-view="truth" title="Tout ce qui se passe réellement (démonstration)">Vérité terrain</button>
+      </div>
+      <div class="layers" id="layers">
+        <label><input type="checkbox" data-layer="fire" checked> Feu</label>
+        <label><input type="checkbox" data-layer="units" checked> Unités</label>
+        <label><input type="checkbox" data-layer="casualties" checked> Victimes</label>
+        <label><input type="checkbox" data-layer="people" checked> Personnes</label>
+        <label><input type="checkbox" data-layer="goals" checked> Trajets</label>
+        <label><input type="checkbox" data-layer="labels" checked> Noms</label>
+      </div>
+      <button type="button" class="btn wall-btn" id="wall-open">Mur vidéo</button>
+    </div>
+    <section class="video-wall" id="video-wall" hidden aria-label="Mur vidéo">
+      <header><h2>Mur vidéo</h2><span>vignettes des drones en vol, 1 image/s — cliquez pour la vue détaillée</span>
+        <button type="button" class="btn" id="wall-close">Fermer</button></header>
+      <div class="wall-grid" id="wall-grid"></div>
+    </section>
+    <div class="click-banner" id="click-banner" hidden>
+      <span id="click-text"></span><button type="button" id="click-cancel">Annuler (Échap)</button>
+    </div>
+    <div class="map-coords" id="map-coords"></div>
+    <div class="map-empty" id="map-empty">En attente de la simulation…<small>Lancez le projet dans Godot : la carte s'affiche à la connexion.</small></div>
+  </section>
+
+  <section class="comms panel" aria-label="Communications">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="radio" class="on">Communications <span id="n-radio" class="count"></span></button>
+      <button type="button" role="tab" data-tab="logs">Journal <span id="n-logs" class="count"></span></button>
+      <button type="button" role="tab" data-tab="events">Événements <span id="n-events" class="count"></span></button>
+      <div class="filters" id="radio-filters"></div>
+    </div>
+    <div class="tab-body" data-body="radio">
+      <ol id="radio-list" class="feed"></ol>
+      <form id="radio-form" class="compose" autocomplete="off">
+        <select id="radio-to" aria-label="Destinataire">
+          <option value="pompiers">Pompiers</option>
+          <option value="gardes">Gardes forestiers</option>
+          <option value="police">Police</option>
+          <option value="urgences">Urgences (SAMU)</option>
+          <option value="bucherons">Bûcherons</option>
+          <option value="drones">Flotte de drones</option>
+        </select>
+        <input id="radio-text" type="text" maxlength="500" placeholder="Message au service…" aria-label="Message">
+        <button type="submit" class="btn primary">Envoyer</button>
+      </form>
+    </div>
+    <div class="tab-body" data-body="logs" hidden><ol id="log-list" class="feed"></ol></div>
+    <div class="tab-body" data-body="events" hidden><ol id="event-list" class="feed"></ol></div>
+  </section>
+
+  <aside class="detail panel" aria-label="Détail et commandes">
+    <section id="unit-card" class="card">
+      <p class="empty">Sélectionnez un drone ou un véhicule, dans la liste ou sur la carte.</p>
+    </section>
+
+    <section class="card">
+      <h2>Engagement des services</h2>
+      <div class="btn-grid">
+        <button type="button" class="btn svc pompiers" data-svc="dispatch_firefighters">Engager les pompiers</button>
+        <button type="button" class="btn svc gardes" data-svc="dispatch_rangers">Envoyer les gardes</button>
+        <button type="button" class="btn svc police" data-svc="dispatch_police">Envoyer la police</button>
+        <button type="button" class="btn svc gardes" data-svc="evacuate_park" data-park="0">Évacuer le parc 1</button>
+        <button type="button" class="btn svc gardes" data-svc="evacuate_park" data-park="1">Évacuer le parc 2</button>
+        <button type="button" class="btn svc pompiers" data-svc="recall_firefighters">Rappeler les fourgons</button>
+        <button type="button" class="btn svc urgences" data-svc="dispatch_ambulance">Envoyer une ambulance</button>
+        <button type="button" class="btn svc urgences" data-svc="recall_ambulances">Rappeler les ambulances</button>
+      </div>
+      <p class="hint">Pompiers, gardes, police, ambulance : cliquez ensuite sur la carte (feu, braconniers repérés, victime signalée).</p>
+    </section>
+
+    <details class="card sim" id="sim-panel">
+      <summary><h2>Simulation</h2><span>outils de démonstration</span></summary>
+      <div class="sim-row">
+        <button type="button" class="btn" id="sim-pause">Pause</button>
+        <div class="seg small" id="sim-speeds">
+          <button type="button" data-speed="0">x0,5</button><button type="button" data-speed="1">x1</button><button type="button" data-speed="2">x2</button><button type="button" data-speed="3">x4</button><button type="button" data-speed="4">x8</button>
+        </div>
+      </div>
+      <div class="sim-row">
+        <span class="sim-label">Feu</span>
+        <button type="button" class="btn" data-sim="ignite-click">Au clic</button>
+        <button type="button" class="btn" data-sim="ignite-random">Aléatoire</button>
+      </div>
+      <div class="sim-row">
+        <span class="sim-label">Braconniers</span>
+        <button type="button" class="btn" data-sim="poachers-click">Au clic</button>
+        <button type="button" class="btn" data-sim="poachers-random">Aléatoire</button>
+      </div>
+      <div class="sim-row">
+        <span class="sim-label">Jeu de données</span>
+        <button type="button" class="btn" data-sim="dataset">Enregistrer</button>
+        <span class="sim-note" id="dataset-info"></span>
+      </div>
+      <div class="sim-row">
+        <span class="sim-label">Blessé</span>
+        <button type="button" class="btn" data-sim="injure-click">Au clic</button>
+        <span class="sim-note">personne la plus proche, sinon un promeneur isolé</span>
+      </div>
+      <div class="sim-row">
+        <span class="sim-label">Pluie</span>
+        <select id="sim-rain-kind" aria-label="Intensité"><option value="bruine">Bruine</option><option value="pluie" selected>Pluie</option><option value="averse">Averse</option><option value="orage">Orage</option></select>
+        <button type="button" class="btn" data-sim="rain">Lancer</button>
+        <button type="button" class="btn" data-sim="stop-rain">Arrêter</button>
+      </div>
+      <div class="sim-row">
+        <span class="sim-label">Neige</span>
+        <button type="button" class="btn" data-sim="snow">Lancer</button>
+        <button type="button" class="btn" data-sim="stop-snow">Arrêter</button>
+      </div>
+      <div class="sim-row slider">
+        <span class="sim-label">Vent</span>
+        <input type="range" id="sim-wind-speed" min="0" max="25" step="0.5" value="4" aria-label="Vitesse du vent">
+        <output id="sim-wind-speed-v">4 m/s</output>
+        <input type="range" id="sim-wind-dir" min="0" max="355" step="5" value="170" aria-label="Direction du vent">
+        <output id="sim-wind-dir-v">170°</output>
+        <button type="button" class="btn" data-sim="wind">Appliquer</button>
+      </div>
+      <div class="sim-row slider">
+        <span class="sim-label">Heure</span>
+        <input type="range" id="sim-hour" min="0" max="23.75" step="0.25" value="10" aria-label="Heure">
+        <output id="sim-hour-v">10:00</output>
+        <button type="button" class="btn" data-sim="time">Appliquer</button>
+      </div>
+    </details>
+  </aside>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="/static/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

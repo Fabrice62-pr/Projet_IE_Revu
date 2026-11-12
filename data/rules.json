@@ -332,6 +332,72 @@
 	  "actions": [
 		{ "type": "log", "message": "Nuit tombée ({world.clock}) : éclairage public allumé, les drones volent aux capteurs", "level": "info" }
 	  ]
+	},
+	{
+	  "name": "Victime signalée : une ambulance part",
+	  "on": "casualty_reported",
+	  "conditions": [ { "field": "event.first_report", "op": "==", "value": true } ],
+	  "actions": [
+		{ "type": "log", "message": "{victim_id} signalé par {reporter} ({cause_label}, état {severity}) : envoi d'une ambulance", "level": "warn" },
+		{ "type": "dispatch_ambulance", "victim": "event.victim_id", "target": "event.position" }
+	  ]
+	},
+	{
+	  "name": "Ambulance libre : prendre la victime en attente la plus grave",
+	  "on": "ambulance_available",
+	  "conditions": [ { "field": "world.casualties_waiting", "op": ">", "value": 0 } ],
+	  "actions": [
+		{ "type": "dispatch_ambulance", "victim": "auto", "target": "world.fire_position" }
+	  ]
+	},
+	{
+	  "name": "Victime introuvable : un drone de surveillance guide l'ambulance",
+	  "on": "casualty_not_found",
+	  "actions": [
+		{ "type": "log", "message": "{victim_id} introuvable au point signalé : drone de surveillance envoyé pour la localiser", "level": "warn" },
+		{ "type": "observe", "drone": "available:surveillance", "count": 1, "target": "event.position" }
+	  ]
+	},
+	{
+	  "name": "Victime prise en charge : le drone de guidage reprend sa patrouille",
+	  "on": "casualty_care_started",
+	  "actions": [
+		{ "type": "patrol", "drone": "state:OBSERVE", "delay": 2 }
+	  ]
+	},
+	{
+	  "name": "Vision : fumée vue de loin sans feu connu, le drone va voir",
+	  "on": "vision_smoke",
+	  "conditions": [ { "field": "world.fire_active", "op": "==", "value": false } ],
+	  "actions": [
+		{ "type": "log", "message": "{drone_id} : panache de fumée repéré par la caméra (confiance {confidence}), vérification sur place", "level": "warn" },
+		{ "type": "radio", "from": "event.drone_id", "to": "PC", "service": "drones", "text": "Fumée repérée par la caméra (confiance {confidence}), je vais voir", "priority": "haute" },
+		{ "type": "observe", "drone": "event.drone_id", "target": "event.position" }
+	  ]
+	},
+	{
+	  "name": "Vision : personne à terre vue par une caméra, signalée aux urgences",
+	  "on": "vision_casualty",
+	  "actions": [
+		{ "type": "report_casualty", "position": "event.position", "drone": "event.drone_id" }
+	  ]
+	},
+	{
+	  "name": "Vision : personne suspecte en forêt protégée, les gardes sont prévenus",
+	  "on": "vision_person",
+	  "conditions": [ { "field": "event.suspect", "op": "==", "value": true } ],
+	  "actions": [
+		{ "type": "log", "message": "{drone_id} : personne suspecte vue par la caméra (zone {zone}, confiance {confidence})", "level": "warn" },
+		{ "type": "radio", "from": "event.drone_id", "to": "Gardes forestiers", "service": "gardes", "text": "Personne suspecte vue par la caméra (zone {zone}, confiance {confidence}), à vérifier", "priority": "haute" }
+	  ]
+	},
+	{
+	  "name": "Vision : feu vu par une caméra avant toute alerte",
+	  "on": "vision_fire",
+	  "conditions": [ { "field": "world.fire_active", "op": "==", "value": false } ],
+	  "actions": [
+		{ "type": "radio", "from": "event.drone_id", "to": "PC", "service": "drones", "text": "Flammes visibles à la caméra (confiance {confidence})", "priority": "haute" }
+	  ]
 	}
   ]
 }

@@ -172,6 +172,10 @@ func dispatch(service: String, count: int, target: Vector3) -> int:
 	for k in n:
 		cands[k].cmd_dispatch(van)
 		EventBus.log_msg("%s -> intervention braconnage (%s)" % [cands[k].drone_id, van.drone_id], "cmd")
+		var vp: Vector3 = last_known.get(van, van.global_position)
+		EventBus.radio("PC", cands[k].drone_id, "gardes" if service == "garde" else "police",
+			"Interceptez les braconniers (groupe %d) signalés en (%d ; %d)" % [van.group, int(vp.x), int(vp.z)],
+			"haute", {"position": [snappedf(vp.x, 0.1), snappedf(vp.z, 0.1)]})
 	return n
 
 
@@ -194,6 +198,9 @@ func evacuate_park(park: int, count: int) -> int:
 	for k in n:
 		cands[k].cmd_evacuate(park, node)
 		EventBus.log_msg("%s -> évacuation du parc de loisirs n°%d" % [cands[k].drone_id, park + 1], "cmd")
+		EventBus.radio("PC", cands[k].drone_id, "gardes" if cands[k].service == "garde" else "police",
+			"Rendez-vous au parc de loisirs n°%d et faites évacuer le public" % (park + 1), "urgente",
+			{"position": [snappedf(e.x, 0.1), snappedf(e.z, 0.1)]})
 	return n
 
 
@@ -453,6 +460,7 @@ func on_abandon(v: Node3D, reason: String) -> void:
 
 func on_units_on_site(u: Node3D) -> void:
 	EventBus.log_msg("%s sur place : les agents poursuivent les braconniers à pied" % u.drone_id)
+	EventBus.radio(u.drone_id, "PC", "gardes" if u.service == "garde" else "police", "Sur place, poursuite des braconniers à pied", "normale")
 
 
 func on_arrest(u: Node3D, officer: Node3D, m: Node3D) -> void:
@@ -460,6 +468,8 @@ func on_arrest(u: Node3D, officer: Node3D, m: Node3D) -> void:
 	EventBus.log_msg("%s : %s interpellé par %s" % [u.drone_id, m.person_name, officer.person_name], "warn")
 	EventBus.emit_event("poacher_arrested", {"unit_id": u.drone_id, "group": m.truck.group,
 		"position": [snappedf(m.global_position.x, 0.1), snappedf(m.global_position.y, 0.1), snappedf(m.global_position.z, 0.1)]})
+	if GameState.medical:   # chute ou résistance pendant l'interpellation
+		GameState.medical.on_arrest(u, officer, m)
 
 
 func on_escaped(v: Node3D, m: Node3D) -> void:
@@ -472,6 +482,7 @@ func on_escaped(v: Node3D, m: Node3D) -> void:
 func on_prisoners_delivered(u: Node3D, n: int) -> void:
 	jailed += n
 	EventBus.log_msg("%s : %d braconnier(s) placé(s) en garde à vue" % [u.drone_id, n])
+	EventBus.radio(u.drone_id, "PC", "gardes" if u.service == "garde" else "police", "%d braconnier(s) placé(s) en garde à vue" % n, "normale")
 
 
 func roll_accident() -> bool:

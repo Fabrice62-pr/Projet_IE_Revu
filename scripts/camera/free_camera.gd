@@ -1,4 +1,5 @@
 extends Camera3D
+const Layers := preload("res://scripts/render/render_layers.gd")
 ## Caméra libre (style éditeur) + modes de suivi d'un drone.
 ## Les touches de déplacement utilisent la position PHYSIQUE des touches :
 ## ZQSD sur AZERTY = WASD sur QWERTY.
@@ -39,6 +40,7 @@ var _last_us := 0
 func _ready() -> void:
 	far = 3000.0
 	fov = 70.0
+	cull_mask = Layers.MAIN_CAMERA   # les signatures thermiques ne sont vues que par les caméras des drones
 	_last_us = Time.get_ticks_usec()
 
 

@@ -61,6 +61,7 @@ var label_cd := 0.0
 var low_battery_sent := false
 var pending_state := ""       # état visé à la fin de la mise en route
 var track_group := -1         # groupe de braconniers suivi (état TRACK)
+var manual := false           # sous contrôle de l'opérateur (dashboard) : les règles ne le réaffectent pas
 
 var body: Node3D
 var rotors: Array[Node3D] = []
@@ -195,7 +196,7 @@ func cmd_track(group: int) -> void:
 
 
 func info() -> Dictionary:
-	return {"drone_id": drone_id, "role": role, "state": state, "battery": int(battery), "water": water}
+	return {"drone_id": drone_id, "role": role, "state": state, "battery": int(battery), "water": water, "manual": manual}
 
 
 # ------------------------------------------------------------- simulation
@@ -308,6 +309,7 @@ func _check_flight_limits() -> void:
 		pending_state = ""
 	elif not (state in ["IDLE", "CHARGING", "RETURN_BASE"]):
 		state = "RETURN_BASE"
+		manual = false   # interdiction de vol : fin du contrôle manuel
 		EventBus.log_msg("%s : %s, retour automatique à la base" % [drone_id, why], "warn")
 		var data := info()
 		data["reason"] = why
@@ -376,6 +378,11 @@ func _update_battery(delta: float) -> void:
 	battery -= (drain_fighting if state == "FIGHTING" else drain) * Weather.battery_factor() * delta
 	if battery <= battery_low_level and not low_battery_sent:
 		low_battery_sent = true
+		if manual:
+			# sécurité : même piloté par l'opérateur, le drone rentre recharger et l'orchestrateur reprend la main
+			manual = false
+			cmd_return_base()
+			EventBus.log_msg("%s : batterie faible, retour base automatique (fin du contrôle manuel)" % drone_id, "warn")
 		EventBus.emit_event("battery_low", info())
 	if battery <= 0.0:
 		battery = 0.0
@@ -464,6 +471,8 @@ func _detect(delta: float) -> void:
 	# voit toujours le feu mais repère moins bien les personnes
 	if GameState.poaching:   # braconniers dans la zone observée
 		GameState.poaching.drone_scan(self, eye, detect_radius * Weather.sensor_factor("personnes"))
+	if GameState.medical:    # personnes à terre (blessés non encore signalés)
+		GameState.medical.drone_scan(self, eye, detect_radius * Weather.sensor_factor("personnes"))
 	var seen: Array = GameState.fire.burning_near(eye, detect_radius * Weather.sensor_factor("feu"))
 	if seen.is_empty():
 		# feu perdu de vue (foyer éteint ici mais incendie ailleurs) : on le signale

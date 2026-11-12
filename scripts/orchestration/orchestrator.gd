@@ -147,6 +147,8 @@ func world_state() -> Dictionary:
 		w.merge(GameState.waters.state())
 	if GameState.visitors:   # visiteurs des parcs de loisirs
 		w.merge(GameState.visitors.state())
+	if GameState.medical:    # victimes signalées, ambulances disponibles
+		w.merge(GameState.medical.state())
 	if GameState.lumber:
 		w["lumber_stopped"] = GameState.lumber.wind_stop or GameState.lumber.mud_wait
 	return w
@@ -218,6 +220,15 @@ func compare(a, op: String, b) -> bool:
 	return false
 
 
+## Position [x, z] pour les messages radio (vide si la valeur n'est pas une position).
+func _xz(v) -> Array:
+	if v is Vector3:
+		return [snappedf(v.x, 0.1), snappedf(v.z, 0.1)]
+	if typeof(v) == TYPE_ARRAY and v.size() >= 2:
+		return [snappedf(float(v[0]), 0.1), snappedf(float(v[v.size() - 1]), 0.1)]
+	return []
+
+
 func to_vec3(v, fallback: Vector3 = Vector3.ZERO) -> Vector3:
 	if v is Vector3:
 		return v
@@ -233,22 +244,37 @@ func to_vec3(v, fallback: Vector3 = Vector3.ZERO) -> Vector3:
 	return fallback
 
 
+## Un drone sous contrôle de l'opérateur (dashboard) n'est jamais réaffecté par les règles.
 func is_available(d, min_battery: float) -> bool:
-	return (d.state in AVAILABLE_STATES) and d.battery >= min_battery
+	return (d.state in AVAILABLE_STATES) and d.battery >= min_battery and not d.manual
 
 
 ## Sélecteurs : "all", "surveillance", "action", "role:action", "available:action", "state:OBSERVE", ou un identifiant ("ACT-1").
+## Ordre de l'opérateur (event._operator) : les drones visés passent sous contrôle manuel ;
+## sinon (règles, scénario, orchestrateur externe) les drones sous contrôle manuel sont ignorés.
 func select_drones(sel, event: Dictionary) -> Array:
 	var s := str(resolve(sel, event))
+	var operator := bool(event.get("_operator", false))
 	var out: Array = []
+	var skipped := 0
 	for d in GameState.drones:
+		var hit := false
 		if s == "all" or s == d.role or s == "role:" + d.role or s == d.drone_id:
-			out.append(d)
+			hit = true
 		elif s == "available:" + d.role and is_available(d, 35.0):
-			out.append(d)
+			hit = true
 		elif s == "state:" + d.state:
-			out.append(d)
-	if out.is_empty():
+			hit = true
+		if not hit:
+			continue
+		if d.manual and not operator:
+			skipped += 1
+			continue
+		out.append(d)
+	if operator:
+		for d in out:
+			d.manual = true
+	if out.is_empty() and skipped == 0:
 		EventBus.log_msg("Aucun drone ne correspond à « %s »" % s, "warn")
 	return out
 
@@ -310,9 +336,13 @@ func execute_action(a: Dictionary, event: Dictionary = {}) -> void:
 			for d in select_drones(a.get("drone", ""), event):
 				d.cmd_patrol()
 				_cmd(d, "patrouille")
-		"observe":
+		"observe":   # "count" (facultatif) : seulement les N drones sélectionnés les plus proches
 			var target := to_vec3(resolve(a.get("target", "world.fire_position"), event), fire_position)
-			for d in select_drones(a.get("drone", ""), event):
+			var sel := select_drones(a.get("drone", ""), event)
+			if a.has("count"):
+				sel.sort_custom(func(p, q): return p.global_position.distance_to(target) < q.global_position.distance_to(target))
+				sel = sel.slice(0, int(a["count"]))
+			for d in sel:
 				d.cmd_observe(target)
 				_cmd(d, "vol stationnaire d'observation")
 		"orbit":
@@ -330,6 +360,12 @@ func execute_action(a: Dictionary, event: Dictionary = {}) -> void:
 			for d in select_drones(a.get("drone", ""), event):
 				d.cmd_goto(target)
 				_cmd(d, "déplacement")
+		"release":   # l'opérateur rend la main : le drone redevient pilotable par les règles
+			for d in GameState.drones:
+				if str(resolve(a.get("drone", ""), event)) in [d.drone_id, "all"] and d.manual:
+					d.manual = false
+					EventBus.log_msg("%s : retour sous le contrôle de l'orchestrateur" % d.drone_id, "cmd")
+					EventBus.emit_event("drone_released", d.info())
 		"set_drone_param":
 			var param := str(a.get("param", ""))
 			for d in select_drones(a.get("drone", ""), event):
@@ -389,6 +425,24 @@ func execute_action(a: Dictionary, event: Dictionary = {}) -> void:
 			Weather.set_minutes_per_hour(float(resolve(a.get("minutes_per_hour", 1.0), event)))
 		"set_temperature":
 			Weather.set_temp_offset(float(resolve(a.get("offset", 0.0), event)))
+		"dispatch_ambulance":   # victim : identifiant (event.victim_id) ou "auto" (victime en attente la plus grave)
+			if GameState.medical:
+				var target := to_vec3(resolve(a.get("target", null), event), Vector3.ZERO)
+				GameState.medical.dispatch(target, str(resolve(a.get("victim", "auto"), event)))
+		"recall_ambulances":
+			if GameState.medical:
+				GameState.medical.recall(str(resolve(a.get("unit", "all"), event)))
+		"report_casualty":   # vision : personne à terre vue par une caméra -> signalée aux urgences
+			if GameState.medical:
+				var p := to_vec3(resolve(a.get("position", "event.position"), event), Vector3.ZERO)
+				GameState.medical.report_seen(p, str(resolve(a.get("drone", "event.drone_id"), event)))
+		"radio":   # message radio d'une règle (ex. « personne suspecte vue par la caméra de SURV-2 »)
+			EventBus.radio(str(resolve(a.get("from", "PC"), event)), str(resolve(a.get("to", "PC"), event)),
+				str(a.get("service", "pc")), format_message(str(a.get("text", "")), event), str(a.get("priority", "normale")),
+				{"position": _xz(resolve(a.get("position", "event.position"), event))})
+		"injure":   # démonstration (panneau Simulation) : blessé au point donné
+			if GameState.medical:
+				GameState.medical.demo_injure(to_vec3(resolve(a.get("position", null), event), Vector3.ZERO))
 		"evacuate_park":
 			if GameState.poaching:
 				GameState.poaching.evacuate_park(int(resolve(a.get("park", "event.park"), event)), int(a.get("count", 1)))

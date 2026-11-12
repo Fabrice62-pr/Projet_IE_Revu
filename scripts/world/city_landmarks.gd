@@ -16,6 +16,7 @@ var terrain: Node3D
 var merlons: Array = []      # créneaux des remparts (MultiMesh)
 var vehicles: Array = []     # [Transform3D, Color] ambulances et voitures de police
 var police_spots: Array = [] # places des voitures de patrouille (véhicules animés, poaching.gd)
+var ambulance_spots: Array = []   # places des ambulances (véhicules animés, emergency/medical.gd)
 var cream: StandardMaterial3D
 var green_tile: StandardMaterial3D
 var zellige: StandardMaterial3D
@@ -87,8 +88,12 @@ func _hospital(lot: Rect2) -> void:
 	for px: float in [-4.6, 4.6]:
 		_box(Vector3(0.3, 4.3, 0.3), Vector3(cx + px, 2.15, front + 4.7), white)
 	_text("URGENCES", Vector3(cx, 5.1, front + 5.12), 0.0, 90, Color(1.0, 1.0, 1.0))
+	var animated := clampi(int(GameState.cfgv("urgences", "ambulances", 3)), 0, 3)
 	for k in 3:   # ambulances blanches, gyrophares rouges et bleus
 		var p := Vector3(court.position.x + 3.5 + k * 3.6, 0.11, court.end.y - 4.0)
+		if k < animated:   # ambulances du service des urgences (véhicules animés, emergency/medical.gd)
+			ambulance_spots.append(p)
+			continue
 		vehicles.append([Transform3D(Basis.from_scale(Vector3(1.1, 1.45, 1.15)), p), Color(0.97, 0.97, 0.95)])
 		_box(Vector3(0.7, 0.16, 0.22), p + Vector3(-0.38, 2.15, -0.9), red)
 		_box(Vector3(0.7, 0.16, 0.22), p + Vector3(0.38, 2.15, -0.9), Look.emissive(Color(0.1, 0.3, 1.0), 1.5))

@@ -1,6 +1,7 @@
 extends Node3D
 const Look := preload("res://scripts/render/look.gd")
 const FelledTree := preload("res://scripts/lumber/felled_tree.gd")
+const Radio := preload("res://scripts/orchestration/radio.gd")
 ## Grumier : camion forestier à plateau et ranchers, avec 2 bûcherons
 ## (un abatteur à la tronçonneuse, un débardeur qui porte les grumes et replante).
 ##
@@ -68,6 +69,7 @@ var carry_log: MeshInstance3D = null
 var plant_spot := Vector3.ZERO
 var unload_phase := {}          # bûcheron -> TO_TRUCK | TO_PILE
 var mission := ""               # "" (coupe) | "clear" (dégagement d'une piste barrée)
+var out_of_service := false     # un bûcheron blessé : plus de mission (voir on_crew_injured)
 var clear_id := -1              # arbre tombé à dégager
 var via_network := false        # trajet par les rues et les pistes (mission de dégagement)
 
@@ -97,6 +99,7 @@ func crew_labels_visible() -> bool:
 
 func _say(msg: String, level := "info") -> void:
 	EventBus.log_msg(msg, level)
+	Radio.unit_report(msg, "normale" if level == "warn" else "basse")   # compte rendu radio au PC
 
 
 func _pos2() -> Vector2:
@@ -120,13 +123,14 @@ func _rear() -> Vector3:
 # ------------------------------------------------------------ commandes
 
 ## Ordre de la scierie : incendie à proximité, on rentre tout de suite.
-func cmd_evacuate() -> void:
+func cmd_evacuate(fire := true) -> void:
 	if not (state == "ROUTE" or state == "CHANTIER"):
 		return
 	if state == "CHANTIER":
 		_abandon_worksite()
-	_say("%s : incendie à proximité, évacuation de l'équipe vers la scierie" % drone_id, "warn")
-	EventBus.emit_event("lumberjacks_evacuating", info())
+	if fire:   # sinon : retour pour un équipier blessé (on_crew_injured)
+		_say("%s : incendie à proximité, évacuation de l'équipe vers la scierie" % drone_id, "warn")
+		EventBus.emit_event("lumberjacks_evacuating", info())
 	if mission == "clear":
 		camp.requeue(clear_id)
 		mission = ""
@@ -188,7 +192,21 @@ func _physics_process(dt: float) -> void:
 	_animate()
 
 
+## Un bûcheron de l'équipe est blessé : le grumier rentre à la scierie et n'en repart plus
+## (équipe incomplète) ; le blessé reste sur place pour les secours.
+func on_crew_injured() -> void:
+	if out_of_service:
+		return
+	out_of_service = true
+	_say("%s : équipier blessé, l'équipe est hors service" % drone_id, "warn")
+	if state in ["CHANTIER", "ROUTE"]:
+		cmd_evacuate(false)
+
+
 func _try_depart() -> void:
+	if out_of_service:
+		state = "ATTENTE"
+		return
 	if camp.wind_stop:
 		state = "ATTENTE"   # vent fort ou orage : pas de départ en coupe
 		return

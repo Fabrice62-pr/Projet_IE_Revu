@@ -492,7 +492,7 @@ func _dispatch_clearing() -> void:
 			continue
 		var truck = null
 		for t in trucks:
-			if (t.state == "SCIERIE" or t.state == "ATTENTE") and t.mission == "":
+			if (t.state == "SCIERIE" or t.state == "ATTENTE") and t.mission == "" and not t.out_of_service:
 				truck = t
 				break
 		if truck == null:

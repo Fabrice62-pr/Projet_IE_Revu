@@ -61,7 +61,14 @@ scripts/
   drones/drone.gd              machine à états + vol de chaque drone
   orchestration/orchestrator.gd      moteur de règles (déclencheur → conditions → actions)
   orchestration/scenario_director.gd automatisations de la carte (chronologie)
-  orchestration/external_bridge.gd   pont WebSocket vers n8n / Python
+  orchestration/external_bridge.gd   pont WebSocket vers le poste de commandement (server/)
+  orchestration/map_export.gd        carte 2D du monde pour le dashboard (raster + vecteurs)
+  orchestration/radio.gd             messages radio structurés PC <-> drones et services
+  drones/drone_cameras.gd      caméras embarquées : rendu à la demande, JPEG, mode thermique
+  drones/vision_sim.gd         vision simulée : détections, vérité terrain, événements vision_*
+  render/render_layers.gd      couches de rendu (ce que voit chaque caméra)
+  emergency/medical.gd         urgences : blessures, alertes, état des victimes, engagement des ambulances
+  emergency/ambulance.gd       ambulance (route, approche à pied, soins, brancardage, hôpital)
   ui/hud.gd                    supervision + éditeur de règles
   camera/free_camera.gd        caméra libre / suivi
   render/atmosphere.gd         ciel jour/nuit (soleil, lune, étoiles, nuages de la photo HDRI), illumination
@@ -77,7 +84,19 @@ data/
   rules.json                   règles par défaut
   scenarios/feu_de_foret.json  scénario de démonstration
   scenarios/vide.json          bac à sable sans événement
-tools/bridge_server.py         serveur pont (logique Python ou webhook n8n)
+server/                        poste de commandement (Python, FastAPI)
+  main.py                      WebSocket /sim (Godot), /dashboard (flux en direct + ordres), API REST /api/...
+  db.py                        base SQLite des simulations (schéma versionné)
+  commands.py                  liste fermée des ordres acceptés depuis le dashboard (validation)
+  video.py                     vidéo des caméras : dernière image par drone, flux MJPEG
+  vision.py                    analyses : diffusion des boîtes, archivage, jeu de données YOLO
+  dataset_director.py          génération pilotée du jeu de données synthétique
+  train_yolo.py                entraînement et évaluation de YOLO
+  analyzer.py                  service d'analyse YOLO (processus séparé, GPU)
+  analysis.py                  lien serveur <-> service d'analyse, mesures en direct
+  policy.py                    logique de décision du mode « décideur » (Python ou webhook n8n)
+  inspect.py                   consultation de la base en ligne de commande
+  static/                      dashboard web (HTML/CSS/JS sans compilation, Leaflet copié dans vendor/)
 tools/download_assets.py       télécharge les textures / le ciel CC0 (Poly Haven)
 tools/compute_sun.gd           calcule la direction du soleil du ciel HDRI -> assets/sky/sun.json
 ```
@@ -303,13 +322,222 @@ repart à l'heure de départ, avec un sol sec, sans neige et sans dégâts de te
 Si vous aviez sauvegardé vos règles depuis l'éditeur (`user://rules.json`), les nouvelles règles par
 défaut (pistes barrées, tempête, risque feu, nuit, limites de vol, gel, évacuation des parcs) n'y sont pas : « Règles par défaut » les recharge.
 
+## Poste de commandement et base des simulations (`server/`)
+
+Le serveur Python enregistre **chaque simulation** dans une base SQLite
+(`server/data/simulations.db`) : événements, journal, positions et états de toutes les unités
+(drones, camions, véhicules des gardes, de la police et des braconniers) et état du monde,
+une fois par seconde simulée. Un monde généré = une simulation (touche N : nouvelle simulation).
+
+Installation (une fois, avec Python 3.12) :
+
+```
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r server\requirements.txt
+```
+
+Utilisation :
+
+```
+.venv\Scripts\python -m server              # démarre le serveur (http://127.0.0.1:8765)
+                                            # puis lancer la simulation dans Godot
+.venv\Scripts\python -m server.inspect      # liste des simulations enregistrées
+.venv\Scripts\python -m server.inspect 3    # détail de la simulation n°3 (--logs : journal complet)
+```
+
+L'API REST est documentée sur http://127.0.0.1:8765/docs (`/api/runs`, `/api/runs/{id}`,
+`.../events`, `.../logs`, `.../telemetry`, `.../commands`). Sans serveur, la simulation fonctionne
+normalement (le pont réessaie toutes les 5 s). Réglages dans `data/config.json` →
+`external_bridge` : `enabled`, `url` (`ws://127.0.0.1:8765/sim`), `telemetry_hz` (échantillons par
+seconde simulée), `people_record_s` (piétons, pour le replay).
+
+## Dashboard web du poste de commandement
+
+Serveur lancé et simulation ouverte dans Godot : **http://127.0.0.1:8765/** (plusieurs navigateurs
+possibles, même en cours de simulation).
+
+- **Carte 2D** calculée par Godot à partir des données du monde (relief, forêt, eau, ville, routes,
+  pistes, lieux) : drones orientés selon leur cap, trajet vers leur objectif, véhicules, personnes
+  à pied, feu (en flammes / brûlé), visiteurs par parc.
+- **Vue opérationnelle** (par défaut) : seulement ce que le PC sait — ses propres moyens, le feu tel
+  que l'ont vu les drones en vol et les unités au sol, les braconniers une fois repérés.
+  **Vérité terrain** : tout ce qui se passe (démonstration).
+- **Commandes des drones** (fiche du drone sélectionné) : patrouille, aller ici / orbiter /
+  observer / intervenir (clic sur la carte), ravitailler, filer les braconniers, stationnaire,
+  retour base. Un drone commandé passe **sous contrôle manuel** : les règles ne le réaffectent plus
+  jusqu'à « Rendre la main à l'orchestrateur ». Batterie faible ou vol interdit par la météo le font
+  rentrer quand même (et rendent la main).
+- **Engagement des services** : pompiers, gardes, police (clic sur la carte), évacuation des parcs,
+  rappel des fourgons.
+- **Communications** : messages radio structurés PC ↔ drones ↔ services (filtrables par service,
+  un clic centre la carte sur le lieu), message libre de l'opérateur à un service (accusé de
+  réception), journal complet et événements bruts.
+- **Simulation** (outils de démonstration) : feu ou braconniers au clic ou au hasard, pluie, neige,
+  vent, heure, pause et vitesse.
+
+- **Urgences** : victimes en tête de colonne (gravité, état, délai depuis la blessure), croix sur
+  la carte (cercle pointillé si la position signalée est approximative), fiche de la victime
+  (chronologie, qui l'a signalée, ambulance), ambulances dans les moyens au sol, bouton
+  « Envoyer une ambulance » et « Blessé au clic » dans le panneau Simulation.
+
+Liens directs : `/?view=truth` (vérité terrain), `/?select=SURV-2` (drone ou victime sélectionné).
+
+## Historique des simulations (bilans, replay, comparaison)
+
+**http://127.0.0.1:8765/history** (lien « Historique » dans le bandeau du dashboard), serveur lancé ;
+la simulation n'a pas besoin d'être ouverte.
+
+- **Simulations** : une ligne par simulation (date, durée, scénario, qui a décidé, feux, surface
+  brûlée, victimes, braconniers, vol des drones) ; export ZIP, suppression (définitive, refusée
+  pour la simulation en cours) ; cases à cocher pour comparer de 2 à 5 simulations.
+- **Bilan** : indicateurs clés, courbes dans le temps (feu, moyens disponibles, victimes, vent,
+  humidité, visiteurs — survol pour lire, glisser pour zoomer, double-clic pour revenir) et
+  tableaux par thème :
+  - feux : épisodes, délai de détection (et par quoi : drone, caméra feu / fumée), délai d'arrivée
+    des pompiers, durée, surface brûlée ;
+  - secours : délais d'alerte, d'arrivée de l'ambulance et d'admission de chaque victime, qui l'a
+    signalée ;
+  - braconnage : arrivée, repérage, interpellations ; drones : vol, distance, observation, retours
+    batterie / météo ; vision : détections par classe et précision (détecteur simulé) ;
+    communications : messages par service, ordres par type ; météo.
+- **Replay** : la carte rejoue la simulation (lecture ×1 à ×60, frise cliquable avec les départs de
+  feu, blessés, braconniers repérés, interpellations ; Espace = lecture/pause, ← → = ±10 s,
+  Maj = ±60 s) : unités, feu (vue opérationnelle ou vérité terrain), piétons, victimes, messages,
+  journal et événements à l'instant affiché, image de caméra prise à ce moment. Clic sur une unité :
+  son état (batterie, eau, altitude, vitesse).
+- **Comparaison** : indicateurs côte à côte (★ = meilleure valeur), une courbe superposée au choix,
+  export CSV (séparateur « ; », virgule décimale : s'ouvre directement dans Excel).
+
+Liens directs : `/history#/run/3` (bilan), `/history#/replay/3/600` (replay à 600 s),
+`/history?view=truth#/replay/3` (vérité terrain), `/history#/compare/3,5,8`.
+API : `/api/runs?summary=true`, `/api/runs/{id}/stats`, `.../series`, `.../replay`,
+`.../replay/chunk?t0=&t1=`, `.../export.zip`, `DELETE /api/runs/{id}`, `/api/compare?ids=`,
+`/api/compare.csv?ids=`.
+
+Les piétons (visiteurs, pompiers, gardes, policiers, bûcherons, ambulanciers et braconniers à pied)
+et les victimes sont enregistrés toutes les 2 s simulées (`external_bridge.people_record_s` dans
+`data/config.json`, environ 1 Mo par demi-heure). Les simulations enregistrées avant cette version
+n'en ont pas : leur replay montre les unités, le feu et les victimes (reconstituées à partir des
+événements), sans les piétons.
+
+## Caméras embarquées des drones (vidéo)
+
+Chaque drone porte une caméra (`scripts/drones/drone_cameras.gd`), rendue **à la demande** dans
+un SubViewport avec un rendu allégé (sans SDFGI, SSIL, SSR, SSAO, brouillard volumétrique ni MSAA),
+relue sur le GPU sans bloquer le jeu, compressée en JPEG dans un fil de travail, envoyée au serveur
+en trame binaire. Rien n'est filmé tant qu'aucun dashboard n'est ouvert ; sans affichage
+(`--headless`), les caméras sont éteintes.
+
+- Drone regardé dans le dashboard : 640×360, 8 images/s ; vignettes de tous les drones en vol :
+  320×180, 1 image/s (« Mur vidéo »). Réglages : `data/config.json` → `cameras`.
+- Nacelle : avant, oblique (défaut), verticale. Mode : visible, thermique, ou auto (thermique la nuit).
+- **Caméra thermique simulée** : palette « fer chaud », personnes, moteurs, foyers et lampes en
+  clair, forêt et eau froides, sol au soleil tiède ; elle voit à travers la fumée.
+- Affichage tête haute dans le dashboard (hauteur, vitesse, cap, batterie, heure), tiré de la
+  télémétrie : l'image reste brute pour l'analyse (lot E).
+- Bouton « Capture » : image enregistrée dans `server/data/captures/` et dans la base (table
+  `images`, `/api/runs/{id}/images`). Flux : `/video/{drone}` (MJPEG), dernière image :
+  `/api/video/{drone}.jpg`.
+- Coût mesuré (RTX 4060 portable, fenêtre 1600×900) : ~33 images/s sans caméra, moins de 1 % de
+  perte pour les vignettes, ~8 % pour le drone regardé à 8 images/s.
+
+Couches de rendu (`scripts/render/render_layers.gd`) : les étiquettes et aides d'affichage ne sont
+jamais filmées, chaque drone ne voit pas sa propre carcasse, les signatures thermiques ne sont vues
+que par les caméras en mode thermique.
+
+## Vision par ordinateur (lot E1 : détecteur simulé)
+
+Pour chaque image d'une caméra embarquée, `scripts/drones/vision_sim.gd` calcule :
+
+- la **vérité terrain** : boîtes exactes des objets réellement visibles (dans le champ, assez
+  grands, pas masqués par la canopée) — classes `personne`, `personne_a_terre`, `vehicule`, `feu`,
+  `fumee` ;
+- les **détections** d'un détecteur réaliste : confiance selon la taille à l'écran, l'occultation,
+  la météo, la nuit et le mode (thermique : personnes et feu mieux vus, fumée invisible), boîtes un
+  peu décalées, oublis et rares fausses alertes.
+
+Dans le dashboard, les boîtes s'affichent sur la vidéo (détections ou vérité terrain) et la fiche du
+drone liste l'analyse de l'image ; le filtre « Vision » des communications regroupe les alertes.
+
+Les détections assez sûres (`vision.alert_threshold`) produisent des événements pour les règles :
+`vision_person` (avec la zone, la nuit, le personnel du PC, et `suspect` : personne en forêt
+protégée hors parcs et pistes, ou de nuit), `vision_casualty`, `vision_vehicle`, `vision_fire`,
+`vision_smoke`. Règles par défaut : fumée vue de loin sans feu connu → le drone va voir ;
+personne à terre → signalée aux urgences ; personne suspecte → message aux gardes ; flammes vues →
+message au PC. Les images avec détection sont **archivées automatiquement**
+(`vision.archive_threshold`, au plus une par drone et par classe toutes les 10 s) ; les détections
+sont en base (`/api/runs/{id}/detections`).
+
+**Jeu de données synthétique** (pour entraîner YOLO, lot E2) : panneau Simulation → « Jeu de
+données : Enregistrer », ou `POST /api/dataset {"action": "start", "name": "synthetique"}`. Chaque
+image reçue est enregistrée dans `server/data/dataset/<nom>/` avec ses annotations exactes au
+format YOLO (`images/`, `labels/`, `data.yaml`, contexte de prise de vue dans `meta.jsonl`).
+
+## Vision par ordinateur (lot E2 : YOLO)
+
+Installation (une fois, ~3 Go) :
+
+```
+.venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+.venv\Scripts\python -m pip install ultralytics
+```
+
+1. **Générer le jeu de données** (serveur + Godot EN FENÊTRE lancés) :
+   `.venv\Scripts\python -m server.dataset_director --minutes 30 --name synthetique` — le
+   directeur envoie des drones filmer des sujets variés (parcs, véhicules, feux, blessés, ville,
+   forêt), à diverses altitudes, angles et modes, provoque feux, braconniers, blessés et pluie ;
+   le temps compressé fait alterner le jour et la nuit.
+2. **Entraîner et évaluer** : `.venv\Scripts\python -m server.train_yolo --data server/data/dataset/synthetique`
+   — découpage apprentissage / validation par tranches de temps, évaluation de YOLO COCO non
+   adapté (référence), fine-tuning, même évaluation (AP50 par classe, visible / thermique).
+   Résultat : `server/data/models/vision_synthetique.pt` et `.json` (scores).
+3. **Analyser en direct** : `.venv\Scripts\python -m server.analyzer` (processus séparé, GPU).
+   Dans le dashboard, boîtes « YOLO » sur la vidéo et précision / rappel en direct face à la
+   vérité terrain. Pour que YOLO produise les événements `vision_*` (géolocalisation des boîtes
+   par lancer de rayon depuis la caméra), `data/config.json` → `vision.events_source` :
+   `simulee` (défaut), `yolo` ou `both`.
+
+Licences : Ultralytics (YOLO) est sous AGPL-3.0. Les poids de modèles tiers (`.pt`) sont des
+fichiers « pickle » qui peuvent exécuter du code au chargement : ne charger que des modèles de
+sources de confiance.
+
+## Service des urgences (blessés et ambulances)
+
+Trois ambulances (`urgences.ambulances`) attendent dans la cour de l'hôpital, avec 2 ambulanciers
+et un brancard chacune.
+
+- **Blessures** — toujours provoquées par une situation de la simulation : fumée et brûlures près
+  d'un foyer (visiteurs surtout), coup de chaleur des pompiers qui attaquent longtemps à la lance,
+  tronçonneuse (bûcherons, braconniers), arbre déraciné par la tempête qui tombe sur quelqu'un,
+  chute pendant une interpellation. Le blessé reste au sol ; son état de santé baisse tant que
+  personne ne le soigne et sa gravité s'aggrave (légère → grave → critique). Pas de décès par
+  défaut (`urgences.deces: true` pour les activer).
+- **Alerte** — par radio par un équipier (position exacte), par un **drone** qui survole une
+  personne à terre (position exacte), ou par un témoin qui appelle le 15 (30 à 90 s plus tard,
+  position approximative). Un blessé que personne n'a vu n'apparaît qu'en vérité terrain.
+- **Secours** (règles par défaut, modifiables) : victime signalée → ambulance la plus proche ;
+  route jusqu'au point carrossable le plus proche, puis les ambulanciers finissent à pied ;
+  victime en zone de feu → attente de la sécurisation ; victime introuvable au point signalé →
+  un drone de surveillance va la localiser ; soins, brancardage, transport, admission à l'hôpital ;
+  ambulance libérée → victime en attente la plus grave.
+- Un grumier dont un bûcheron est blessé rentre et reste hors service ; un fourgon ou une
+  patrouille repart sans son équipier blessé.
+- La base garde la fiche de chaque victime et les **délais** de la chaîne de secours (alerte,
+  arrivée, admission) : `python -m server.inspect <n°>` ou `/api/runs/{id}/casualties`.
+Le serveur n'accepte qu'une liste fermée d'ordres, aux paramètres bornés (`server/commands.py`).
+Le flux temps réel est envoyé 5 fois par seconde réelle (`external_bridge.live_hz`) ; la base
+enregistre 1 échantillon par seconde simulée (`telemetry_hz`), les messages radio, les ordres de
+l'opérateur et l'historique de la couche feu.
+
 ## Orchestrateur externe (n8n ou Python)
 
-1. `pip install websockets`
-2. Logique Python d'exemple : `python tools/bridge_server.py`
-   Avec n8n : `N8N_WEBHOOK_URL=http://localhost:5678/webhook/drones python tools/bridge_server.py`
-3. Dans `data/config.json` : `"external_bridge": { "enabled": true }`
-4. En jeu (Tab), décocher **Règles locales actives** pour que seul l'orchestrateur externe décide.
+Par défaut le serveur est **observateur** : il enregistre sans rien décider, ce sont les règles
+locales qui pilotent. En mode **décideur**, il renvoie aussi des ordres :
+
+1. Logique Python d'exemple (`server/policy.py`) : `.venv\Scripts\python -m server --mode decideur`
+   Avec n8n : `set N8N_WEBHOOK_URL=http://localhost:5678/webhook/drones` puis la même commande.
+2. En jeu (Tab), décocher **Règles locales actives** pour que seul l'orchestrateur externe décide.
+   Les ordres envoyés sont enregistrés dans la base (table `commands`).
 
 Workflow n8n minimal : **Webhook** (POST, reçoit `{name, data, world}`) → **Code / Switch**
 (décide selon `name`) → **Respond to Webhook** renvoyant `{"actions": [ ... ]}`.

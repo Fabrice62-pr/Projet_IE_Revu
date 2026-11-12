@@ -26,6 +26,7 @@ var aboard := false
 var carrying := false
 var cuffed := false             # menotté (mains dans le dos)
 var escaped := false            # sorti de la carte (fuite réussie)
+var injured := false            # blessé (emergency/medical.gd) : au sol, ne reçoit plus d'ordres
 var face_target = null          # Vector3 regardé pendant le travail
 var sit_drop := 0.0             # abaissement du corps assis (hanches à hauteur du siège)
 var ride: Node3D = null         # support animé suivi (balançoire, hamac)
@@ -51,6 +52,8 @@ func _ready() -> void:
 # ------------------------------------------------------------ ordres
 
 func go_to(p: Vector3, running: bool = false) -> void:
+	if injured:
+		return
 	goal = p
 	move_speed = run_speed if running and not cuffed else WALK
 	state = "MOVING"
@@ -58,6 +61,8 @@ func go_to(p: Vector3, running: bool = false) -> void:
 
 
 func board() -> void:
+	if injured:
+		return
 	aboard = true
 	visible = false
 	state = "ABOARD"
@@ -66,6 +71,8 @@ func board() -> void:
 
 
 func alight(at: Vector3) -> void:
+	if injured:
+		return
 	aboard = false
 	visible = true
 	global_position = at
@@ -79,6 +86,8 @@ func arrived() -> bool:
 
 ## Tronçonneuse en marche, lame contre le bois (abattage ou tronçonnage).
 func saw(target: Vector3) -> void:
+	if injured:
+		return
 	face_target = target
 	state = "SAW"
 	_tool(true)
@@ -86,6 +95,8 @@ func saw(target: Vector3) -> void:
 
 ## Plantation d'un jeune arbre : à genoux face au trou.
 func plant(target: Vector3) -> void:
+	if injured:
+		return
 	face_target = target
 	state = "PLANT"
 	_tool(false)
@@ -93,6 +104,8 @@ func plant(target: Vector3) -> void:
 
 ## Agent qui passe les menottes à la personne devant lui.
 func cuff(target: Vector3) -> void:
+	if injured:
+		return
 	face_target = target
 	state = "CUFF"
 	_tool(false)
@@ -108,12 +121,16 @@ func arrest() -> void:
 
 
 func idle() -> void:
+	if injured:
+		return
 	state = "IDLE"
 	_tool(false)
 
 
 ## Assis face à yaw, hanches à seat_h m au-dessus du sol (banc 0,45, nappe 0,1).
 func sit(at: Vector3, yaw: float, seat_h: float) -> void:
+	if injured:
+		return
 	global_position = at
 	goal = at
 	rotation.y = yaw
@@ -124,6 +141,8 @@ func sit(at: Vector3, yaw: float, seat_h: float) -> void:
 
 ## Allongé sur un support (hamac) : il suit son balancement.
 func lie_on(support: Node3D, xf: Transform3D) -> void:
+	if injured:
+		return
 	ride = support
 	ride_xf = xf
 	state = "LIE"
@@ -131,6 +150,8 @@ func lie_on(support: Node3D, xf: Transform3D) -> void:
 
 ## Assis sur un support animé (balançoire).
 func sit_on(support: Node3D, xf: Transform3D, seat_h: float) -> void:
+	if injured:
+		return
 	ride = support
 	ride_xf = xf
 	sit_drop = seat_h - 0.9 * body.scale.y
@@ -139,11 +160,46 @@ func sit_on(support: Node3D, xf: Transform3D, seat_h: float) -> void:
 
 ## Se relève (fin d'une pause assise / allongée).
 func stand() -> void:
+	if injured:
+		return
 	ride = null
 	rotation.x = 0.0
 	rotation.z = 0.0
 	sit_drop = 0.0
 	state = "IDLE"
+
+
+## Blessé : allongé sur le dos, immobile. Il est vu comme « à bord » par son véhicule et son
+## groupe (qui repartent sans lui, ses ordres sont ignorés) : ce sont les ambulanciers qui le
+## prennent en charge (emergency/ambulance.gd le déplace sur le brancard).
+func injure() -> void:
+	if injured:
+		return
+	ride = null
+	sit_drop = 0.0
+	_tool(false)
+	set_carrying(false)
+	injured = true
+	aboard = true
+	visible = true
+	state = "LIE"
+	rotation.x = 0.0
+	rotation.z = 0.0
+	var p := global_position
+	global_position = Vector3(p.x, _ground_y(p.x, p.z), p.z)
+	lie_pose()
+
+
+## Pose allongée appliquée directement (le blessé n'est plus animé par _physics_process).
+func lie_pose() -> void:
+	body.position.y = 0.15
+	body.rotation.x = 1.5
+	for l in legs:
+		l.rotation.x = 0.0
+	for a in arms:
+		a.rotation.x = 0.15
+		a.rotation.z = 0.0
+	label.visible = false
 
 
 func set_carrying(on: bool) -> void:
@@ -298,6 +354,8 @@ func _palette() -> Array:
 			return [Color(0.56, 0.5, 0.32), Color(0.13, 0.22, 0.12), Color(0.15, 0.28, 0.15), Color(0.85, 0.7, 0.2)]
 		"policier":     # chemise bleu clair, gilet et pantalon bleu nuit, casquette
 			return [Color(0.55, 0.66, 0.82), Color(0.05, 0.08, 0.18), Color(0.04, 0.06, 0.15), Color(0.95, 0.95, 0.95)]
+		"ambulancier":  # blouse blanche à bandes rouges, pantalon bleu marine
+			return [Color(0.94, 0.95, 0.96), Color(0.08, 0.12, 0.3), Color(0.85, 0.12, 0.1), Color(0.85, 0.12, 0.1)]
 	return [[Color(0.55, 0.07, 0.05), Color(0.12, 0.3, 0.12), Color(0.1, 0.16, 0.38)][rng.randi() % 3],
 		Color(0.12, 0.17, 0.3), Color(0.95, 0.42, 0.04), Color(0.95, 0.42, 0.04)]
 

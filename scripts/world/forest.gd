@@ -1368,6 +1368,8 @@ func _uproot(t: int, idx: int) -> void:
 		"a": b, "b": b + dir.normalized() * 11.5 * tree_scale(t), "edges": []}
 	next_blockage_id += 1
 	fallen.append(entry)
+	if GameState.medical:   # quelqu'un sous l'arbre qui tombe ?
+		GameState.medical.on_tree_fall(entry["a"], entry["b"])
 	if network:
 		entry["edges"] = network.block(entry["id"], entry["a"], entry["b"], float(Weather.val("arbres.piste_bloquee_distance_m", 2.6)))
 		if not (entry["edges"] as Array).is_empty():

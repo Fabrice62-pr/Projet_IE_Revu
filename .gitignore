@@ -11,3 +11,7 @@ __pycache__/
 # Système
 .DS_Store
 Thumbs.db
+
+# Serveur du poste de commandement : environnement Python et base des simulations
+.venv/
+server/data/

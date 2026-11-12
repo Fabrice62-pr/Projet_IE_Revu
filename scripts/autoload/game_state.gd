@@ -29,6 +29,8 @@ var poaching: Node3D = null       # braconniers, gardes forestiers et police
 var patrol_units: Array = []
 var waters: Node = null           # plans d'eau : glace, niveau du bassin DFCI (world/waters.gd)
 var visitors: Node = null         # visiteurs des parcs de loisirs (world/park_visitors.gd)
+var medical: Node3D = null        # urgences : blessés et ambulances (emergency/medical.gd)
+var ambulances: Array = []
 
 
 func _ready() -> void:
@@ -85,6 +87,8 @@ func reset_runtime() -> void:
 	patrol_units = []
 	waters = null
 	visitors = null
+	medical = null
+	ambulances = []
 	terrain = null
 	fire = null
 	orchestrator = null
@@ -155,7 +159,7 @@ func get_drone(id: String):
 func get_unit(id: String):
 	var d = get_drone(id)
 	if d == null:
-		for t in fire_trucks + lumber_trucks + patrol_units:
+		for t in fire_trucks + lumber_trucks + patrol_units + ambulances:
 			if t.drone_id == id:
 				return t
 		if poaching:
