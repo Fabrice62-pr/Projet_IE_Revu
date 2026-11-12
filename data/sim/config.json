@@ -1,0 +1,51 @@
+{
+  "zone": "ifrane",
+  "seed": 2026,
+  "scenario": "Ifrane — feu sur carte réelle (phase 1)",
+  "dt": 0.5,
+  "speeds": [0.5, 1, 2, 4, 8, 16, 32, 64],
+  "speed_index": 1,
+
+  "clock": { "date": "2026-07-15", "start_hour": 13.0, "utc_offset_h": 1 },
+
+  "weather": {
+    "wind_speed": 6.0,
+    "wind_dir_deg": 225,
+    "wind_note": "direction VERS laquelle souffle le vent : 0 = Est, 90 = Sud, 180 = Ouest, 270 = Nord. 225 = vers le nord-ouest (chergui, vent chaud de sud-est).",
+    "wind_variability": 0.15,
+    "gust_factor": 1.45,
+    "temp_min": 15.0,
+    "temp_max": 32.0,
+    "humidity_min": 16.0,
+    "humidity_max": 58.0,
+    "days_since_rain": 25
+  },
+
+  "fire": {
+    "tick": 2.0,
+    "acceleration": 1.0,
+    "ros_m_min":  { "1": 4.0, "2": 2.5, "3": 2.2, "4": 1.3, "5": 1.0 },
+    "burn_min":   { "1": 1.5, "2": 2.0, "3": 6.0, "4": 12.0, "5": 20.0 },
+    "wind_coef": 0.1783,
+    "slope_coef": 0.078,
+    "moisture_extinction": 30.0,
+    "crown_wind_ms": 8.0,
+    "crown_factor": 2.5,
+    "spotting": { "min_wind_ms": 7.0, "rate_per_min": 0.02, "distance_m": [60, 400] },
+    "random_ignition_max_km": 7.0
+  },
+
+  "scenario_events": [
+    { "t": 20, "action": { "type": "ignite", "position": "random" } }
+  ],
+
+  "known_fire": "verite",
+  "known_fire_note": "phase 1 : le PC connaît tout le feu (pas encore de drones) ; « verite » ou « aucun »",
+
+  "bridge": {
+    "url": "ws://127.0.0.1:8765/sim",
+    "telemetry_hz": 1.0,
+    "live_hz": 5.0,
+    "retry_s": 5.0
+  }
+}

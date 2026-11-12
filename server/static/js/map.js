@@ -1,11 +1,32 @@
-// Carte 2D du poste de commandement (Leaflet, repère plan sans géographie).
-// Repère de la simulation : x vers l'Est, z vers le Sud, en mètres.
-// Leaflet (CRS.Simple) : lat vers le haut, lng vers la droite  =>  lat = -z, lng = x.
+// Carte 2D du poste de commandement (Leaflet). Repère de la simulation : x vers l'Est, z vers le Sud, en mètres.
+// Deux modes, choisis par la carte reçue :
+//  - « plan »  (monde procédural Godot) : CRS.Simple, lat = -z, lng = x ;
+//  - « geo »   (monde réel, simulation sim/) : carte géographique ; la carte fournit meta.geo
+//    (origine lat0/lon0, mètres par degré) et lat = lat0 - z / m_lat, lng = lon0 + x / m_lon.
 
 /* global L */
 
-export const ll = (x, z) => L.latLng(-z, x);
-export const toXZ = (latlng) => [latlng.lng, -latlng.lat];
+let PROJ = null;   // null en mode plan
+export const ll = (x, z) => (PROJ ? L.latLng(PROJ.lat0 - z / PROJ.mlat, PROJ.lon0 + x / PROJ.mlon) : L.latLng(-z, x));
+export const toXZ = (latlng) => (PROJ
+  ? [(latlng.lng - PROJ.lon0) * PROJ.mlon, (PROJ.lat0 - latlng.lat) * PROJ.mlat]
+  : [latlng.lng, -latlng.lat]);
+export const isGeo = () => PROJ !== null;
+
+const GEO_TILES = {
+  "Topographique (OpenTopoMap)": ["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    { maxZoom: 17, subdomains: "abc", attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM · style © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)' }],
+  "Satellite (Esri)": ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 18, attribution: "Imagerie © Esri, Maxar, Earthstar Geographics" }],
+  "Plan (OpenStreetMap)": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>' }],
+};
+const RELIEF_BASE = "Relief (hors ligne)";
+const ROAD_STYLE = {
+  principale: { color: "#e8b44a", weight: 3 }, secondaire: { color: "#d9cfa8", weight: 2.4 },
+  tertiaire: { color: "#b9b39b", weight: 1.8 }, urbaine: { color: "#8f978f", weight: 1.1 },
+  piste: { color: "#b48a55", weight: 1.3, dashArray: "5 4" }, sentier: { color: "#8b9894", weight: 0.9, dashArray: "1 4" },
+};
 
 export const COLORS = {
   action: "#44c2d8", surveillance: "#a98bf5", fire_truck: "#ef5050", garde: "#4fb35d", police: "#4a8ff7",
@@ -49,21 +70,10 @@ function unitSvg(u, color) {
 
 export class MapView {
   constructor(el, { onSelect, onPick, onMove }) {
+    this.el = el;
     this.onSelect = onSelect;
     this.onPick = onPick;
-    this.map = L.map(el, {
-      crs: L.CRS.Simple, minZoom: -2, maxZoom: 3, zoomSnap: 0.1, zoomDelta: 0.5,
-      attributionControl: false, zoomControl: false,
-    });
-    L.control.zoom({ position: "topright", zoomInTitle: "Zoom avant", zoomOutTitle: "Zoom arrière" }).addTo(this.map);
-    this.map.setView(ll(0, 0), -0.5);
-    this.vector = L.canvas({ padding: 0.3 });
-    this.base = L.layerGroup().addTo(this.map);        // fond raster + lieux
-    this.fireLayer = null;
-    this.goals = L.layerGroup().addTo(this.map);
-    this.people = L.layerGroup().addTo(this.map);
-    this.casualties = L.layerGroup().addTo(this.map);
-    this.units = L.layerGroup().addTo(this.map);
+    this.onMove = onMove;
     this.markers = new Map();                           // id -> {marker, from, to, t0, dur, data}
     this.casMarkers = new Map();                        // id victime -> {marker, area}
     this.parkLabels = [];
@@ -71,13 +81,54 @@ export class MapView {
     this.selected = null;
     this.picking = false;
     this.lastTele = 0;
-    this.map.on("click", (e) => { if (this.picking) this.onPick(...toXZ(e.latlng)); });
-    this.map.on("mousemove", (e) => onMove(...toXZ(e.latlng)));
+    this.geoLayers = [];                                // fonds et calques du mode géographique
+    this.geoBaseName = RELIEF_BASE;
+    this._createMap("plan");
     requestAnimationFrame((t) => this._animate(t));
   }
 
+  // Carte Leaflet du mode demandé (le repère ne peut pas changer sur une carte existante).
+  _createMap(mode) {
+    if (this.map) this.map.remove();
+    this.mode = mode;
+    const geo = mode === "geo";
+    this.map = L.map(this.el, geo
+      ? { zoomSnap: 0.25, zoomDelta: 0.5, minZoom: 10, maxZoom: 18, zoomControl: false }
+      : { crs: L.CRS.Simple, minZoom: -2, maxZoom: 3, zoomSnap: 0.1, zoomDelta: 0.5, attributionControl: false, zoomControl: false });
+    if (geo) this.map.attributionControl.setPrefix(false);
+    L.control.zoom({ position: "topright", zoomInTitle: "Zoom avant", zoomOutTitle: "Zoom arrière" }).addTo(this.map);
+    if (!geo) this.map.setView(ll(0, 0), -0.5);
+    else L.control.scale({ imperial: false, position: "bottomleft" }).addTo(this.map);
+    // fond hors ligne sous les calques, feu au-dessus des routes et sous les marqueurs
+    this.map.createPane("relief").style.zIndex = 250;
+    this.map.createPane("fire").style.zIndex = 450;
+    this.map.getPane("fire").style.pointerEvents = "none";
+    this.vector = L.canvas({ padding: 0.3 });
+    this.base = L.layerGroup().addTo(this.map);        // fond raster + lieux
+    this.fireLayer = null;
+    this.goals = L.layerGroup().addTo(this.map);
+    this.people = L.layerGroup().addTo(this.map);
+    this.casualties = L.layerGroup().addTo(this.map);
+    this.units = L.layerGroup().addTo(this.map);
+    this.layersControl = null;
+    this.geoLayers = [];
+    this.markers.clear();
+    this.casMarkers.clear();
+    this.map.on("click", (e) => { if (this.picking) this.onPick(...toXZ(e.latlng)); });
+    this.map.on("mousemove", (e) => this.onMove(...toXZ(e.latlng), e.latlng));
+    this.map.on("baselayerchange", (e) => { this.geoBaseName = e.name; });
+    for (const [name, on] of Object.entries(this.layerOn || {})) if (!on) this.setLayer(name, false);
+  }
+
+  get geo() { return this.mode === "geo"; }
+
   // ------------------------------------------------------------- fond de carte
   setMap(seed, meta, imageUrl) {
+    const gm = meta.geo;
+    PROJ = gm ? { lat0: gm.lat0, lon0: gm.lon0, mlat: gm.m_par_deg_lat, mlon: gm.m_par_deg_lon } : null;
+    const mode = gm ? "geo" : "plan";
+    document.body.classList.toggle("geo", !!gm);
+    if (mode !== this.mode) this._createMap(mode);
     this.base.clearLayers();
     this.goals.clearLayers();
     this.units.clearLayers();
@@ -85,10 +136,15 @@ export class MapView {
     this.casualties.clearLayers();
     this.markers.clear();
     this.casMarkers.clear();
+    for (const l of this.geoLayers) l.remove();
+    this.geoLayers = [];
+    if (this.layersControl) { this.layersControl.remove(); this.layersControl = null; }
     const [x0, z0, x1, z1] = meta.bounds;
     const bounds = L.latLngBounds(ll(x0, z1), ll(x1, z0));
-    L.imageOverlay(imageUrl, bounds, { className: "base-raster" }).addTo(this.base);
-    this.map.setMaxBounds(bounds.pad(0.25));
+    const raster = L.imageOverlay(imageUrl, bounds, { className: "base-raster", pane: gm ? "relief" : "overlayPane" });
+    if (gm) this._geoBase(gm, bounds, raster);
+    else raster.addTo(this.base);
+    this.map.setMaxBounds(bounds.pad(gm ? 0.5 : 0.25));
 
     for (const b of meta.blocks || []) {
       const [x, z, w, h, kind] = b;
@@ -125,13 +181,51 @@ export class MapView {
       const [ox, oz] = g.origin;
       const fb = L.latLngBounds(ll(ox, oz + g.h * g.cell), ll(ox + g.w * g.cell, oz));
       if (this.fireLayer) this.fireLayer.remove();
-      this.fireLayer = L.imageOverlay(this.fireCanvas.toDataURL(), fb, { className: "fire-layer", interactive: false });
+      this.fireLayer = L.imageOverlay(this.fireCanvas.toDataURL(), fb, { className: "fire-layer", interactive: false, pane: "fire" });
       if (this.layerOn?.fire !== false) this.fireLayer.addTo(this.map);
       this.fireDirty = true;
     }
     // cadrage instantané : une animation laisserait un instant le fond et les marqueurs à deux échelles
     this.map.invalidateSize();
     this.map.fitBounds(bounds, { padding: [6, 6], animate: false });
+  }
+
+  // Mode géographique : fonds au choix (relief du paquet monde hors ligne, topographique, satellite,
+  // plan OSM) et calques du paquet monde (ombrage, combustible, routes et pistes, eau, bâtiments).
+  _geoBase(g, bounds, relief) {
+    const bases = { [RELIEF_BASE]: relief };
+    for (const [name, [url, opts]] of Object.entries(GEO_TILES)) bases[name] = L.tileLayer(url, opts);
+    (bases[this.geoBaseName] || relief).addTo(this.map);
+
+    const c = g.couches || {};
+    const overlays = {};
+    if (c.ombrage) overlays["Ombrage du relief"] = L.imageOverlay(c.ombrage, bounds, { opacity: 0.5, interactive: false });
+    if (c.combustible) overlays["Combustible"] = L.imageOverlay(c.combustible, bounds, { opacity: 0.45, interactive: false });
+    const roads = L.layerGroup();
+    const water = L.layerGroup();
+    const buildings = L.layerGroup();
+    overlays["Routes et pistes"] = roads;
+    overlays["Eau"] = water;
+    overlays["Bâtiments"] = buildings;
+    water.addTo(this.map);
+    roads.addTo(this.map);
+    const load = (url, group, style) => url && fetch(url).then((r) => r.json()).then((gj) => {
+      // lignes et surfaces seulement (les nœuds OSM donneraient des marqueurs Leaflet par défaut)
+      L.geoJSON(gj, { renderer: this.vector, interactive: false, style, filter: (f) => f.geometry.type !== "Point" }).addTo(group);
+    }).catch((err) => console.warn("calque", url, err));
+    load(c.routes, roads, (f) => ({ ...(ROAD_STYLE[f.properties.classe] || ROAD_STYLE.urbaine), opacity: 0.85 }));
+    load(c.eau, water, (f) => (f.geometry.type.includes("Polygon")
+      ? { color: "#4f9ec4", weight: 1, fillColor: "#2b6f94", fillOpacity: 0.75 }
+      : { color: "#4f9ec4", weight: 1.1, opacity: 0.8 }));
+    load(c.batiments, buildings, { color: "#c7c2b6", weight: 0.5, fillColor: "#a9a397", fillOpacity: 0.5 });
+
+    this.geoLayers = [...Object.values(bases), ...Object.values(overlays)];
+    this.layersControl = L.control.layers(bases, overlays, { position: "topright", collapsed: true }).addTo(this.map);
+  }
+
+  latlon(x, z) {
+    const p = ll(x, z);
+    return [p.lat, p.lng];
   }
 
   _place(p) {
@@ -353,7 +447,7 @@ export class MapView {
   }
 
   focus(x, z) {
-    this.map.flyTo(ll(x, z), Math.max(this.map.getZoom(), 0.5), { duration: 0.6 });
+    this.map.flyTo(ll(x, z), Math.max(this.map.getZoom(), this.geo ? 15 : 0.5), { duration: 0.6 });
     const c = L.circleMarker(ll(x, z), { radius: 6, color: "#e8b44a", weight: 2, fill: false, interactive: false }).addTo(this.map);
     let r = 6;
     const grow = setInterval(() => {

@@ -37,9 +37,13 @@ Objectif : faire de la **carte réelle le monde de la simulation**. La flotte de
   que `external_bridge.gd` (`run_start`, `map`, `event`, `log`, `radio`, `telemetry`, `run_end`),
   enrichi de coordonnées géographiques. Le serveur, la base, l'historique et le rejeu sont donc
   réutilisés presque tels quels, et Godot reste rebranchable.
-- **Repère interne** : UTM zone 30N (EPSG:32630), en mètres, aligné sur les grilles raster.
-  **Repère des messages** : WGS84 (`lat`, `lon`), altitude au-dessus du niveau de la mer (`alt`) et
-  au-dessus du sol (`agl`).
+- **Repère (décidé en phase 1)** : grille régulière en latitude / longitude (cellules de ~30 m) et
+  repère local métrique **identique à celui de Godot** : x vers l'Est, z vers le Sud, origine au
+  centre d'Ifrane, y = altitude. La conversion (projection équirectangulaire locale, écart < 0,3 %
+  sur la zone) est publiée dans la carte (`meta.geo`) : le serveur, la base, l'historique et les
+  ordres de l'opérateur fonctionnent sans changement, et le dashboard affiche la carte réelle.
+  (UTM avait été envisagé : sa grille est tournée de ~1,2° par rapport aux méridiens à Ifrane,
+  ce qui décale les calques de plus de 200 m en bord de zone sur une carte Leaflet.)
 - Pas de temps fixe (0,1 s simulé), pause, vitesse ×0,5 à ×8, graine aléatoire pour la reproductibilité.
 
 ### Arborescence prévue
@@ -149,8 +153,8 @@ Automate cellulaire sur la grille de 30 m alignée sur le relief :
 
 | Phase | Contenu | Résultat visible |
 |---|---|---|
-| **0. Paquet monde** | `build_worldpack.py` : relief, combustible, OSM, lieux ; validation de l'emprise | Ifrane réelle affichée dans Leaflet (ombrage, forêt, routes) |
-| **1. Moteur et carte réelle** | `sim/engine.py`, `bridge.py`, feu sur grille réelle, dashboard en coordonnées géographiques | Un feu se propage sur la vraie carte, en direct dans le dashboard |
+| **0. Paquet monde** ✅ | `build_worldpack.py` : relief, combustible, OSM, lieux ; validation de l'emprise | Ifrane réelle affichée dans Leaflet (ombrage, forêt, routes) |
+| **1. Moteur et carte réelle** ✅ | `sim/engine.py`, `bridge.py`, météo, feu sur grille réelle, dashboard en coordonnées géographiques | Un feu se propage sur la vraie carte, en direct dans le dashboard |
 | **2. Drones réels** | fiches `data/drones`, physique, batterie, capteurs, autopilote type MAVLink, comportement embarqué, radio | La flotte patrouille, détecte, confirme et largue, avec des contraintes réalistes |
 | **3. Orchestrateur** | portage du moteur de règles, règles adaptées aux nouveaux rôles (`drop_ball`, `relay`, `confirm`…) | Les règles JSON pilotent la flotte comme aujourd'hui |
 | **4. Vue monde 3D** | page CesiumJS synchronisée | Suivi des drones en 3D sur le vrai relief |

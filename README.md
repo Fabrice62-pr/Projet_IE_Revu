@@ -114,6 +114,18 @@ python tools/build_worldpack.py ifrane          # relief Copernicus 30 m, WorldC
 python -m server                                 # puis ouvrir http://127.0.0.1:8765/monde
 ```
 
+Phase 1 : le moteur Python `sim/` remplace Godot comme source du monde (feu, météo) et se connecte au
+même poste de commandement, qui bascule alors sur la carte réelle.
+
+```bash
+python -m server                     # terminal 1 : poste de commandement, http://127.0.0.1:8765/
+python -m sim                        # terminal 2 : simulation (data/sim/config.json), --speed 7 pour x64
+```
+
+Repère : celui de Godot (x vers l'Est, z vers le Sud, en mètres), centré sur la ville d'Ifrane ; la
+carte publie la conversion vers latitude / longitude (`meta.geo`), le dashboard s'en sert pour
+afficher la carte réelle (fonds relief hors ligne, topographique, satellite, OSM).
+
 Le paquet construit est versionné dans `data/world/ifrane/` : la simulation n'a pas besoin d'Internet.
 Les lieux absents d'OpenStreetMap (caserne, base drones, maison forestière, scierie) sont placés
 provisoirement : sur la page `/monde`, les faire glisser au bon endroit, copier les coordonnées dans

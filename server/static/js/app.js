@@ -66,8 +66,13 @@ const S = {
 const map = new MapView($("#map"), {
   onSelect: (id) => select(id),
   onPick: (x, z) => finishPick(x, z),
-  onMove: (x, z) => { $("#map-coords").textContent = `x ${x.toFixed(0)} · z ${z.toFixed(0)}`; },
+  onMove: (x, z, latlng) => {
+    $("#map-coords").textContent = map?.geo && latlng
+      ? `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)} · x ${x.toFixed(0)} · z ${z.toFixed(0)}`
+      : `x ${x.toFixed(0)} · z ${z.toFixed(0)}`;
+  },
 });
+globalThis.pcMap = map;   // accès depuis la console du navigateur (débogage, tests)
 
 // ------------------------------------------------------------------ connexion
 function connect() {

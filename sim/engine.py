@@ -1,0 +1,180 @@
+"""Cœur de la simulation : horloge à pas fixe, monde (relief, météo, feu), ordres de l'opérateur,
+événements, journal et télémétrie au format du poste de commandement (voir server/main.py)."""
+from __future__ import annotations
+
+import json
+import random
+import time
+from pathlib import Path
+
+import numpy as np
+
+from .world.fire import BURNING, Fire
+from .world.weather import PRECIP, Weather
+from .world.worldpack import ROOT, World
+
+ENGINE_NAME = "sim-python 0.1 (phase 1)"
+DEFAULT_CONFIG = ROOT / "data" / "sim" / "config.json"
+
+
+def load_config(path: Path | None = None) -> dict:
+    return json.loads((path or DEFAULT_CONFIG).read_text(encoding="utf-8"))
+
+
+class Simulation:
+    def __init__(self, cfg: dict):
+        self.cfg = cfg
+        self.seed = int(cfg.get("seed", 2026))
+        self.rng = random.Random(self.seed)
+        self.nrng = np.random.default_rng(self.seed)
+        self.world = World(cfg.get("zone", "ifrane"))
+        f = self.world.frame
+        self.weather = Weather(cfg.get("weather", {}), cfg.get("clock", {}), f.lat0, f.lon0, self.rng)
+        self.fire = Fire(self.world, cfg.get("fire", {}), self.nrng)
+
+        self.dt = float(cfg.get("dt", 0.5))
+        self.speeds = [float(s) for s in cfg.get("speeds", [0.5, 1, 2, 4, 8])]
+        self.speed_index = int(cfg.get("speed_index", 1))
+        self.paused = False
+        self.t = 0.0
+        self.uid = f"{int(time.time())}-{self.seed}-{random.randrange(10**6)}"
+        self.outbox: list[dict] = []          # événements, journal, radio : vidés par le pont
+        self._last_danger = self.weather.danger()
+        self._was_night = self.weather.is_night
+        self._fire_was_active = False
+        self.scenario = list(cfg.get("scenario_events", []))
+
+        self.log(f"Monde « {self.world.meta['nom']} » chargé : {self.world.cols} x {self.world.rows} cellules "
+                 f"de {self.world.cell:.0f} m, altitude {self.world.meta['altitude']['min']:.0f} à "
+                 f"{self.world.meta['altitude']['max']:.0f} m")
+        self.emit("simulation_started", {"zone": self.world.zone, "seed": self.seed, "engine": ENGINE_NAME})
+
+    # ------------------------------------------------------------- sorties
+    @property
+    def speed(self) -> float:
+        return self.speeds[self.speed_index]
+
+    def _ts(self) -> float:
+        return round(self.t, 2)
+
+    def log(self, text: str, level: str = "info") -> None:
+        self.outbox.append({"type": "log", "t": self._ts(), "text": text, "level": level})
+        print(f"[{self.weather.clock()}] {text}")
+
+    def emit(self, name: str, data: dict) -> None:
+        self.outbox.append({"type": "event", "t": self._ts(), "name": name, "data": data, "world": self.world_state()})
+
+    def radio(self, frm: str, to: str, service: str, text: str, priority: str = "normale") -> None:
+        self.outbox.append({"type": "radio", "t": self._ts(), "from": frm, "to": to, "service": service,
+                            "text": text, "priority": priority})
+
+    # ------------------------------------------------------------- évolution
+    def step(self) -> None:
+        dt = self.dt
+        self.t += dt
+        self._run_scenario()
+        self.weather.step(dt)
+        spots = self.fire.step(dt, self.weather, self.speed)
+        for r, c in spots:
+            x, z = self.world.cell_center(r, c)
+            self.emit("fire_spot", {"position": [round(x, 1), self.world.height_at(x, z), round(z, 1)]})
+        self._watch()
+
+    def _run_scenario(self) -> None:
+        while self.scenario and float(self.scenario[0].get("t", 0)) <= self.t:
+            ev = self.scenario.pop(0)
+            if isinstance(ev.get("action"), dict):
+                self.command(dict(ev["action"]), source="scénario")
+
+    def _watch(self) -> None:
+        d = self.weather.danger()
+        if d != self._last_danger:
+            self._last_danger = d
+            self.emit("fire_danger_changed", {"level": d, "name": self.weather.state()["fire_danger_name"]})
+        night = self.weather.is_night
+        if night != self._was_night:
+            self._was_night = night
+            self.emit("nightfall" if night else "daybreak", {"clock": self.weather.clock()})
+        active = self.fire.burning_count > 0
+        if self._fire_was_active and not active:
+            st = self.fire.stats()
+            self.emit("fire_over", st)
+            self.log(f"Plus aucun foyer actif : {st['burnt_area_ha']} ha parcourus par le feu", "ok")
+        self._fire_was_active = active
+
+    # ------------------------------------------------------------- ordres
+    def command(self, a: dict, source: str = "opérateur") -> None:
+        kind = str(a.get("type", ""))
+        w = self.weather
+        if kind == "sim_pause":
+            self.paused = bool(a.get("paused", not self.paused))
+            self.log("Simulation en pause" if self.paused else "Reprise de la simulation")
+        elif kind == "sim_speed":
+            self.speed_index = max(0, min(len(self.speeds) - 1, int(a.get("index", 1))))
+            self.log(f"Vitesse de simulation x{self.speed:g}")
+        elif kind == "ignite":
+            self._ignite(a.get("position", "random"), source)
+        elif kind == "set_wind":
+            w.set_wind(float(a["speed"]), float(a["direction_deg"]))
+            self.emit("wind_changed", {"speed": w.wind_speed, "direction_deg": w.wind_dir})
+            self.log(f"Vent : {w.wind_speed:.1f} m/s vers {w.wind_dir:.0f}°")
+        elif kind in ("rain", "snow"):
+            k = "neige" if kind == "snow" else str(a.get("intensity") or "pluie")
+            if k != "neige" and k not in PRECIP:
+                k = "pluie"
+            w.start_precip(k, float(a.get("duration", 60)))
+            self.log(f"Précipitations : {k} pendant {float(a.get('duration', 60)):.0f} s")
+        elif kind in ("stop_rain", "stop_snow"):
+            w.stop_precip()
+            self.log("Fin des précipitations")
+        elif kind == "set_time":
+            w.set_time(float(a["hour"]))
+            self.log(f"Heure réglée sur {w.clock()}")
+        else:
+            self.log(f"Ordre « {kind} » non disponible dans cette phase (drones et services au sol : phases 2 et 5)", "warn")
+
+    def _ignite(self, pos, source: str) -> None:
+        if pos == "random":
+            rc = self.fire.random_forest_cell(float(self.cfg.get("fire", {}).get("random_ignition_max_km", 7)) * 1000)
+            if rc is None:
+                self.log("Aucune cellule de forêt disponible pour un départ de feu", "warn")
+                return
+            rc = self.fire.ignite_cell(*rc)
+        else:
+            rc = self.fire.ignite_cell(*self.world.rc(float(pos[0]), float(pos[1])))
+        if rc is None:
+            self.log("Départ de feu impossible : rien à brûler à cet endroit", "warn")
+            return
+        x, z = self.world.cell_center(*rc)
+        y = self.world.height_at(x, z)
+        lat, lon = self.world.frame.to_latlon(x, z)
+        fuel = self.world.meta["combustible"][str(int(self.world.fuel[rc]))]["nom"]
+        self.fire.ignitions.append({"t": self._ts(), "x": x, "z": z, "source": source})
+        self.emit("fire_started", {"position": [round(x, 1), round(y, 1), round(z, 1)], "lat": round(lat, 6),
+                                   "lon": round(lon, 6), "fuel": fuel, "source": source})
+        self.log(f"Départ de feu ({source}) : {lat:.5f}, {lon:.5f}, {y:.0f} m, {fuel}", "warn")
+
+    # ------------------------------------------------------------- télémétrie
+    def world_state(self) -> dict:
+        s = self.weather.state()
+        s.update(self.fire.stats())
+        s.update({
+            "zone": self.world.zone,
+            "available_action_drones": 0, "available_fire_trucks": 0, "available_ambulances": 0,
+            "casualties_waiting": 0, "casualties_in_care": 0, "casualties_admitted": 0,
+        })
+        return s
+
+    def sim_block(self) -> dict:
+        return {"paused": self.paused, "speed": self.speed, "speed_index": self.speed_index,
+                "speeds": self.speeds, "engine": ENGINE_NAME}
+
+    def run_start(self) -> dict:
+        return {
+            "type": "run_start", "uid": self.uid, "t": self._ts(), "seed": self.seed,
+            "scenario": self.cfg.get("scenario", ""), "scenario_path": "data/sim/config.json",
+            "godot_version": ENGINE_NAME, "config": self.cfg, "rules_text": "",
+        }
+
+    def burning_positions(self, limit: int = 2000) -> np.ndarray:
+        return np.argwhere(self.fire.state == BURNING)[:limit]

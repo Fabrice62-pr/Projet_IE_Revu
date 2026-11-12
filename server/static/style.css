@@ -335,3 +335,13 @@ body.no-labels .cas-mark .lbl { display: none; }
   .detail { border-left: 0; border-top: 1px solid var(--line); }
   .toasts { right: 16px; bottom: 16px; }
 }
+
+/* Carte réelle (simulation sim/, mode géographique) */
+body:not(.geo) .geo-only { display: none; }
+.leaflet-control-layers { background: rgba(12,17,19,.94); color: var(--text); border: 1px solid var(--line-2) !important; }
+.leaflet-control-layers-toggle { filter: invert(.85); }
+.leaflet-control-layers-separator { border-top-color: var(--line); }
+.leaflet-control-scale-line { background: rgba(12,17,19,.75); color: var(--muted); border-color: var(--muted); }
+.leaflet-control-attribution { background: rgba(12,17,19,.8) !important; color: var(--faint); font-size: 10px; }
+.leaflet-control-attribution a { color: var(--muted); }
+body.geo .map-coords { bottom: 24px; }

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-LIMIT = 700.0   # la carte fait 1200 m de côté, centrée sur l'origine
+LIMIT = 15000.0   # carte Godot : 1200 m de côté ; carte réelle (sim/, Ifrane) : ~22 km, repère centré sur la ville
 
 DRONE_ID = re.compile(r"^[A-Z]{2,5}-\d{1,2}$")
 VICTIM_ID = re.compile(r"^(VICT-\d{1,4}|auto)$")
@@ -138,7 +138,7 @@ def validate(raw) -> tuple[dict, str]:
                 raise CommandError("« paused » doit être vrai ou faux")
             a["paused"] = raw["paused"]
         elif kind == "sim_speed":
-            a["index"] = int(_num(raw.get("index"), 0, 4, "index"))
+            a["index"] = int(_num(raw.get("index"), 0, 7, "index"))   # Godot : 0..4 (x0,5 à x8) ; sim/ : jusqu'à x64
         return a, "simulation"
 
     raise CommandError(f"ordre non autorisé : {kind}")
