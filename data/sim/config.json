@@ -93,6 +93,20 @@
     "circulation": { "voitures": 18 }
   },
 
+  "mavlink": {
+    "exportateur": { "actif": false, "url": "udpout:127.0.0.1:14550", "hz": 4, "copies": [],
+                     "note": "flotte simulée visible dans QGroundControl / Mission Planner (identifiants 1..11 dans l'ordre de la flotte)" },
+    "vehicules": [
+      { "actif": false, "drone": "ECL-1", "url": "udpin:0.0.0.0:14560",
+        "note": "ECL-1 piloté par un autopilote réel (Pixhawk + télémétrie) ou ArduPilot SITL : voir docs/PROTOTYPE.md" }
+    ]
+  },
+
+  "compagnon": [
+    { "actif": false, "drone": "ECL-1", "udp": "127.0.0.1:5600", "remplace_detection": true,
+      "note": "images thermiques simulées envoyées au code embarqué (python -m onboard --source udp:0.0.0.0:5600 ...) qui décide de la détection" }
+  ],
+
   "bridge": {
     "url": "ws://127.0.0.1:8765/sim",
     "telemetry_hz": 1.0,

@@ -162,6 +162,12 @@ bûcherons (chantier sur piste, fuite devant le feu) ; braconniers (coupe illég
 filature, poursuite et interpellation par les gardes et la police, risque de départ de feu) ; circulation.
 Section `civils` de `data/sim/config.json`, 8 nouvelles règles.
 
+Phase 6 : **vers le prototype** (`docs/PROTOTYPE.md`) : la flotte simulée peut être exportée en **MAVLink**
+(visible dans QGroundControl / Mission Planner comme de vrais drones ArduPilot), un drone de la simulation peut être
+piloté par un **vrai autopilote ou ArduPilot SITL**, et le **code embarqué du Raspberry Pi** (`onboard/` : caméra
+thermique MLX90640, détection, géolocalisation, alerte MAVLink) tourne sur le capteur réel ou sur les images de la
+simulation. La détection (`onboard/detection.py`) est le même code dans la simulation et sur le drone.
+
 Repère : celui de Godot (x vers l'Est, z vers le Sud, en mètres), centré sur la ville d'Ifrane ; la
 carte publie la conversion vers latitude / longitude (`meta.geo`), le dashboard s'en sert pour
 afficher la carte réelle (fonds relief hors ligne, topographique, satellite, OSM).

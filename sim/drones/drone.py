@@ -128,6 +128,15 @@ class Drone:
 
     def step(self, dt: float, t: float, weather) -> None:
         self._temp = weather.temperature
+        ext = getattr(self, "external", None)
+        if ext is not None:                           # piloté par un autopilote réel / SITL (sim/mavlink_link.py)
+            self.state = ext.state()
+            if self.state == "IDLE" and self.task and self.task.get("type") == "return":
+                self.task = None
+            self.power_w = 0.0
+            if self.flying:
+                self.flight_s += dt
+            return
         rho = air_density(self.y, weather.temperature)
         wx, wz = weather.wind_vector()
         if self.state in ("IDLE", "TRANSPORT"):

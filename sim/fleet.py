@@ -76,6 +76,13 @@ class Fleet:
         self.plans = self._patrol_plans()
         self.focus: list[str] = []                   # drones regardés dans les dashboards (vidéo)
         self._relay_cache: dict[str, tuple] = {}
+        # code embarqué (onboard/) alimenté par les images simulées : {drone: (adresse, remplace la détection)}
+        self.companions = {c["drone"]: (tuple((c["udp"].rsplit(":", 1)[0], int(c["udp"].rsplit(":", 1)[1]))),
+                                        bool(c.get("remplace_detection", True)))
+                           for c in cfg.get("compagnon", []) if c.get("actif", True) and c.get("drone") in self.by_id}
+        if self.companions:
+            import socket
+            self._udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     # ------------------------------------------------------------- sorties
     def _emitter(self, name: str, data: dict, radio: str | None) -> None:
@@ -185,7 +192,12 @@ class Fleet:
                         c = ((xs[near] - w.x0) / w.cell).astype(int)
                         r = ((zs[near] - w.z0) / w.cell).astype(int)
                         self.known[r, c] = fire.state[r, c]
-                det = cam.detect(img, ground, pos, weather, rng)
+                comp = self.companions.get(d.id)
+                if comp:
+                    from onboard.sources import encode_frame
+                    pitch = d.cam_pitch if d.cam_pitch is not None else (d.task or {}).get("pitch", cam.pitch)
+                    self._udp.sendto(encode_frame(img, {"drone": d.id, "t": round(t, 1), "pitch": round(pitch, 1)}), comp[0])
+                det = None if comp and comp[1] else cam.detect(img, ground, pos, weather, rng)
                 if det:
                     self._report(d, "chaud", det, t)
             sc = self.smoke.get(d.id)

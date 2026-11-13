@@ -42,6 +42,8 @@ class Simulation:
         self.fleet = Fleet(self)
         self.ground = Ground(self)
         self.civil = Civil(self)
+        self.mavlink_exporter = None
+        self.links = []
 
         self.dt = float(cfg.get("dt", 0.5))
         self.speeds = [float(s) for s in cfg.get("speeds", [0.5, 1, 2, 4, 8])]
@@ -59,6 +61,10 @@ class Simulation:
                  f"de {self.world.cell:.0f} m, altitude {self.world.meta['altitude']['min']:.0f} à "
                  f"{self.world.meta['altitude']['max']:.0f} m")
         self.orch = Orchestrator(self)
+        mcfg = self.cfg.get("mavlink", {})
+        if mcfg.get("exportateur", {}).get("actif") or any(v.get("actif", True) for v in mcfg.get("vehicules", [])):
+            from .mavlink_link import setup        # pymavlink n'est nécessaire que si MAVLink est configuré
+            self.links = setup(self)
         self.emit("simulation_started", {"zone": self.world.zone, "seed": self.seed, "engine": ENGINE_NAME})
 
     # ------------------------------------------------------------- sorties
@@ -87,6 +93,13 @@ class Simulation:
     def radio(self, frm: str, to: str, service: str, text: str, priority: str = "normale") -> None:
         self.outbox.append({"type": "radio", "t": self._ts(), "from": frm, "to": to, "service": service,
                             "text": text, "priority": priority})
+        if self.mavlink_exporter is not None:          # message d'un drone : aussi en STATUSTEXT (QGroundControl)
+            self.mavlink_exporter.statustext(frm, text)
+
+    def poll_links(self) -> None:
+        """Liaisons MAVLink : télémétrie émise et ordres reçus (à appeler en temps réel)."""
+        for link in self.links:
+            link.poll()
 
     # ------------------------------------------------------------- évolution
     def step(self) -> None:
@@ -142,7 +155,8 @@ class Simulation:
         if "drone" in a or kind in ("release", "set_camera"):
             msg = self.fleet.command(a, self.t)
             if msg:
-                self.log(msg, "cmd")
+                if not a.get("_quiet"):                # consignes MAVLink en flux continu : sans journal
+                    self.log(msg, "cmd")
                 return
         if kind == "sim_pause":
             self.paused = bool(a.get("paused", not self.paused))

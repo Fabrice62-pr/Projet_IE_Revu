@@ -19,6 +19,7 @@ import numpy as np
 
 from ..world.fire import BURNING, BURNT
 from ..world.terrain import line_of_sight
+from onboard.detection import find_hotspot          # MÊME code de détection que sur le drone réel
 
 SIGMA = 5.670e-8
 T_FLAME, FLAME_FRACTION, T_SMOLDER, T_BURNT = 1100.0, 0.30, 520.0, 328.0   # K ; brûlé : cendres tièdes
@@ -118,12 +119,10 @@ class ThermalCamera:
 
     def detect(self, img, ground, pos, weather, rng, gps_err: float = 2.0):
         """Point chaud dans l'image : position estimée du pixel le plus chaud, ou None."""
-        bg = float(np.median(img))
-        thr = max(bg + 35.0, 90.0)
-        hot = img > thr
-        if not hot.any():
+        hs = find_hotspot(img)
+        if hs is None:
             return None
-        j, i = np.unravel_index(int(np.argmax(img)), img.shape)
+        j, i = hs["row"], hs["col"]
         s = self.sub
         xs, zs, ok = ground
         blk = (slice(j * s, j * s + s), slice(i * s, i * s + s))
@@ -134,9 +133,8 @@ class ThermalCamera:
         err = gps_err + dist * math.radians(1.0)            # attitude ±1° (IMU du contrôleur de vol)
         gx += rng.normal(0, err)
         gz += rng.normal(0, err)
-        conf = min(0.99, 0.6 + (float(img[j, i]) - thr) / 300.0 + 0.05 * int(hot.sum()))
-        return {"x": gx, "z": gz, "temp_c": round(float(img[j, i]), 1), "pixels": int(hot.sum()),
-                "distance_m": round(dist), "precision_m": round(err, 1), "confidence": round(conf, 2)}
+        return {"x": gx, "z": gz, "temp_c": hs["temp_c"], "pixels": hs["pixels"],
+                "distance_m": round(dist), "precision_m": round(err, 1), "confidence": hs["confidence"]}
 
 
 class SmokeCamera:

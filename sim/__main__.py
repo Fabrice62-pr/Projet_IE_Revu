@@ -25,6 +25,7 @@ async def sim_loop(sim: Simulation) -> None:
         now = time.perf_counter()
         real = now - last
         last = now
+        sim.poll_links()                                # MAVLink : en temps réel, même en pause
         if sim.paused:
             continue
         acc += real * sim.speed
