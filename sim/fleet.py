@@ -62,10 +62,13 @@ class Fleet:
                 d._failsafe_s = float(rcfg.get("failsafe_s", 120))
                 d._failsafe_patrol_s = float(rcfg.get("failsafe_patrouille_s", 900))
                 d.base_home = home      # base principale (la base avancée mobile peut la déplacer)
+                d.post = None           # poste de Largueurs (abri automatique), sinon base principale
+                d.reload_on_swap = True # boules rechargées à l'atterrissage (personnel de la base)
                 d.carrier = None
                 d.pending = []          # détections gardées à bord en attendant la liaison
                 self.drones.append(d)
                 slot += 1
+        self.posts = self._place_posts()
         self.by_id = {d.id: d for d in self.drones}
         self.radio = Radio(w, rcfg)
         self.thermal = {d.id: ThermalCamera(d.m.sensors["thermique"]) for d in self.drones if "thermique" in d.m.sensors}
@@ -83,6 +86,45 @@ class Fleet:
         if self.companions:
             import socket
             self._udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    # ------------------------------------------------------------- postes de Largueurs
+    def _place_posts(self) -> list[dict]:
+        """Postes de Largueurs : abris automatiques au bord des routes près des zones à risque
+        (lieux « drone_post » du paquet monde, classés par tools/implantation.py). « flotte.postes_largueurs » :
+        nombre de postes utilisés (les mieux classés) ou liste [{lat, lon, nom}]. Les derniers Largueurs de la
+        composition y sont affectés ; les autres restent à la base (et partent avec la base avancée).
+        Au poste : recharge de la batterie sur place (« poste_recharge_s »), pas de rechargement des boules."""
+        w = self.world
+        spec = self.fcfg.get("postes_largueurs", 0)
+        if isinstance(spec, list):
+            posts = [{"id": f"poste_{k}", "nom": p.get("nom", f"Poste Largueurs {k}"), "lat": p["lat"], "lon": p["lon"],
+                      "portee_m": p.get("portee_m", 1200)} for k, p in enumerate(spec, 1)]
+        else:
+            posts = [p for p in w.places["lieux"] if p["type"] == "drone_post"][:int(spec)]
+        per = int(self.fcfg.get("largueurs_par_poste", 1))
+        recharge = float(self.fcfg.get("poste_recharge_s", 3600))
+        lar = [d for d in self.drones if d.m.role == "largueur"]
+        n = min(len(posts), len(lar) // max(per, 1))
+        out = []
+        for j, p in enumerate(posts[:n]):
+            x, z = w.frame.to_xz(p["lat"], p["lon"])
+            entry = {"id": p["id"], "nom": p["nom"], "x": x, "z": z, "portee_m": p.get("portee_m", 1200),
+                     "station": (x, w.height_at(x, z) + 3.0, z), "drones": []}
+            for k, d in enumerate(lar[len(lar) - (j + 1) * per:len(lar) - j * per]):
+                d.home = d.base_home = (x + 4.0 * k, z)
+                d.x, d.z = d.home
+                d.y = w.height_at(*d.home)
+                d.post = p["id"]
+                d.reload_on_swap = False
+                d.swap_s = recharge
+                entry["drones"].append(d.id)
+            out.append(entry)
+        return out
+
+    def map_places(self) -> list[dict]:
+        """Postes de Largueurs actifs, pour les cartes (rayon d'action en pointillé)."""
+        return [{"kind": "drone_post", "name": f"{p['nom']} ({', '.join(p['drones'])})", "center": [round(p["x"], 1), round(p["z"], 1)],
+                 "radius": 10, "range": p["portee_m"]} for p in self.posts]
 
     # ------------------------------------------------------------- sorties
     def _emitter(self, name: str, data: dict, radio: str | None) -> None:
@@ -148,7 +190,7 @@ class Fleet:
                   "relay": d.m.role == "relais", "gain": d.m.radio_gain,
                   "active": d.flying or d.state == "RELAY_LANDED"} for d in self.drones]
         ground = getattr(self.sim, "ground", None)
-        stations = [("PC", self.station)] + (ground.stations() if ground else [])
+        stations = [("PC", self.station)] + [(p["id"], p["station"]) for p in self.posts] + (ground.stations() if ground else [])
         if self.radio.step(dt, stations, nodes):
             for d in self.drones:
                 ok = self.radio.connected.get(d.id, True)
@@ -257,7 +299,14 @@ class Fleet:
             self._fuse(inc, det)
 
     def _on_hotspot(self, d: Drone, det: dict, t: float) -> None:
-        inc = self._find(det["x"], det["z"], 600)
+        # drone envoyé chercher une alerte imprécise (fumée) : le point chaud trouvé dans sa zone de recherche
+        # est le foyer de CETTE alerte, même loin de la position estimée
+        mine = self.incident((d.task or {}).get("incident"))
+        if mine is not None and mine["status"] not in CLOSED and \
+                math.hypot(mine["x"] - det["x"], mine["z"] - det["z"]) <= max(1000.0, 2.0 * mine["precision"]):
+            inc = mine
+        else:
+            inc = self._find(det["x"], det["z"], 600)
         y = round(self.world.height_at(det["x"], det["z"]), 1)
         pos = [round(det["x"], 1), y, round(det["z"], 1)]
         if inc is None:
@@ -425,7 +474,17 @@ class Fleet:
             if math.hypot(d.task["target"][0] - inc["x"], d.task["target"][1] - inc["z"]) > 40 or \
                     d.task.get("searching") != (not inc["confirmed"]):
                 d.task.update(self.observe_task(inc, d))
-        if obs and inc["on_scene_t"] is None and any(math.hypot(d.x - inc["x"], d.z - inc["z"]) < 500 for d in obs):
+        # Largueur en reconnaissance (caméra verticale, champ étroit) : orbites successives de 30, 90, 150 m...
+        # autour du point signalé, jusqu'à la précision de l'alerte (balayage d'environ 60 m par tour)
+        for d in obs:
+            task = d.task or {}
+            if d.m.role == "largueur" and task.get("type") == "observe" and task.get("searching"):
+                t0 = task.setdefault("_t0", t)
+                rings = int((max(90.0, min(400.0, inc["precision"])) - 30.0) // 60.0) + 1
+                task["radius"] = 30.0 + 60.0 * (int((t - t0) // 75.0) % rings)
+        # sur zone, pour la levée d'alerte : seulement les observateurs à grand champ (pas les Largueurs)
+        wide = [d for d in obs if d.m.role != "largueur"]
+        if wide and inc["on_scene_t"] is None and any(math.hypot(d.x - inc["x"], d.z - inc["z"]) < 500 for d in wide):
             inc["on_scene_t"] = t
 
         if not inc["confirmed"]:
@@ -443,6 +502,14 @@ class Fleet:
                 st = "attaque" if drops else "confirme"
                 changed |= st != inc["status"]
                 inc["status"] = st
+            # Largueur parti en reconnaissance sur une alerte non confirmée : il attaque dès que le foyer est confirmé
+            if inc["status"] != "etabli":
+                for d in obs:
+                    if d.m.role == "largueur" and d.payload > 0 and (d.task or {}).get("type") == "observe":
+                        d.assign(self.drop_task(inc, d), t)
+                        self._say(d.id, f"foyer de {inc['id']} confirmé : attaque ({d.payload} boule(s)).")
+                        drops.append(d)
+                inc["droppers"] = [d.id for d in drops]
             # cibles de largage : cellule connue en feu la plus proche (visée tactique, à bord)
             for d in drops:
                 # les règles déclenchées ci-dessus (fire_established...) ont pu changer la tâche du drone
@@ -483,9 +550,11 @@ class Fleet:
             "latlon": self._latlon(inc["x"], inc["z"]), "precision_m": inc["precision"],
             "distance_km": round(math.hypot(inc["x"] - self.base[0], inc["z"] - self.base[1]) / 1000, 1),
             "age_s": round(t - inc["t"]), "source": inc["source"],
-            "observers": len(self.assigned(inc, "observe")), "droppers": len(self.assigned(inc, "drop")),
+            "observers": sum(1 for d in self.assigned(inc, "observe") if d.m.role != "largueur"),
+            "droppers": len(self.assigned(inc, "drop")),
             "relays": len(self.assigned(inc, "relay")), "unlinked": len(unlinked),
             "unlinked_drone": unlinked[0] if unlinked else None,
+            "largueurs_engages": sum(1 for d in assigned if d.m.role == "largueur"),
             # Largueurs disponibles capables d'aller sur ce feu (2 min 30 sur zone) et de revenir à leur base
             "largueurs_a_portee": sum(1 for d in self.drones if d.m.role == "largueur" and d.available
                                       and self.can_reach(d, inc["x"], inc["z"], 150.0)),
@@ -514,6 +583,11 @@ class Fleet:
         else:
             radius, agl = 90.0, 80.0
         pitch = -math.degrees(math.atan2(agl, radius))
+        if d.m.role == "largueur":
+            # caméra thermique fixe, verticale (visée des points chauds) : orbite serrée au-dessus du point signalé,
+            # champ au sol d'environ 100 x 60 m à 100 m de hauteur
+            radius = min(200.0, max(30.0, 0.3 * inc["precision"])) if searching else 40.0
+            agl, pitch = 100.0, -90.0
         return {"type": "observe", "target": (inc["x"], inc["z"]), "radius": radius, "incident": inc["id"],
                 "agl": agl, "pitch": pitch, "searching": searching}
 

@@ -182,9 +182,25 @@ le départ de feu et sa propagation sont les mêmes dans toutes les variantes ta
 un écart entre variantes vient alors des moyens, pas d'un autre tirage du feu.
 
 Doctrine Largueurs : rayon d'action d'environ 1 km l'été à Ifrane (6,2 kg, air à 0,94 kg/m³, voir
-[docs/DRONES.md](docs/DRONES.md)) et boules efficaces seulement sur un foyer de quelques minutes. Un feu signalé hors de
-portée déclenche donc le **départ réflexe** de la base avancée dès le premier signalement, sans attendre la
-confirmation ; la levée de l'alerte la rappelle (seulement celle de cet incident).
+[docs/DRONES.md](docs/DRONES.md)) et boules efficaces seulement sur un foyer de quelques minutes. D'où :
+
+- **Carte du risque de départ de feu** (`sim/world/risk.py`) : hypothèse « feux d'origine humaine » = densité de
+  routes, pistes et sentiers, sites de visiteurs et lisière des villes, multipliée par la sensibilité de la forêt
+  (végétation enclavée dans les villes exclue). Les départs de feu « random » de la simulation sont tirés selon
+  cette carte (`fire.allumage_selon_risque`, `false` = uniforme). À remplacer par l'historique des feux s'il est
+  disponible.
+- **Postes de Largueurs** (`tools/implantation.py ifrane --write`) : abris automatiques au bord des voies (abri,
+  chargeur, panneau solaire, passerelle LoRa / 4G, environ 450 €), placés pour couvrir le plus de risque possible
+  dans un rayon de 1,2 km ; 6 postes couvrent environ 35 % du risque de la zone surveillée, 12 postes environ 51 %.
+  `flotte.postes_largueurs` = nombre de postes utilisés (les mieux classés) ; un Largueur par poste, recharge
+  en 1 h, boules rechargées à la main par les gardes. Les autres Largueurs restent à la base (base avancée).
+- **Décollage réflexe** : une alerte non confirmée à portée d'un Largueur le fait décoller aussitôt ; il cherche
+  le foyer en orbites croissantes (caméra thermique verticale) et attaque dès que le feu est confirmé.
+- **Départ réflexe de la base avancée** pour un feu signalé hors de portée de tout Largueur, sans attendre la
+  confirmation ; la levée de l'alerte la rappelle (seulement celle de cet incident).
+- **Caserne** : position réelle inconnue ; placée par `tools/implantation.py` au point d'Ifrane qui minimise le
+  temps de route moyen d'un camion vers les zones à risque (10,4 min ; tout le centre d'Ifrane est équivalent, et
+  aucun site hors de la ville ne fait mieux). Marquée « à vérifier ».
 
 Repère : celui de Godot (x vers l'Est, z vers le Sud, en mètres), centré sur la ville d'Ifrane ; la
 carte publie la conversion vers latitude / longitude (`meta.geo`), le dashboard s'en sert pour

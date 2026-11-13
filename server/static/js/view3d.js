@@ -159,7 +159,8 @@ function addPlaces() {
     const y = groundAt(x, z);
     placeEntities.push(viewer.entities.add({
       position: cart(x, y + (p.kind === "base" ? 12 : 4), z),
-      point: { pixelSize: p.kind === "base" ? 9 : 6, color: Cesium.Color.fromCssColorString(p.kind === "base" ? "#44c2d8" : "#d8d0bd"),
+      point: { pixelSize: p.kind === "base" ? 9 : 6,
+        color: Cesium.Color.fromCssColorString(p.kind === "base" || p.kind === "drone_post" ? "#44c2d8" : "#d8d0bd"),
         outlineColor: Cesium.Color.BLACK, outlineWidth: 1, disableDepthTestDistance: 3000 },
       label: { text: p.name, font: "12px Segoe UI, sans-serif", fillColor: Cesium.Color.WHITE, showBackground: true,
         backgroundColor: Cesium.Color.fromCssColorString("rgba(12,17,19,.75)"), pixelOffset: new Cesium.Cartesian2(0, -18),

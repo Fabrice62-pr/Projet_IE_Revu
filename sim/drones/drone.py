@@ -85,8 +85,8 @@ class Drone:
 
     @property
     def available(self) -> bool:
-        """Disponible pour une nouvelle mission (au sol, batterie pleine, ou en patrouille)."""
-        return not self.manual and self.state == "IDLE"
+        """Disponible pour une nouvelle mission (au sol, batterie pleine, ou en patrouille ; avec sa charge utile)."""
+        return not self.manual and self.state == "IDLE" and (not self.m.payload or self.payload > 0)
 
     @property
     def mass(self) -> float:
@@ -148,7 +148,8 @@ class Drone:
             if self.timer <= 0:
                 self.capacity = self.m.energy_wh * cold_factor(weather.temperature)
                 self.energy = self.capacity
-                self.payload = self.m.payload_count
+                if getattr(self, "reload_on_swap", True):   # poste automatique : pas de rechargement des boules
+                    self.payload = self.m.payload_count
                 self.failsafe = None
                 if self.task and self.task.get("type") != "return":     # ordre reçu pendant l'échange
                     self.state = "STARTING"

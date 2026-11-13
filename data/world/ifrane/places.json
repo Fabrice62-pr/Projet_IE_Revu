@@ -20,10 +20,10 @@
       "id": "caserne",
       "nom": "Protection civile d'Ifrane",
       "type": "fire_station",
-      "lat": 33.527605,
-      "lon": -5.104178,
-      "source": "provisoire",
-      "alt": 1632.9,
+      "lat": 33.526263,
+      "lon": -5.104089,
+      "source": "calcul",
+      "alt": 1639.1,
       "a_verifier": true
     },
     {
@@ -80,6 +80,138 @@
       "nom_osm": "Aéroport d'Ifrane",
       "alt": 1657.6,
       "a_verifier": false
+    },
+    {
+      "id": "poste_largueur_1",
+      "nom": "Poste Largueurs 1",
+      "type": "drone_post",
+      "lat": 33.476534,
+      "lon": -5.141159,
+      "source": "calcul",
+      "alt": 1671.0,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_2",
+      "nom": "Poste Largueurs 2",
+      "type": "drone_post",
+      "lat": 33.522786,
+      "lon": -5.104338,
+      "source": "calcul",
+      "alt": 1693.9,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_3",
+      "nom": "Poste Largueurs 3",
+      "type": "drone_post",
+      "lat": 33.543072,
+      "lon": -5.104338,
+      "source": "calcul",
+      "alt": 1654.8,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_4",
+      "nom": "Poste Largueurs 4",
+      "type": "drone_post",
+      "lat": 33.504123,
+      "lon": -5.11209,
+      "source": "calcul",
+      "alt": 1692.8,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_5",
+      "nom": "Poste Largueurs 5",
+      "type": "drone_post",
+      "lat": 33.4741,
+      "lon": -5.161507,
+      "source": "calcul",
+      "alt": 1646.3,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_6",
+      "nom": "Poste Largueurs 6",
+      "type": "drone_post",
+      "lat": 33.564981,
+      "lon": -5.129531,
+      "source": "calcul",
+      "alt": 1505.4,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_7",
+      "nom": "Poste Largueurs 7",
+      "type": "drone_post",
+      "lat": 33.492763,
+      "lon": -5.132438,
+      "source": "calcul",
+      "alt": 1735.1,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_8",
+      "nom": "Poste Largueurs 8",
+      "type": "drone_post",
+      "lat": 33.474911,
+      "lon": -5.035542,
+      "source": "calcul",
+      "alt": 1800.4,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_9",
+      "nom": "Poste Largueurs 9",
+      "type": "drone_post",
+      "lat": 33.492763,
+      "lon": -5.155694,
+      "source": "calcul",
+      "alt": 1669.8,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_10",
+      "nom": "Poste Largueurs 10",
+      "type": "drone_post",
+      "lat": 33.51386,
+      "lon": -5.008411,
+      "source": "calcul",
+      "alt": 1788.6,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_11",
+      "nom": "Poste Largueurs 11",
+      "type": "drone_post",
+      "lat": 33.534146,
+      "lon": -5.146973,
+      "source": "calcul",
+      "alt": 1691.2,
+      "a_verifier": false,
+      "portee_m": 1200
+    },
+    {
+      "id": "poste_largueur_12",
+      "nom": "Poste Largueurs 12",
+      "type": "drone_post",
+      "lat": 33.548752,
+      "lon": -5.036511,
+      "source": "calcul",
+      "alt": 1728.0,
+      "a_verifier": false,
+      "portee_m": 1200
     }
   ],
   "points_eau": [

@@ -235,6 +235,7 @@ export class MapView {
     const style = {
       base: ["#44c2d8", 0.08], fire_station: ["#ef5050", 0.25], hospital: ["#f2f2f2", 0.18], police: ["#4a8ff7", 0.25],
       rangers: ["#4fb35d", 0.25], sawmill: ["#c9944f", 0.2], basin: ["#4aa8e8", 0], lake: ["#4aa8e8", 0],
+      drone_post: ["#44c2d8", 0.5],
     }[p.kind] || ["#9aa19c", 0.1];
     const opts = { renderer: this.vector, color: style[0], weight: 1.4, fillColor: style[0], fillOpacity: style[1], interactive: false };
     if (p.kind === "park") {
@@ -247,7 +248,10 @@ export class MapView {
       L.rectangle(rect(p.rect), opts).addTo(this.base);
       label(ll(p.rect[0] + p.rect[2] / 2, p.rect[1] + p.rect[3] + 7), p.name);
     } else if (p.center) {
-      if (p.kind === "base") L.circle(ll(...p.center), { ...opts, radius: p.radius }).addTo(this.base);
+      if (p.kind === "base" || p.kind === "drone_post") L.circle(ll(...p.center), { ...opts, radius: p.radius }).addTo(this.base);
+      if (p.kind === "drone_post" && p.range) {        // rayon d'action du Largueur du poste
+        L.circle(ll(...p.center), { ...opts, radius: p.range, weight: 1, dashArray: "4 5", fillOpacity: 0.03 }).addTo(this.base);
+      }
       label(ll(p.center[0], p.center[1] + (p.radius || 0) + 9), p.name);
     }
   }

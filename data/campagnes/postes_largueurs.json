@@ -1,0 +1,28 @@
+{
+  "nom": "Postes de Largueurs",
+  "description": "Un départ de feu en forêt à T+10 min, juillet, chergui à 6 m/s ; lieu tiré selon la carte du risque (sim/world/risk.py), sauf variantes « départs uniformes ». Compare des Largueurs tous à la base drones et des Largueurs répartis dans des postes automatiques près des zones à risque (tools/implantation.py).",
+  "duree_min": 90,
+  "graines": [1, 2, 3, 4, 5, 6, 7, 8],
+  "scenario": [ { "t": 600, "action": { "type": "ignite", "position": "random" } } ],
+  "commun": { "civils.braconniers.actifs": false },
+  "variantes": [
+    { "nom": "Sans postes",
+      "description": "3 Largueurs à la base drones (base avancée pour les feux lointains)",
+      "modifs": { "flotte.postes_largueurs": 0,
+                  "flotte.composition": { "sentinelle": 2, "eclaireur": 4, "relais": 2, "largueur": 3 } } },
+    { "nom": "6 postes",
+      "description": "6 postes à 1 Largueur (35 % du risque à moins de 1,2 km) + 2 Largueurs à la base",
+      "modifs": {} },
+    { "nom": "12 postes",
+      "description": "12 postes à 1 Largueur (51 % du risque) + 2 Largueurs à la base",
+      "modifs": { "flotte.postes_largueurs": 12,
+                  "flotte.composition": { "sentinelle": 2, "eclaireur": 4, "relais": 2, "largueur": 14 } } },
+    { "nom": "Sans postes, départs uniformes",
+      "description": "Comme « Sans postes », départs de feu tirés uniformément dans la forêt",
+      "modifs": { "flotte.postes_largueurs": 0, "fire.allumage_selon_risque": false,
+                  "flotte.composition": { "sentinelle": 2, "eclaireur": 4, "relais": 2, "largueur": 3 } } },
+    { "nom": "6 postes, départs uniformes",
+      "description": "Comme « 6 postes », départs de feu tirés uniformément (robustesse à la carte du risque)",
+      "modifs": { "fire.allumage_selon_risque": false } }
+  ]
+}

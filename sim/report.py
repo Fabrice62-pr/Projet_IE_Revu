@@ -104,7 +104,7 @@ class Bilan:
         cas = sim.civil.casualties
         adm = [(cc["t_done"] - cc["t_injured"]) / 60 for cc in cas if cc["status"] == "admis" and "t_done" in cc]
         poach = sum(1 for _ in range(self.sim.civil._next_id["BRA"] - 1))
-        cost = sum(d.m.cost for d in drones)
+        cost = sum(d.m.cost for d in drones) + len(sim.fleet.posts) * float(sim.fleet.fcfg.get("poste_cout_eur", 450))
         ind = {
             "delai_alerte_min": med(alert),
             "delai_confirmation_min": med(conf),

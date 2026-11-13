@@ -457,7 +457,9 @@ def build_places(zone: dict, layers: dict, g: dict, s: Sampler) -> dict:
     for spec in specs:
         e = resolved[spec["id"]]
         e.update(lat=round(e["lat"], 6), lon=round(e["lon"], 6), alt=s.alt(e["lat"], e["lon"]),
-                 a_verifier=e["source"] == "provisoire")
+                 a_verifier=e["source"] == "provisoire" or bool(spec.get("a_verifier")))
+        if "portee_m" in spec:                 # postes de Largueurs (tools/implantation.py)
+            e["portee_m"] = spec["portee_m"]
         lieux.append(e)
 
     points_eau = []

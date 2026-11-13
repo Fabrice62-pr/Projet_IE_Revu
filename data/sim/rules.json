@@ -148,6 +148,48 @@
       ]
     },
     {
+      "name": "Alerte à portée d'un Largueur : décollage réflexe, reconnaissance thermique puis attaque",
+      "on": "incident_update",
+      "conditions": [
+        {
+          "field": "event.confirmed",
+          "op": "==",
+          "value": false
+        },
+        {
+          "field": "event.largueurs_engages",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "event.largueurs_a_portee",
+          "op": ">",
+          "value": 0
+        }
+      ],
+      "actions": [
+        {
+          "type": "observe",
+          "drone": "available:largueur",
+          "count": 1,
+          "reach": true,
+          "loiter_s": 240,
+          "target": "event.position"
+        },
+        {
+          "type": "radio",
+          "text": "{assigned} décolle vers {incident} sans attendre la confirmation : reconnaissance thermique, attaque dès que le foyer est confirmé.",
+          "conditions": [
+            {
+              "field": "event.assigned_count",
+              "op": ">",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Feu confirmé : journal",
       "on": "fire_detected",
       "actions": [

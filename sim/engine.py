@@ -225,7 +225,9 @@ class Simulation:
 
     def _ignite(self, pos, source: str) -> None:
         if pos == "random":
-            rc = self.fire.random_forest_cell(float(self.cfg.get("fire", {}).get("random_ignition_max_km", 7)) * 1000)
+            fc = self.cfg.get("fire", {})
+            weights = self.world.risk if fc.get("allumage_selon_risque", True) else None   # sim/world/risk.py
+            rc = self.fire.random_forest_cell(float(fc.get("random_ignition_max_km", 7)) * 1000, weights)
             if rc is None:
                 self.log("Aucune cellule de forêt disponible pour un départ de feu", "warn")
                 return

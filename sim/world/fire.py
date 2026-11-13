@@ -94,16 +94,21 @@ class Fire:
         self.burning_count += 1
         return best
 
-    def random_forest_cell(self, max_dist_m: float) -> tuple[int, int] | None:
-        """Cellule de forêt (claire ou dense) tirée au hasard à moins de max_dist_m de l'origine."""
+    def random_forest_cell(self, max_dist_m: float, weights: np.ndarray | None = None) -> tuple[int, int] | None:
+        """Cellule de forêt (claire ou dense) tirée au hasard à moins de max_dist_m de l'origine ;
+        uniformément, ou selon `weights` (carte du risque de départ de feu)."""
         r0, c0 = self.world.rc(0.0, 0.0)
         rad = int(max_dist_m / self.cell)
-        sub = self.fuel[max(r0 - rad, 0):r0 + rad, max(c0 - rad, 0):c0 + rad]
-        rr, cc = np.nonzero((sub >= 4) & (self.state[max(r0 - rad, 0):r0 + rad, max(c0 - rad, 0):c0 + rad] == FUEL))
+        win = (slice(max(r0 - rad, 0), r0 + rad), slice(max(c0 - rad, 0), c0 + rad))
+        rr, cc = np.nonzero((self.fuel[win] >= 4) & (self.state[win] == FUEL))
         if not len(rr):
             return None
-        i = int(self.rng.integers(len(rr)))
-        return int(rr[i]) + max(r0 - rad, 0), int(cc[i]) + max(c0 - rad, 0)
+        if weights is None:
+            i = int(self.rng.integers(len(rr)))
+        else:
+            p = weights[win][rr, cc].astype(np.float64)
+            i = int(self.rng.choice(len(rr), p=p / p.sum())) if p.sum() > 0 else int(self.rng.integers(len(rr)))
+        return int(rr[i]) + win[0].start, int(cc[i]) + win[1].start
 
     # ------------------------------------------------------------- évolution
     def step(self, dts: float, weather, speed: float = 1.0) -> list[tuple[int, int]]:

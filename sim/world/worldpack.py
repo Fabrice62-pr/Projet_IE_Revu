@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -66,6 +67,12 @@ class World:
         bot = d[r0 + 1, c0] * (1 - tx) + d[r0 + 1, c0 + 1] * tx
         return float(top * (1 - tz) + bot * tz)
 
+    @cached_property
+    def risk(self) -> np.ndarray:
+        """Risque relatif de départ de feu par cellule (sim/world/risk.py ; somme 1 sur la forêt)."""
+        from .risk import risk_map
+        return risk_map(self)[0]
+
     def place(self, pid: str) -> dict | None:
         return next((p for p in self.places["lieux"] if p["id"] == pid), None)
 
@@ -74,6 +81,8 @@ class World:
         f = self.frame
         places = []
         for p in self.places["lieux"]:
+            if p["type"] == "drone_post":          # postes de Largueurs : seulement les actifs (Fleet.map_places)
+                continue
             x, z = f.to_xz(p["lat"], p["lon"])
             e = {"kind": PLACE_KIND.get(p["type"], p["type"]), "name": p["nom"], "center": [round(x, 1), round(z, 1)]}
             if p["type"] == "drone_base":

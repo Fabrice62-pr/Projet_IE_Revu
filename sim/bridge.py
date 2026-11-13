@@ -49,6 +49,7 @@ class Bridge:
             t0 = time.perf_counter()
             meta = self.sim.world.map_meta(self.sim.seed)
             meta["places"] += self.sim.civil.map_places()     # sites de visiteurs (parcs de loisirs)
+            meta["places"] += self.sim.fleet.map_places()     # postes de Largueurs actifs
             meta["build_ms"] = round((time.perf_counter() - t0) * 1000)
             png = base64.b64encode(self.sim.world.relief_png()).decode("ascii")
             self._map_msg = json.dumps({"type": "map", "seed": self.sim.seed, "png": png, "meta": meta})

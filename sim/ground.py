@@ -409,7 +409,8 @@ class Ground:
         fleet = self.sim.fleet
         load = []
         for role, n in c.get("capacite", {"eclaireur": 2, "largueur": 2}).items():
-            cands = [d for d in fleet.drones if d.m.role == role and d.available and d.home == d.base_home]
+            cands = [d for d in fleet.drones if d.m.role == role and d.available and d.home == d.base_home
+                     and getattr(d, "post", None) is None]
             load += cands[:int(n)]
         if not load:
             return None
