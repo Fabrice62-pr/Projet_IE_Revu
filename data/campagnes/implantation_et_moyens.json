@@ -17,6 +17,6 @@
       "modifs": { "services.base_avancee.vehicules": 0 } },
     { "nom": "6 Éclaireurs",
       "description": "Deux Éclaireurs de plus (+1 310 €)",
-      "modifs": { "flotte.composition": { "sentinelle": 2, "eclaireur": 6, "relais": 2, "largueur": 8 } } }
+      "modifs": { "flotte.composition": { "sentinelle": 3, "eclaireur": 6, "relais": 2, "largueur": 8 } } }
   ]
 }

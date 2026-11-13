@@ -44,13 +44,18 @@
   "known_fire_note": "« drones » : le PC ne connaît du feu que ce que les caméras thermiques ont vu ; « verite » : tout",
 
   "flotte": {
-    "composition": { "sentinelle": 2, "eclaireur": 4, "relais": 2, "largueur": 8 },
+    "composition": { "sentinelle": 3, "eclaireur": 4, "relais": 2, "largueur": 8 },
     "mat_station_m": 10,
     "echange_batterie_s": 120,
     "postes_largueurs": 6,
     "largueurs_par_poste": 1,
     "poste_recharge_s": 3600,
     "poste_cout_eur": 450,
+    "patrouille": "risque",
+    "patrouille_rayon_km": 11,
+    "patrouille_vue_km": 2.5,
+    "patrouille_points": 4,
+    "patrouille_boucle_max_km": 40,
     "note": "modèles : data/drones/*.json ; base : lieu « base_drones » du paquet monde ; postes de Largueurs : lieux « drone_post » (tools/implantation.py), les mieux classés d'abord, un Largueur par poste (les derniers de la composition), les autres à la base ; poste = abri, chargeur, panneau solaire, passerelle LoRa / 4G (450 €), recharge en 1 h, boules rechargées à la main"
   },
 

@@ -194,6 +194,13 @@ Doctrine Largueurs : rayon d'action d'environ 1 km l'été à Ifrane (6,2 kg, ai
   dans un rayon de 1,2 km ; 6 postes couvrent environ 35 % du risque de la zone surveillée, 12 postes environ 51 %.
   `flotte.postes_largueurs` = nombre de postes utilisés (les mieux classés) ; un Largueur par poste, recharge
   en 1 h, boules rechargées à la main par les gardes. Les autres Largueurs restent à la base (base avancée).
+- **Circuits de patrouille des Sentinelles** (`flotte.patrouille` : `risque` par défaut, `secteurs` = ancien
+  éventail autour de la base) : points de passage choisis pour couvrir le plus de risque à moins de 2,5 km,
+  répartis entre les Sentinelles par secteurs de risque égal, boucles ordonnées au plus court et limitées à 40 km
+  (autonomie d'été), dans un rayon de 11 km autour de la base. Flotte par défaut : **3 Sentinelles** sur ces
+  circuits. Campagnes « Patrouilles » (12 graines, 6 postes) : alerte médiane 9,3 min avec l'ancien plan à
+  2 Sentinelles, 4,1 min avec 3 Sentinelles en secteurs, 1,5 min avec 3 Sentinelles sur les circuits du risque
+  (1,6 min si les départs de feu sont uniformes) ; 3 feux éteints sur 12 au lieu de 1.
 - **Décollage réflexe** : une alerte non confirmée à portée d'un Largueur le fait décoller aussitôt ; il cherche
   le foyer en orbites croissantes (caméra thermique verticale) et attaque dès que le feu est confirmé.
 - **Départ réflexe de la base avancée** pour un feu signalé hors de portée de tout Largueur, sans attendre la

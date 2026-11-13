@@ -1,0 +1,17 @@
+{
+  "nom": "Patrouilles : 3 Sentinelles",
+  "description": "Complément de « Patrouilles des Sentinelles » (mêmes graines et scénario, 6 postes de Largueurs) : le gain vient-il de la troisième Sentinelle ou des circuits du risque ? Et les circuits du risque restent-ils bons si les départs de feu sont uniformes ?",
+  "duree_min": 90,
+  "graines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  "scenario": [ { "t": 600, "action": { "type": "ignite", "position": "random" } } ],
+  "commun": { "civils.braconniers.actifs": false,
+              "flotte.composition": { "sentinelle": 3, "eclaireur": 4, "relais": 2, "largueur": 8 } },
+  "variantes": [
+    { "nom": "Secteurs, 3 Sentinelles",
+      "description": "Ancien plan en éventail, trois secteurs",
+      "modifs": { "flotte.patrouille": "secteurs" } },
+    { "nom": "Circuits du risque, 3 Sentinelles, départs uniformes",
+      "description": "Circuits du risque ; départs de feu tirés uniformément",
+      "modifs": { "fire.allumage_selon_risque": false } }
+  ]
+}

@@ -146,6 +146,78 @@ class Fleet:
 
     # ------------------------------------------------------------- plans de patrouille
     def _patrol_plans(self) -> list[list[tuple[float, float]]]:
+        """Circuits des Sentinelles : « risque » (par défaut) ou « secteurs » (ancien plan, éventail autour de la base)."""
+        if self.fcfg.get("patrouille", "risque") == "risque":
+            plans = self._patrol_plans_risk()
+            if plans:
+                return plans
+        return self._patrol_plans_sectors()
+
+    def _patrol_plans_risk(self) -> list[list[tuple[float, float]]]:
+        """Circuits au-dessus des zones à risque (sim/world/risk.py) : points de passage choisis pour couvrir le plus
+        de risque à moins de « patrouille_vue_km » (fumée vue de près, relief moins gênant), répartis entre les
+        Sentinelles par secteurs angulaires de risque égal, chaque boucle ordonnée au plus court et limitée par
+        l'autonomie (« patrouille_boucle_max_km », transit depuis la base compris)."""
+        import itertools
+        w = self.world
+        sent = [d for d in self.drones if d.m.role == "sentinelle"]
+        n = max(1, len(sent))
+        bx, bz = self.base
+        rmax = float(self.fcfg.get("patrouille_rayon_km", 11.0)) * 1000
+        view = float(self.fcfg.get("patrouille_vue_km", 2.5)) * 1000
+        per = int(self.fcfg.get("patrouille_points", 4))
+        lmax = float(self.fcfg.get("patrouille_boucle_max_km", 40.0)) * 1000
+        b = max(1, int(500 / w.cell))                                # blocs de 500 m
+        R, C = w.rows // b, w.cols // b
+        risk = w.risk[:R * b, :C * b].reshape(R, b, C, b).sum(axis=(1, 3)).astype(np.float64)
+        cy, cx = np.mgrid[0:R, 0:C]
+        X, Z = w.x0 + (cx + 0.5) * b * w.cell, w.z0 + (cy + 0.5) * b * w.cell
+        risk[np.hypot(X - bx, Z - bz) > rmax] = 0.0
+        m = 700.0
+        inside = (X > w.x0 + m) & (X < w.x1 - m) & (Z > w.z0 + m) & (Z < w.z1 - m) & (np.hypot(X - bx, Z - bz) <= rmax)
+        k = int(view // (b * w.cell))
+        yy, xx = np.mgrid[-k:k + 1, -k:k + 1]
+        ker = (np.hypot(xx, yy) * b * w.cell <= view).astype(np.float64)
+        pts, rem = [], risk.copy()
+        for _ in range(per * n):
+            pad = np.pad(rem, k)
+            cov = sum(ker[i, j] * pad[i:i + R, j:j + C] for i in range(2 * k + 1) for j in range(2 * k + 1) if ker[i, j])
+            cov[~inside] = -1
+            i = int(np.argmax(cov))
+            if cov.flat[i] <= 0:
+                break
+            x, z = float(X.flat[i]), float(Z.flat[i])
+            pts.append((x, z, float(cov.flat[i])))
+            rem[np.hypot(X - x, Z - z) <= view] = 0.0
+        if len(pts) < n:
+            return []
+        # secteurs angulaires autour de la base, de risque à peu près égal
+        pts.sort(key=lambda p: math.atan2(p[1] - bz, p[0] - bx))
+        tot = sum(p[2] for p in pts)
+        groups, cur, acc = [], [], 0.0
+        for p in pts:
+            cur.append(p)
+            acc += p[2]
+            if acc >= tot * (len(groups) + 1) / n and len(groups) < n - 1:
+                groups.append(cur)
+                cur = []
+        groups.append(cur)
+        plans = []
+        for g in groups:
+            g = [(x, z) for x, z, _ in g] or [(bx, bz)]
+            def length(order, g=g):
+                loop = [g[i] for i in order]
+                return (math.hypot(loop[0][0] - bx, loop[0][1] - bz)
+                        + sum(math.hypot(a[0] - c[0], a[1] - c[1]) for a, c in zip(loop, loop[1:] + loop[:1])))
+            while True:
+                best = min(itertools.permutations(range(len(g))), key=length)
+                if length(best) <= lmax or len(g) <= 1:
+                    break
+                g = g[:-1]                                           # boucle trop longue : un point de moins
+            plans.append([g[i] for i in best])
+        return plans
+
+    def _patrol_plans_sectors(self) -> list[list[tuple[float, float]]]:
         w = self.world
         sent = [d for d in self.drones if d.m.role == "sentinelle"]
         n = max(1, len(sent))

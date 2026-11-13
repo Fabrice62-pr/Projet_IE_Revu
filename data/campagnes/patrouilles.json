@@ -1,0 +1,26 @@
+{
+  "nom": "Patrouilles des Sentinelles",
+  "description": "Un départ de feu en forêt à T+10 min, juillet, chergui à 6 m/s ; 6 postes de Largueurs. Compare l'ancien plan de patrouille (deux secteurs en éventail autour de la base) et des circuits au-dessus des zones à risque, avec 2 ou 3 Sentinelles ; départs de feu tirés selon la carte du risque, ou uniformément (robustesse).",
+  "duree_min": 90,
+  "graines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  "scenario": [ { "t": 600, "action": { "type": "ignite", "position": "random" } } ],
+  "commun": { "civils.braconniers.actifs": false,
+              "flotte.composition": { "sentinelle": 2, "eclaireur": 4, "relais": 2, "largueur": 8 } },
+  "variantes": [
+    { "nom": "Secteurs (ancien plan)",
+      "description": "Deux secteurs en éventail autour de la base, orientés vers la masse forestière",
+      "modifs": { "flotte.patrouille": "secteurs" } },
+    { "nom": "Circuits du risque",
+      "description": "Deux circuits au-dessus des zones à risque (sim/world/risk.py)",
+      "modifs": {} },
+    { "nom": "Circuits du risque, 3 Sentinelles",
+      "description": "Trois circuits plus courts (+540 €)",
+      "modifs": { "flotte.composition": { "sentinelle": 3, "eclaireur": 4, "relais": 2, "largueur": 8 } } },
+    { "nom": "Secteurs, départs uniformes",
+      "description": "Ancien plan ; départs de feu tirés uniformément dans la forêt",
+      "modifs": { "flotte.patrouille": "secteurs", "fire.allumage_selon_risque": false } },
+    { "nom": "Circuits du risque, départs uniformes",
+      "description": "Circuits du risque ; départs de feu tirés uniformément (le plan ne doit pas trop perdre ailleurs)",
+      "modifs": { "fire.allumage_selon_risque": false } }
+  ]
+}
