@@ -13,6 +13,7 @@ from .fleet import Fleet
 from .civil import Civil
 from .ground import Ground
 from .orchestrator import Orchestrator
+from .report import Bilan
 from .world.fire import BURNING, Fire
 from .world.weather import PRECIP, Weather
 from .world.worldpack import ROOT, World
@@ -37,7 +38,9 @@ class Simulation:
         self.world = World(cfg.get("zone", "ifrane"))
         f = self.world.frame
         self.weather = Weather(cfg.get("weather", {}), cfg.get("clock", {}), f.lat0, f.lon0, self.rng)
-        self.fire = Fire(self.world, cfg.get("fire", {}), self.nrng)
+        # flux aléatoire propre au feu : à graine égale, le feu ne dépend pas des tirages de la flotte
+        # (comparaison de variantes à nombres aléatoires communs)
+        self.fire = Fire(self.world, cfg.get("fire", {}), np.random.default_rng([self.seed, 1]))
         self.orch = None
         self.fleet = Fleet(self)
         self.ground = Ground(self)
@@ -52,6 +55,7 @@ class Simulation:
         self.t = 0.0
         self.uid = f"{int(time.time())}-{self.seed}-{random.randrange(10**6)}"
         self.outbox: list[dict] = []          # événements, journal, radio : vidés par le pont
+        self.bilan = Bilan(self)              # indicateurs de la simulation (sim/report.py)
         self._last_danger = self.weather.danger()
         self._was_night = self.weather.is_night
         self._fire_was_active = False
@@ -87,6 +91,7 @@ class Simulation:
 
     def emit(self, name: str, data: dict) -> None:
         self.outbox.append({"type": "event", "t": self._ts(), "name": name, "data": data, "world": self.world_state()})
+        self.bilan.on_event(name, data, self.t)
         if self.orch is not None:                   # les règles réagissent à chaque événement
             self.orch.on_event(name, data)
 
@@ -213,9 +218,9 @@ class Simulation:
             self._last_units = [v] if v else []
             return f"{v.id} en route ({', '.join(v.loaded)})" if v else "Base avancée indisponible (déjà déployée, aucun drone disponible ou aucun emplacement routier)"
         if kind == "recall_forward_base":
-            g.recall_forward_base(self.t)
-            self._last_units = []
-            return "Base avancée rappelée (attend que ses drones soient posés)"
+            units = g.recall_forward_base(self.t, incident)
+            self._last_units = units
+            return (f"{', '.join(u.id for u in units)} rappelée(s)" if units else "Aucune base avancée à rappeler")
         return f"Ordre « {kind} » inconnu"
 
     def _ignite(self, pos, source: str) -> None:

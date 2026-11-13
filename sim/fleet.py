@@ -46,7 +46,7 @@ class Fleet:
         self.fcfg = cfg.get("flotte", {})
         self.ocfg = cfg.get("orchestration", {})
         self.models = load_models()
-        base = w.place("base_drones")
+        base = self.fcfg.get("base") or w.place("base_drones")   # « flotte.base » {lat, lon} : autre implantation
         bx, bz = w.frame.to_xz(base["lat"], base["lon"])
         self.base = (bx, bz)
         self.station = (bx, w.height_at(bx, bz) + float(self.fcfg.get("mat_station_m", 10)), bz)
@@ -486,6 +486,9 @@ class Fleet:
             "observers": len(self.assigned(inc, "observe")), "droppers": len(self.assigned(inc, "drop")),
             "relays": len(self.assigned(inc, "relay")), "unlinked": len(unlinked),
             "unlinked_drone": unlinked[0] if unlinked else None,
+            # Largueurs disponibles capables d'aller sur ce feu (2 min 30 sur zone) et de revenir à leur base
+            "largueurs_a_portee": sum(1 for d in self.drones if d.m.role == "largueur" and d.available
+                                      and self.can_reach(d, inc["x"], inc["z"], 150.0)),
         }
 
     def _close(self, inc: dict, t: float, status: str, event: str) -> None:

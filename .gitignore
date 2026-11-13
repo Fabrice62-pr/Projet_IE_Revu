@@ -18,3 +18,6 @@ server/data/
 
 # Paquets monde : réponses brutes téléchargées (régénérables)
 data/world/*/_cache/
+
+# Bilans des simulations en direct (les campagnes data/bilans/campagne-*.json sont conservées)
+data/bilans/simulation-*.json

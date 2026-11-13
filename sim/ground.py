@@ -162,6 +162,8 @@ class Ground:
             if p is None:
                 continue
             hx, hz = w.frame.to_xz(p["lat"], p["lon"])
+            if service == "base_avancee":                    # la base avancée part de la base drones (réglable)
+                hx, hz = sim.fleet.base
             node = self.roads.nearest(hx, hz, self.main)
             hx, hz = self.roads.pos(node)                    # stationnés au bord de la route
             for i in range(int(c.get("vehicules", 0))):
@@ -453,11 +455,27 @@ class Ground:
         self.sim.emit("forward_base_ready", dict(self._ev(v), drones=", ".join(v.loaded), latlon=f"{lat:.5f}, {lon:.5f}",
                                                  distance_feu_m=round(math.hypot(tx - v.x, tz - v.z))))
 
-    def recall_forward_base(self, t: float) -> None:
+    def recall_forward_base(self, t: float, incident=None) -> list[Vehicle]:
+        """Rappel des bases avancées (de l'incident donné seulement, s'il est précisé).
+        En route : demi-tour, drones toujours à bord ; déployée : attend que ses drones soient posés."""
+        out = []
         for v in self.vehicles:
-            if v.service == "base_avancee" and v.state in ("DEPLOYEE", "INSTALLATION"):
+            if v.service != "base_avancee" or not v.task:
+                continue
+            if incident is not None and v.task.get("incident") not in (None, incident):
+                continue
+            if v.state == "ROUTE":
+                for did in getattr(v, "loaded", []):
+                    self.sim.fleet.by_id[did].home = self.sim.fleet.by_id[did].base_home
+                v.task = None
+                v.drive(*v.home, "retour", t)
+                self.sim.emit("forward_base_recalled", self._ev(v))
+                out.append(v)
+            elif v.state in ("DEPLOYEE", "INSTALLATION"):
                 v.state = "RAPPEL"
                 v.timer = 0.0
+                out.append(v)
+        return out
 
     def _forward_pack(self, v: Vehicle, t: float) -> None:
         """Rappel : attend que ses drones soient posés, les charge et rentre."""

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bilan des simulations</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101618'/%3E%3Cpath d='M7 24V14M13 24V8M19 24V17M25 24V11' stroke='%2344c2d8' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/bilan.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19v-7M10 19V6M15 19v-5M20 19V9"/></svg>
+      <div><strong>Bilan des simulations</strong><span>indicateurs mesurés sur la vérité terrain</span></div>
+    </div>
+    <div class="spacer"></div>
+    <a class="btn" href="/">← Poste de commandement</a>
+  </header>
+
+  <aside class="list">
+    <h2>Campagnes</h2>
+    <ul id="campagnes"></ul>
+    <p class="hint">Nouvelle campagne : <code>python tools/campagne.py data/campagnes/&lt;fichier&gt;.json</code></p>
+    <h2>Simulations en direct</h2>
+    <ul id="simulations"></ul>
+  </aside>
+
+  <main id="main">
+    <p class="empty">Choisissez une campagne ou une simulation.</p>
+  </main>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+  <script type="module" src="/static/js/bilan.js"></script>
+</body>
+</html>

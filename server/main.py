@@ -690,6 +690,40 @@ def world_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "world.html")
 
 
+BILANS_DIR = Path(__file__).resolve().parent.parent / "data" / "bilans"
+
+
+@app.get("/bilan", include_in_schema=False)
+def bilan_page() -> FileResponse:
+    """Bilan des simulations : campagnes comparatives (tools/campagne.py) et simulations en direct."""
+    return FileResponse(STATIC_DIR / "bilan.html")
+
+
+@app.get("/api/bilans")
+def api_bilans() -> list[dict]:
+    out = []
+    for p in sorted(BILANS_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        item = {"fichier": p.name, "type": d.get("type"), "date": d.get("date"), "nom": d.get("nom") or d.get("scenario")}
+        if d.get("type") == "campagne":
+            item.update(variantes=len(d.get("variantes", [])), graines=len(d.get("graines", [])), duree_min=d.get("duree_min"))
+        else:
+            item.update(duree_min=d.get("duree_simulee_min"), graine=d.get("graine"))
+        out.append(item)
+    return out
+
+
+@app.get("/api/bilans/{name}")
+def api_bilan(name: str) -> FileResponse:
+    p = (BILANS_DIR / name).resolve()
+    if p.parent != BILANS_DIR.resolve() or p.suffix != ".json" or not p.is_file():
+        raise HTTPException(404, "bilan inconnu")
+    return FileResponse(p, media_type="application/json")
+
+
 @app.get("/vue3d", include_in_schema=False)
 def view3d_page() -> FileResponse:
     """Vue monde 3D (CesiumJS) de la simulation géoréférencée."""

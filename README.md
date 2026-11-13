@@ -168,6 +168,24 @@ piloté par un **vrai autopilote ou ArduPilot SITL**, et le **code embarqué du 
 thermique MLX90640, détection, géolocalisation, alerte MAVLink) tourne sur le capteur réel ou sur les images de la
 simulation. La détection (`onboard/detection.py`) est le même code dans la simulation et sur le drone.
 
+**Bilan des simulations** (`/bilan`) : chaque simulation calcule ses indicateurs sur la vérité terrain
+(`sim/report.py` : délais départ de feu → alerte → confirmation, surface brûlée, boules et lances efficaces, heures
+de vol, retours automatiques, pertes de liaison, secours, braconnage, coût de la flotte) ; `tools/campagne.py`
+compare des variantes de configuration sur plusieurs graines, en parallèle :
+
+```bash
+python tools/campagne.py data/campagnes/implantation_et_moyens.json     # puis http://127.0.0.1:8765/bilan
+```
+
+Comparaison à nombres aléatoires communs : le feu a son propre flux aléatoire (graine, 1), de sorte qu'à graine égale
+le départ de feu et sa propagation sont les mêmes dans toutes les variantes tant que personne n'intervient dessus ;
+un écart entre variantes vient alors des moyens, pas d'un autre tirage du feu.
+
+Doctrine Largueurs : rayon d'action d'environ 1 km l'été à Ifrane (6,2 kg, air à 0,94 kg/m³, voir
+[docs/DRONES.md](docs/DRONES.md)) et boules efficaces seulement sur un foyer de quelques minutes. Un feu signalé hors de
+portée déclenche donc le **départ réflexe** de la base avancée dès le premier signalement, sans attendre la
+confirmation ; la levée de l'alerte la rappelle (seulement celle de cet incident).
+
 Repère : celui de Godot (x vers l'Est, z vers le Sud, en mètres), centré sur la ville d'Ifrane ; la
 carte publie la conversion vers latitude / longitude (`meta.geo`), le dashboard s'en sert pour
 afficher la carte réelle (fonds relief hors ligne, topographique, satellite, OSM).

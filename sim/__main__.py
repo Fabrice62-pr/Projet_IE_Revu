@@ -46,6 +46,26 @@ async def sim_loop(sim: Simulation) -> None:
             acc = 0.0      # trop lent pour cette vitesse : on ralentit plutôt que d'accumuler du retard
 
 
+BILANS = Path(__file__).resolve().parent.parent / "data" / "bilans"
+
+
+def write_bilan(sim: Simulation) -> None:
+    """Bilan de la simulation en cours : data/bilans/simulation-<uid>.json (page « Bilan » du PC)."""
+    import json
+    BILANS.mkdir(parents=True, exist_ok=True)
+    rep = dict(sim.bilan.report(), type="simulation", date=time.strftime("%Y-%m-%d %H:%M"))
+    (BILANS / f"simulation-{sim.uid}.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+async def save_bilan(sim: Simulation) -> None:
+    last = -1.0
+    while True:
+        await asyncio.sleep(5.0)
+        if sim.t - last >= 600.0:               # toutes les 10 minutes simulées
+            last = sim.t
+            write_bilan(sim)
+
+
 async def main_async(args) -> None:
     cfg = load_config(Path(args.config) if args.config else None)
     if args.zone:
@@ -58,10 +78,11 @@ async def main_async(args) -> None:
     sim = Simulation(cfg)
     bridge = Bridge(sim, args.url or b.get("url", "ws://127.0.0.1:8765/sim"), b.get("telemetry_hz", 1.0),
                     b.get("live_hz", 5.0), b.get("retry_s", 5.0))
-    tasks = [asyncio.create_task(sim_loop(sim)), asyncio.create_task(bridge.run())]
+    tasks = [asyncio.create_task(sim_loop(sim)), asyncio.create_task(bridge.run()), asyncio.create_task(save_bilan(sim))]
     try:
         await asyncio.gather(*tasks)
     finally:
+        write_bilan(sim)
         await bridge.close()
         for t in tasks:
             t.cancel()

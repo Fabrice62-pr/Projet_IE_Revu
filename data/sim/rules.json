@@ -367,6 +367,50 @@
       ]
     },
     {
+      "name": "Alerte hors de portée des Largueurs : départ réflexe de la base avancée",
+      "on": "incident_update",
+      "once_per": "event.incident",
+      "conditions": [
+        {
+          "field": "event.status",
+          "op": "!=",
+          "value": "etabli"
+        },
+        {
+          "field": "event.largueurs_a_portee",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "event.droppers",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "world.forward_base_available",
+          "op": ">",
+          "value": 0
+        }
+      ],
+      "actions": [
+        {
+          "type": "deploy_forward_base",
+          "target": "event.position"
+        },
+        {
+          "type": "radio",
+          "text": "{incident} signalé à {distance_km} km, hors de portée des Largueurs : départ réflexe de la base avancée {assigned}, sans attendre la confirmation.",
+          "conditions": [
+            {
+              "field": "event.assigned_count",
+              "op": ">",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Feu hors de portée des Largueurs : déployer la base avancée",
       "on": "attack_impossible",
       "once_per": "event.incident",
@@ -446,11 +490,15 @@
       ]
     },
     {
-      "name": "Alerte levée : fin de mission",
+      "name": "Alerte levée : fin de mission, rappel de la base avancée",
       "on": "alert_lifted",
       "actions": [
         {
           "type": "end_mission"
+        },
+        {
+          "type": "recall_forward_base",
+          "delay": 60
         },
         {
           "type": "radio",

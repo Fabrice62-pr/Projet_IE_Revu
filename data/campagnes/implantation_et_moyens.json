@@ -1,0 +1,22 @@
+{
+  "nom": "Implantation et moyens",
+  "description": "Un départ de feu en forêt à T+10 min (lieu tiré au hasard à moins de 7 km d'Ifrane), juillet, chergui à 6 m/s. Compare l'implantation de la base drones, la base avancée mobile et le nombre d'Éclaireurs.",
+  "duree_min": 90,
+  "graines": [1, 2, 3, 4, 5, 6, 7, 8],
+  "scenario": [ { "t": 600, "action": { "type": "ignite", "position": "random" } } ],
+  "commun": { "civils.braconniers.actifs": false },
+  "variantes": [
+    { "nom": "Référence",
+      "description": "Base stratégique (calculée), base avancée, 4 Éclaireurs",
+      "modifs": {} },
+    { "nom": "Base en centre-ville",
+      "description": "Base drones à côté de la caserne provisoire, au centre d'Ifrane",
+      "modifs": { "flotte.base": { "lat": 33.5276, "lon": -5.1042 } } },
+    { "nom": "Sans base avancée",
+      "description": "Pas de véhicule de projection des drones",
+      "modifs": { "services.base_avancee.vehicules": 0 } },
+    { "nom": "6 Éclaireurs",
+      "description": "Deux Éclaireurs de plus (+1 310 €)",
+      "modifs": { "flotte.composition": { "sentinelle": 2, "eclaireur": 6, "relais": 2, "largueur": 3 } } }
+  ]
+}
