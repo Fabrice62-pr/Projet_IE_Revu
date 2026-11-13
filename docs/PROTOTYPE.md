@@ -117,11 +117,47 @@ python -m onboard --source mlx90640 --mavlink /dev/serial0 --baud 921600 --pitch
 - Essais au sol : moteurs sans hélices, failsafes (coupure radio, batterie), barrière géographique.
 - Premier vol en mode manuel assisté (LOITER) avec un télépilote, loin de la forêt.
 
+## Géolocalisation sur le relief
+
+Le programme embarqué charge le modèle de terrain de la zone (`--terrain data/world/ifrane` : `grids.npz` 2 Mo et
+`meta.json` à copier sur le Pi) et lance le rayon du pixel jusqu'au relief, à partir de l'altitude absolue de
+l'autopilote. Évaluation sur 60 situations simulées en terrain pentu (> 12°), drone à 150–450 m :
+
+| Méthode | Erreur médiane | 90e centile | Maximum |
+|---|---|---|---|
+| Sol plat | 67 m | 364 m | 745 m |
+| Relief embarqué | 4,6 m | 18 m | 87 m |
+
+Résultat optimiste : la simulation utilise le même modèle de terrain. En réel s'ajoutent l'erreur du MNT
+Copernicus (quelques mètres) et celle de l'altitude GPS / baromètre.
+
+## Vision visible (YOLO feu / fumée)
+
+`onboard/vision.py` : détection sur la Camera Module 3 (`--visible picam`) ou un dossier d'images
+(`--visible dossier:CHEMIN`) ; base de la fumée et centre du feu géolocalisés sur le relief ; alertes
+`FUMEE` / `FEUV` (la simulation les traite comme une détection de fumée du drone).
+
+Modèle par défaut : `server/data/models/ref/feu_fumee_uav_yolo26m.pt` (classes fire, smoke). Évalué sur
+485 images **réelles** (`python tools/eval_vision_reelle.py` : échantillon FireViewer, FASDD et Pyro-SDIS) :
+
+| Classe | Rappel | Précision |
+|---|---|---|
+| Fumée | 70 % | 73 % |
+| Feu | 84 % | 75 % |
+
+Fausse alerte sur 10 % des images sans feu (13 / 124) : la confirmation thermique (Éclaireur) reste nécessaire.
+Sur les images rendues par Godot, ce modèle détecte mal (écart de domaine) : l'évaluer sur des images réelles.
+
+Moteurs : processeur (ultralytics ; ~20 ms par image sur le PC de développement ; sur le processeur du Pi 5,
+préférer un petit modèle « n » en 320 px) ou **Hailo-8L** (`--model feu_fumee.hef`, via `picamera2.devices.Hailo`).
+Compilation pour Hailo (PC Ubuntu x86 avec le Hailo Dataflow Compiler) : export ONNX
+(`yolo export model=... format=onnx imgsz=640 opset=11`), puis compilation pour `hailo8l` avec le Hailo Model
+Zoo (architecture prise en charge, ex. YOLOv8 s/m, et ~100 images de calibration du domaine). L'architecture
+« YOLO26 » du modèle de référence n'est peut-être pas prise en charge : prévoir de ré-entraîner un YOLOv8 sur les
+mêmes données (FASDD, D-Fire, FLAME). **Le chemin Hailo n'a pas été testé** (pas de matériel ici).
+
 ## Limites actuelles
 
-- Géolocalisation embarquée : sol supposé plat à la hauteur courante ; en relief marqué, l'erreur croît avec la
-  distance (≈ pente × distance). Amélioration : embarquer le modèle de terrain du paquet monde (`grids.npz`, 2 Mo).
 - Inclinaison de la caméra : fournie par l'en-tête des images simulées ; sur le drone réel, angle de montage fixe
   (`--pitch`) ou nacelle (message MAVLink de la nacelle, non géré).
-- Le code de détection sur Hailo-8L (YOLO fumée/feu sur caméra visible) n'est pas encore intégré ; `onboard/`
-  ne traite que la caméra thermique.
+- Vision visible : chemin Hailo-8L non testé ; modèle à ré-entraîner sur une architecture compatible Hailo.

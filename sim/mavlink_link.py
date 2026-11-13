@@ -170,6 +170,19 @@ class MavlinkExporter:
         d = self.sim.fleet.by_id[did]
         self.sim.radio(did, "PC", "drones", f"[IA embarquée] {m.text}")
         parts = m.text.split()
+        if len(parts) >= 3 and parts[0] in ("FUMEE", "FEUV"):        # vision visible (YOLO) du calculateur de bord
+            try:
+                lat, lon = float(parts[1]), float(parts[2])
+                conf = float(parts[3].lstrip("c")) if len(parts) > 3 else 0.5
+                dist = float(parts[4].lstrip("d")) if len(parts) > 4 else 500.0
+            except ValueError:
+                return
+            x, z = self.sim.world.frame.to_xz(lat, lon)
+            bearing = round(math.degrees(math.atan2(z - d.z, x - d.x)) % 360)
+            det = {"x": x, "z": z, "bearing_deg": bearing, "distance_m": round(dist),
+                   "precision_m": round(50 + 0.1 * dist), "confidence": conf}
+            self.sim.fleet._report(d, "fumee", det, self.sim.t)
+            return
         if len(parts) >= 3 and parts[0] == "FEU":
             try:
                 lat, lon = float(parts[1]), float(parts[2])

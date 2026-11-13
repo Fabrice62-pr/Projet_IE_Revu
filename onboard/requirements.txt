@@ -3,3 +3,5 @@ numpy>=1.24
 pymavlink>=2.4
 adafruit-blinka>=8.0                     # board / busio (I2C du Raspberry Pi)
 adafruit-circuitpython-mlx90640>=1.3     # caméra thermique MLX90640
+ultralytics>=8.3                        # YOLO sur processeur (sans AI Kit Hailo)
+# picamera2 et les paquets Hailo : sudo apt install python3-picamera2 hailo-all (Raspberry Pi OS)

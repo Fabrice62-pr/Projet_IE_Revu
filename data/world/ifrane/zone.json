@@ -1,9 +1,9 @@
 {
   "nom": "Ifrane",
-  "description": "Forêt d'Ifrane, Moyen Atlas (Maroc) : ville d'Ifrane, cédraies, Michlifen.",
+  "description": "Forêt d'Ifrane et d'Azrou, Moyen Atlas (Maroc) : villes d'Ifrane et d'Azrou, cédraies, Michlifen.",
   "emprise": {
-    "sud": 33.45,
-    "ouest": -5.22,
+    "sud": 33.415,
+    "ouest": -5.245,
     "nord": 33.66,
     "est": -4.98
   },
@@ -27,7 +27,8 @@
       "lon": null,
       "osm": {
         "amenity": "fire_station"
-      }
+      },
+      "note": "Position inconnue (absente d'OpenStreetMap et des sources publiques) : placée provisoirement au centre d'Ifrane. À renseigner (lat/lon)."
     },
     {
       "id": "hopital",
@@ -51,13 +52,14 @@
     },
     {
       "id": "maison_forestiere",
-      "nom": "Maison forestière (Eaux et Forêts)",
+      "nom": "Délégation provinciale des Eaux et Forêts (Azrou)",
       "type": "ranger_station",
-      "lat": null,
-      "lon": null,
+      "lat": 33.43849,
+      "lon": -5.22428,
       "osm": {
         "office": "forestry"
-      }
+      },
+      "note": "Position réelle : OpenStreetMap / Nominatim (office=government, avenue Hassan II, Azrou). Base des gardes forestiers."
     },
     {
       "id": "scierie",
