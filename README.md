@@ -203,6 +203,16 @@ Doctrine Largueurs : rayon d'action d'environ 1 km l'été à Ifrane (6,2 kg, ai
   (1,6 min si les départs de feu sont uniformes) ; 3 feux éteints sur 12 au lieu de 1.
 - **Décollage réflexe** : une alerte non confirmée à portée d'un Largueur le fait décoller aussitôt ; il cherche
   le foyer en orbites croissantes (caméra thermique verticale) et attaque dès que le feu est confirmé.
+- **Visée des Largueurs** (`flotte.visee_largueurs` : `jeune` par défaut, `proche`) : la cellule vue en feu le plus
+  récemment (une boule éteint d'autant mieux que le foyer est jeune), à égalité la plus avancée sous le vent (tête
+  du feu) ; chaque Largueur d'un même incident vise une cellule différente, et la boule suivante est revisée.
+- **Pompiers guidés par les drones** : départ dès la confirmation du feu (règle « Feu confirmé : départ immédiat
+  des pompiers »), le feu établi n'appelant plus qu'un renfort ; le PC choisit, sur la carte du feu tenue par les
+  drones, le point de route qui minimise route + établissement des lances (300 m de tuyaux) ou route + marche ;
+  au-delà des tuyaux, **attaque à pied guidée** (`services.pompiers.attaque_pied` : marche en forêt selon la pente,
+  outils et pulvérisateurs dorsaux 4 fois plus lents qu'une lance, repli si le front dépasse 25 cellules à 150 m).
+  `services.pompiers.guidage_drones: false` = ancien comportement (route la plus proche, attente sur la piste).
+  Une règle peut être désactivée par configuration (`orchestration.regles_desactivees`), pour les campagnes.
 - **Départ réflexe de la base avancée** pour un feu signalé hors de portée de tout Largueur, sans attendre la
   confirmation ; la levée de l'alerte la rappelle (seulement celle de cet incident).
 - **Caserne** : position réelle inconnue ; placée par `tools/implantation.py` au point d'Ifrane qui minimise le

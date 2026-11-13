@@ -79,7 +79,7 @@
     "pompiers": {
       "vehicules": 3, "equipage": 4, "eau_l": 4000, "lances": 2, "debit_lance_l_min": 250, "longueur_tuyaux_m": 300, "portee_lance_m": 30,
       "temps_extinction_s": { "1": 30, "2": 30, "3": 60, "4": 90, "5": 120 }, "mouillage_s": 1200,
-      "remplissage_s": 360, "attente_max_s": 600,
+      "remplissage_s": 360, "attente_max_s": 600, "guidage_drones": true, "attaque_pied": { "vitesse_ms": 0.7, "portee_m": 1500, "rayon_action_m": 40, "facteur_temps": 4, "mouillage_s": 600, "repli_cellules": 25, "duree_max_s": 5400, "note": "équipe guidée par drone au-delà des tuyaux : outils à main et pulvérisateurs dorsaux, 4 fois plus lente qu'aux lances ; repli si plus de 25 cellules en feu à 150 m" },
       "note": "camions-citernes feux de forêt (type CCF 4000 L), caserne de la Protection civile ; ravitaillement à la caserne ou à un plan d'eau accessible"
     },
     "garde": { "vehicules": 2, "equipage": 2, "danger_min_patrouille": 2, "rayon_patrouille_m": 6000,

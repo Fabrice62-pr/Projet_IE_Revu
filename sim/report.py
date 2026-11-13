@@ -18,6 +18,8 @@ INDICATEURS = {
     "surface_brulee_ha": ("Surface parcourue par le feu", "ha", "bas", "Lutte"),
     "feux_eteints_pct": ("Feux déclarés éteints", "%", "haut", "Lutte"),
     "feux_etablis_pct": ("Feux devenus établis", "%", "bas", "Lutte"),
+    "delai_premiere_boule_min": ("Délai départ de feu → première boule", "min", "bas", "Lutte"),
+    "delai_attaque_sol_min": ("Délai départ de feu → première attaque au sol", "min", "bas", "Lutte"),
     "boules_larguees": ("Boules extinctrices larguées", "", "info", "Lutte"),
     "boules_efficaces_pct": ("Boules efficaces", "%", "haut", "Lutte"),
     "cellules_eteintes_pompiers": ("Cellules éteintes par les pompiers", "", "info", "Lutte"),
@@ -62,6 +64,8 @@ class Bilan:
                     ig["par"] = data.get("role")
         elif name in ("fire_established", "fire_extinguished") and data.get("incident"):
             self.incidents.setdefault(data["incident"], {})[name] = t
+        elif name == "fire_attack_started" and data.get("incident"):
+            self.incidents.setdefault(data["incident"], {}).setdefault("attaque_sol", t)
         elif name in ("battery_low", "flight_restricted", "link_failsafe"):
             c["retours_auto"] += 1
         elif name == "link_lost":
@@ -71,6 +75,8 @@ class Bilan:
         elif name == "forward_base_deploying":
             c["base_avancee_deploiements"] += 1
         elif name == "ball_dropped":
+            if data.get("incident"):
+                self.incidents.setdefault(data["incident"], {}).setdefault("boule", t)
             c["boules"] += 1
             c["boules_ok"] += bool(data.get("success"))
         elif name == "poachers_detected":
@@ -100,6 +106,9 @@ class Bilan:
         alert = [(ig["alerte"] - ig["t"]) / 60 for ig in igs if ig["alerte"] is not None]
         conf = [(ig["confirme"] - ig["t"]) / 60 for ig in igs if ig["confirme"] is not None]
         incs = [self.incidents.get(ig["incident"], {}) for ig in igs if ig["incident"]]
+        def first(key):
+            return [(self.incidents[ig["incident"]][key] - ig["t"]) / 60 for ig in igs
+                    if ig["incident"] and key in self.incidents.get(ig["incident"], {})]
         drones = sim.fleet.drones
         cas = sim.civil.casualties
         adm = [(cc["t_done"] - cc["t_injured"]) / 60 for cc in cas if cc["status"] == "admis" and "t_done" in cc]
@@ -112,6 +121,8 @@ class Bilan:
             "surface_brulee_ha": sim.fire.stats()["burnt_area_ha"],
             "feux_eteints_pct": round(100 * sum("fire_extinguished" in i for i in incs) / len(igs), 1) if igs else None,
             "feux_etablis_pct": round(100 * sum("fire_established" in i for i in incs) / len(igs), 1) if igs else None,
+            "delai_premiere_boule_min": med(first("boule")),
+            "delai_attaque_sol_min": med(first("attaque_sol")),
             "boules_larguees": c["boules"],
             "boules_efficaces_pct": round(100 * c["boules_ok"] / c["boules"], 1) if c["boules"] else None,
             "cellules_eteintes_pompiers": sum(getattr(v, "extinguished", 0) for v in sim.ground.vehicles),

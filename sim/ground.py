@@ -62,6 +62,8 @@ class Vehicle:
         self.idle_since: float | None = None
         self.notes: set[str] = set()
         self.extinguished = 0                               # cellules éteintes (bilan)
+        self.foot: tuple[float, float] | None = None        # position de l'équipe à pied (attaque guidée par drone)
+        self.foot_since = 0.0
 
     @property
     def available(self) -> bool:
@@ -206,6 +208,9 @@ class Ground:
             if v.state in ("BASE",):
                 continue
             rad = int(float(self.cfg.get("vue_sol_m", 300)) / w.cell)
+            if v.foot is not None:                           # équipe à pied : vue sous le couvert, 90 m
+                fr, fc = w.rc(*v.foot)
+                fleet.known[max(fr - 3, 0):fr + 4, max(fc - 3, 0):fc + 4] = fire.state[max(fr - 3, 0):fr + 4, max(fc - 3, 0):fc + 4]
             r0, c0 = w.rc(v.x, v.z)
             ra, ca = max(r0 - rad, 0), max(c0 - rad, 0)
             sub = fire.state[ra:r0 + rad + 1, ca:c0 + rad + 1]
@@ -241,11 +246,16 @@ class Ground:
             self.sim.emit("ground_unit_on_scene", self._ev(v))
             if v.service == "pompiers" and v.task:
                 d = math.hypot(v.task["target"][0] - v.x, v.task["target"][1] - v.z)
-                self._say(v, f"sur place, {d:.0f} m du feu visé ; établissement des lances.")
+                if v.task.get("mode") == "pied":
+                    self._start_foot(v, t)
+                else:
+                    self._say(v, f"sur place, {d:.0f} m du feu visé ; établissement des lances.")
 
     def on_station(self, v: Vehicle, dt: float, t: float) -> None:
         if v.state == "ATTAQUE":
             self._attack(v, dt, t)
+        elif v.state in ("MARCHE", "ATTAQUE_PIED", "RETOUR_PIED"):
+            self._foot_step(v, dt, t)
         elif v.state == "SUR_PLACE":
             self._deploy_crew(v, v.task["target"] if v.task else (v.x, v.z), 40.0)
         elif v.state == "RAVITAILLEMENT":
@@ -307,6 +317,7 @@ class Ground:
                     v.drive(*v.home, "retour", t)
             return
         targets = cells[:lances]
+        self._attack_started(v, "lances")
         v.crew = []
         for (r, cc) in targets:
             x, z = w.cell_center(r, cc)
@@ -348,7 +359,22 @@ class Ground:
         return self.world.cell_center(*cells[0]) if cells else None
 
     def _reposition(self, v: Vehicle, target, t: float) -> bool:
-        """Se rapproche du feu par la route ; faux si aucune route ne passe à portée de lance."""
+        """Se rapproche du feu par la route ; faux si aucune route ne passe à portée de lance.
+        Guidage par les drones : meilleur accès (route + marche), éventuellement attaque à pied."""
+        if self.guided() and v.task is not None and t - getattr(v, "_plan_t", -1e9) >= 60.0:
+            v._plan_t = t                                    # recalcul au plus une fois par minute
+            plan = self.plan_attack(v, target)
+            if plan is not None:
+                v.task["mode"] = plan["mode"]
+                if math.hypot(plan["pos"][0] - v.x, plan["pos"][1] - v.z) < 25:
+                    if plan["mode"] == "pied":
+                        self._start_foot(v, t)
+                        return True
+                    return False
+                v.state = "ATTAQUE"
+                if v.drive(*plan["pos"], "attaque", t):
+                    self._say_plan(v, plan)
+                    return True
         reach = self.reach()
         node = self.roads.nearest(target[0], target[1], self.main)
         nx, nz = self.roads.pos(node)
@@ -366,9 +392,147 @@ class Ground:
         return v.drive(nx, nz, "attaque", t)
 
     def _go_attack(self, v: Vehicle, t: float) -> None:
+        if self.guided():
+            plan = self.plan_attack(v, v.task["target"])
+            if plan is not None and v.drive(*plan["pos"], "attaque", t):
+                v.task["mode"] = plan["mode"]
+                self._say_plan(v, plan)
+                return
+        v.task.pop("mode", None)
         tgt = self._nearest_burning(*v.task["target"], 1500) or v.task["target"]
         if not v.drive(tgt[0], tgt[1], "attaque", t):
             self._say(v, "aucun itinéraire vers le feu.", "haute")
+
+    # ------------------------------------------------------------- guidage des pompiers par les drones
+    def guided(self) -> bool:
+        return bool(self.cfg.get("pompiers", {}).get("guidage_drones", True))
+
+    def _foot_cfg(self) -> dict:
+        return self.cfg.get("pompiers", {}).get("attaque_pied", {})
+
+    def _walk_speed(self, a, b) -> float:
+        """Marche en forêt (règle de Tobler), m/s."""
+        w = self.world
+        d = max(1.0, math.hypot(b[0] - a[0], b[1] - a[1]))
+        slope = (w.height_at(*b) - w.height_at(*a)) / d
+        return float(self._foot_cfg().get("vitesse_ms", 0.7)) * math.exp(-3.5 * abs(slope + 0.05)) / math.exp(-0.175)
+
+    def plan_attack(self, v: Vehicle, target) -> dict | None:
+        """Point d'accès choisi par le PC sur la carte du feu tenue par les drones : parmi les points de route
+        proches du feu, celui qui minimise route + établissement (lances, dans la longueur des tuyaux) ou
+        route + marche guidée (attaque à pied, au-delà). None si rien d'atteignable."""
+        roads, w = self.roads, self.world
+        reach = self.reach()
+        walk_max = float(self._foot_cfg().get("portee_m", 1500))
+        cells = self._burning_near(target[0], target[1], 800)
+        pts = np.array([w.cell_center(*rc) for rc in cells[:300]] or [tuple(target)], dtype=float)
+        a = roads.nearest(v.x, v.z, self.main)
+        times = roads.times_from(a, v.speeds)
+        d_t = np.hypot(roads.x - target[0], roads.z - target[1])
+        near = np.flatnonzero((roads.comp == self.main) & (d_t <= walk_max + reach + 300))
+        cand = np.array([i for i in near if int(i) in times], dtype=int)
+        if not len(cand):
+            return None
+        dd = np.hypot(roads.x[cand, None] - pts[None, :, 0], roads.z[cand, None] - pts[None, :, 1])
+        j = np.argmin(dd, axis=1)
+        dmin = dd[np.arange(len(cand)), j]
+        best = None
+        for i, d, k in zip(cand, dmin, j):
+            node = (float(roads.x[i]), float(roads.z[i]))
+            if d <= reach:
+                mode, extra = "lance", d / 1.0 + 60.0                 # établissement des tuyaux (~1 m/s)
+            elif d - 30.0 <= walk_max:
+                aim = (float(pts[k, 0]), float(pts[k, 1]))
+                mode, extra = "pied", 120.0 + (d - 30.0) / self._walk_speed(node, aim)
+            else:
+                continue
+            total = times[int(i)] + extra
+            if best is None or total < best["total"]:
+                best = {"pos": node, "mode": mode, "total": total, "drive": times[int(i)], "dist": float(d)}
+        return best
+
+    def _say_plan(self, v: Vehicle, plan: dict) -> None:
+        if plan["mode"] == "lance":
+            self._say(v, f"guidé par les drones : accès à {plan['dist']:.0f} m du feu, {plan['drive'] / 60:.0f} min de route ; "
+                         f"attaque aux lances.")
+        else:
+            self._say(v, f"guidé par les drones : feu à {plan['dist']:.0f} m de la piste la plus favorable "
+                         f"({plan['drive'] / 60:.0f} min de route) ; attaque à pied guidée (outils, pulvérisateurs dorsaux).")
+
+    def _attack_started(self, v: Vehicle, mode: str) -> None:
+        """Première action sur le feu de ce véhicule pour cette mission (bilan : délai de première attaque)."""
+        if "attaque" not in v.notes:
+            v.notes.add("attaque")
+            self.sim.emit("fire_attack_started", dict(self._ev(v), mode=mode))
+
+    def _start_foot(self, v: Vehicle, t: float) -> None:
+        v.foot = (v.x, v.z)
+        v.foot_since = t
+        v.state = "MARCHE"
+        v.idle_since = None
+        self._say(v, "équipe à pied, guidée par le drone vers le foyer.")
+
+    def _foot_step(self, v: Vehicle, dt: float, t: float) -> None:
+        """Équipe à pied : progression guidée vers la cellule en feu la plus proche, attaque (outils, eau dorsale :
+        plus lente qu'aux lances), repli si le front devient trop important, retour au véhicule."""
+        c = self.cfg.get("pompiers", {})
+        foot = self._foot_cfg()
+        w, fire, fleet = self.world, self.sim.fire, self.sim.fleet
+        rad = float(foot.get("rayon_action_m", 40))
+        fx, fz = v.foot
+        if v.state == "RETOUR_PIED":
+            tgt = (v.x, v.z)
+        else:
+            if t - v.foot_since > float(foot.get("duree_max_s", 5400)) or \
+                    len(self._burning_near(fx, fz, 150)) > int(foot.get("repli_cellules", 25)):
+                self._say(v, "équipe à pied : repli vers le véhicule (front trop important ou fin d'autonomie).")
+                v.state = "RETOUR_PIED"
+                return
+            near = self._burning_near(fx, fz, rad)
+            if near:
+                v.state = "ATTAQUE_PIED"
+                v.idle_since = None
+                self._attack_started(v, "pied")
+                times = c.get("temps_extinction_s", {})
+                fac = float(foot.get("facteur_temps", 4))
+                v.crew = []
+                for (r, cc) in near[:max(1, v.crew_n // 2)]:          # un binôme par cellule
+                    x, z = w.cell_center(r, cc)
+                    v.crew += [(x + (fx - x) * 0.3, z + (fz - z) * 0.3), (x + (fx - x) * 0.5 + 2, z + (fz - z) * 0.5)]
+                    v.work[(r, cc)] = v.work.get((r, cc), 0.0) + dt
+                    if v.work[(r, cc)] >= float(times.get(str(int(w.fuel[r, cc])), 90)) * fac:
+                        if fire.extinguish(r, cc, float(foot.get("mouillage_s", 600))):
+                            fleet.known[max(r - 1, 0):r + 2, max(cc - 1, 0):cc + 2] = \
+                                fire.state[max(r - 1, 0):r + 2, max(cc - 1, 0):cc + 2]
+                            v.extinguished += 1
+                        v.work.pop((r, cc), None)
+                return
+            tgt = self._nearest_burning(fx, fz, float(foot.get("portee_m", 1500)))
+            if tgt is None:
+                v.idle_since = v.idle_since or t
+                if t - v.idle_since > 120:
+                    v.state = "RETOUR_PIED"
+                return
+            v.state = "MARCHE"
+        d = math.hypot(tgt[0] - fx, tgt[1] - fz)
+        step = self._walk_speed((fx, fz), tgt) * dt
+        if v.state == "RETOUR_PIED":
+            if d <= step + 5:
+                v.foot = None
+                v.crew = []
+                v.work.clear()
+                if v.task:
+                    v.task.pop("mode", None)
+                    v.state = "ATTAQUE"                      # à bord : réévaluation (autre accès, retour...)
+                    v.timer = 0.0
+                else:                                        # rappelé pendant l'attaque à pied
+                    v.drive(*v.home, "retour", t)
+                return
+            k = step / d
+        else:
+            k = min(1.0, step / max(d - rad * 0.5, 1e-6))
+        v.foot = (fx + (tgt[0] - fx) * k, fz + (tgt[1] - fz) * k)
+        v.crew = [(v.foot[0] + 3 * math.cos(i * 2.1), v.foot[1] + 3 * math.sin(i * 2.1)) for i in range(v.crew_n)]
 
     def _go_refill(self, v: Vehicle, t: float) -> None:
         best, best_t = None, math.inf
@@ -540,7 +704,10 @@ class Ground:
             if unit not in ("all", v.id) or (incident and (v.task or {}).get("incident") not in (incident, None)):
                 continue
             v.task = None
-            v.drive(*v.home, "retour", t)
+            if v.foot is not None:                           # équipe à pied : elle rejoint d'abord le véhicule
+                v.state = "RETOUR_PIED"
+            else:
+                v.drive(*v.home, "retour", t)
             out.append(v)
         return out
 

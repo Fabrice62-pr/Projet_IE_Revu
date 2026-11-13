@@ -261,7 +261,7 @@
       ]
     },
     {
-      "name": "Feu établi : rappel des Largueurs, engagement des pompiers",
+      "name": "Feu établi : rappel des Largueurs, renfort des pompiers",
       "on": "fire_established",
       "actions": [
         {
@@ -270,14 +270,14 @@
         },
         {
           "type": "dispatch_firefighters",
-          "count": 2,
+          "count": 1,
           "target": "event.position"
         },
         {
           "type": "radio",
           "priority": "haute",
           "service": "pompiers",
-          "text": "{incident} ÉTABLI ({cells} cellules, ~{area_ha} ha) : {assigned} engagé(s). Les drones restent en surveillance et guident les équipes.",
+          "text": "{incident} ÉTABLI ({cells} cellules, ~{area_ha} ha) : renfort {assigned}. Les drones restent en surveillance et guident les équipes.",
           "conditions": [
             {
               "field": "event.assigned_count",
@@ -294,6 +294,11 @@
           "conditions": [
             {
               "field": "event.assigned_count",
+              "op": "==",
+              "value": 0
+            },
+            {
+              "field": "world.engaged_fire_trucks",
               "op": "==",
               "value": 0
             }
@@ -356,6 +361,31 @@
           "type": "radio",
           "service": "gardes",
           "text": "{assigned} : rendez-vous sur {incident} ({latlon}), reconnaissance au sol.",
+          "conditions": [
+            {
+              "field": "event.assigned_count",
+              "op": ">",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Feu confirmé : départ immédiat des pompiers, guidés par les drones",
+      "on": "fire_detected",
+      "once_per": "event.incident",
+      "actions": [
+        {
+          "type": "dispatch_firefighters",
+          "count": 2,
+          "target": "event.position"
+        },
+        {
+          "type": "radio",
+          "priority": "haute",
+          "service": "pompiers",
+          "text": "{incident} confirmé ({latlon}) : {assigned} engagé(s) dès la confirmation ; les drones désignent le meilleur accès et guident l'attaque.",
           "conditions": [
             {
               "field": "event.assigned_count",

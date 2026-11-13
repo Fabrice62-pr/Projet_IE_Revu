@@ -260,7 +260,8 @@ const VEH_COLOR = { fire_truck: "#ef5050", garde: "#4fb35d", police: "#4a8ff7", 
 const PERSON_COLOR = { pompier: "#ef5050", garde: "#4fb35d", policier: "#4a8ff7", ambulancier: "#f2f2f2",
   bucheron: "#c9944f", braconnier: "#e04aa8", visiteur: "#d8d0bd", voiture: "#9aa3a7" };
 const VEH_STATES = {
-  BASE: "au poste", ROUTE: "en route", ATTAQUE: "attaque", SUR_PLACE: "sur place", VERS_EAU: "vers l'eau",
+  BASE: "au poste", ROUTE: "en route", ATTAQUE: "attaque", MARCHE: "à pied, guidés", ATTAQUE_PIED: "attaque à pied",
+  RETOUR_PIED: "retour à pied", SUR_PLACE: "sur place", VERS_EAU: "vers l'eau",
   RAVITAILLEMENT: "ravitaillement", RETOUR: "retour", PATROUILLE: "patrouille", INSTALLATION: "installation",
   DEPLOYEE: "déployée", RAPPEL: "rappel", HOPITAL: "à l'hôpital", APPROCHE: "approche à pied", RECHERCHE: "recherche",
   SOINS: "soins", BRANCARDAGE: "brancardage", ATTENTE: "attente", COUPE: "coupe", SCIERIE: "scierie",

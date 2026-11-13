@@ -1,0 +1,23 @@
+{
+  "nom": "Guidage des pompiers et visée des Largueurs",
+  "description": "Un départ de feu en forêt à T+10 min (selon la carte du risque), juillet, chergui à 6 m/s ; 3 Sentinelles sur les circuits du risque, 6 postes de Largueurs. Compare l'ancienne doctrine (pompiers engagés au feu établi, accès = route la plus proche, Largueurs visant la cellule la plus proche) et la nouvelle (départ des pompiers dès la confirmation, accès choisi par les drones avec attaque à pied guidée au-delà des tuyaux, Largueurs visant la cellule la plus jeune), puis chaque élément seul.",
+  "duree_min": 90,
+  "graines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  "scenario": [ { "t": 600, "action": { "type": "ignite", "position": "random" } } ],
+  "commun": { "civils.braconniers.actifs": false },
+  "variantes": [
+    { "nom": "Ancienne doctrine",
+      "description": "Pompiers au feu établi, route la plus proche, visée la plus proche",
+      "modifs": { "orchestration.regles_desactivees": ["Feu confirmé : départ immédiat des pompiers, guidés par les drones"],
+                  "services.pompiers.guidage_drones": false, "flotte.visee_largueurs": "proche" } },
+    { "nom": "Nouvelle doctrine",
+      "description": "Départ dès la confirmation, accès guidé (lances ou attaque à pied), visée de la cellule la plus jeune",
+      "modifs": {} },
+    { "nom": "Départ immédiat seul",
+      "description": "Pompiers dès la confirmation ; sans guidage d'accès ; visée la plus proche",
+      "modifs": { "services.pompiers.guidage_drones": false, "flotte.visee_largueurs": "proche" } },
+    { "nom": "Départ immédiat + guidage",
+      "description": "Pompiers dès la confirmation, accès guidé par les drones ; visée la plus proche",
+      "modifs": { "flotte.visee_largueurs": "proche" } }
+  ]
+}

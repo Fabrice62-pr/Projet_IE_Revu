@@ -137,8 +137,9 @@ class Orchestrator:
             return
         self._depth += 1
         try:
+            off = self.sim.cfg.get("orchestration", {}).get("regles_desactivees", [])   # campagnes : variantes de doctrine
             for rule in self.rules:
-                if not rule.get("enabled", True):
+                if not rule.get("enabled", True) or rule.get("name") in off:
                     continue
                 on = rule.get("on")
                 if (on != name) if isinstance(on, str) else (name not in (on or [])):
@@ -312,7 +313,8 @@ class Orchestrator:
             ds = [d for d in self.select(a, ctx, tgt, operator, LOITER["drop"]) if d.m.payload and d.payload > 0]
             for d in ds:
                 i = inc or fleet.operator_incident(d, tgt[0], tgt[1], now)
-                d.assign(fleet.drop_task(i, d, tgt), now)
+                # incident connu : visée tactique à bord (cellule la plus jeune) ; sinon le point de la règle
+                d.assign(fleet.drop_task(i, d) if inc is not None else fleet.drop_task(i, d, tgt), now)
             self._assigned(ctx, ds, a, tgt)
         elif t == "relay":
             other = fleet.by_id.get(str(self.resolve(a.get("for", "event.unlinked_drone"), ctx)))

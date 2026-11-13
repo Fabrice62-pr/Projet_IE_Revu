@@ -8,7 +8,8 @@ const num = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString("fr-FR",
 const SVGNS = "http://www.w3.org/2000/svg";
 
 // indicateurs mis en graphique (s'ils ont des valeurs)
-const CHARTS = ["delai_alerte_min", "delai_confirmation_min", "surface_brulee_ha", "boules_larguees", "heures_vol",
+const CHARTS = ["delai_alerte_min", "delai_confirmation_min", "delai_premiere_boule_min", "delai_attaque_sol_min",
+  "surface_brulee_ha", "boules_larguees", "heures_vol",
   "retours_auto", "pertes_liaison", "delai_admission_min", "cellules_eteintes_pompiers"];
 
 async function api(path) {

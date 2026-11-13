@@ -119,6 +119,23 @@ class Roads:
             path.append(prev[path[-1]])
         return path[::-1], best[b]
 
+    def times_from(self, a: int, speeds: dict[str, float], limit_s: float = math.inf) -> dict[int, float]:
+        """Durée de trajet (s) de a vers tous les nœuds atteignables en moins de limit_s, en évitant le feu."""
+        best = {a: 0.0}
+        heap = [(0.0, a)]
+        while heap:
+            t, u = heapq.heappop(heap)
+            if t > best.get(u, math.inf) or t > limit_s:
+                continue
+            for v, d, cls in self.adj[u]:
+                if self.fire_state is not None and self._burning(v):
+                    continue
+                nt = t + d / speeds.get(cls, 5.0)
+                if nt < best.get(v, math.inf):
+                    best[v] = nt
+                    heapq.heappush(heap, (nt, v))
+        return best
+
     def segment_class(self, a: int, b: int) -> str:
         for v, _, cls in self.adj[a]:
             if v == b:

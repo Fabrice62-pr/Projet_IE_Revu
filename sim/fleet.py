@@ -74,6 +74,7 @@ class Fleet:
         self.thermal = {d.id: ThermalCamera(d.m.sensors["thermique"]) for d in self.drones if "thermique" in d.m.sensors}
         self.smoke = {d.id: SmokeCamera(d.m.sensors["camera"]) for d in self.drones if "camera" in d.m.sensors}
         self.known = sim.fire.base.copy()            # état du feu connu du PC
+        self.known_t = np.full(self.known.shape, -1.0, np.float32)   # instant où la cellule a été vue en feu
         self.incidents: list[dict] = []
         self._sensor_acc = 0.0
         self.plans = self._patrol_plans()
@@ -486,6 +487,9 @@ class Fleet:
 
     # ------------------------------------------------------------- situation (suivi des incidents)
     def _situation(self, t: float) -> None:
+        kb = self.known == BURNING                   # âge des cellules en feu vues (visée des Largueurs)
+        self.known_t[kb & (self.known_t < 0)] = t
+        self.known_t[~kb] = -1.0
         self._merge_incidents(t)
         for inc in self.incidents:
             if inc["status"] not in CLOSED:
@@ -590,7 +594,7 @@ class Fleet:
                 tx, tz = d.task["target"]
                 r, c = self.world.rc(tx, tz)
                 if self.known[r, c] != BURNING:
-                    tgt = self._nearest_known_burning(d.x, d.z, inc["x"], inc["z"])
+                    tgt = self._drop_cell(inc, d) or self._nearest_known_burning(d.x, d.z, inc["x"], inc["z"])
                     if tgt is None:
                         d.assign({"type": "return", "incident": inc["id"]}, t)
                     else:
@@ -663,9 +667,35 @@ class Fleet:
         return {"type": "observe", "target": (inc["x"], inc["z"]), "radius": radius, "incident": inc["id"],
                 "agl": agl, "pitch": pitch, "searching": searching}
 
+    def _drop_cell(self, inc: dict, d: Drone, radius: float = 400.0):
+        """Visée tactique : la cellule en feu vue le plus récemment (la plus jeune, où une boule a le plus de chances
+        d'éteindre) ; à égalité, la plus avancée sous le vent (tête du feu). Évite les cellules déjà visées par un
+        autre Largueur du même incident. « flotte.visee_largueurs » = "proche" : ancienne visée (cellule la plus proche)."""
+        if self.fcfg.get("visee_largueurs", "jeune") == "proche":
+            return None
+        w = self.world
+        r0, c0 = w.rc(inc["x"], inc["z"])
+        k = int(radius / w.cell)
+        ra, ca = max(r0 - k, 0), max(c0 - k, 0)
+        rc = np.argwhere(self.known[ra:r0 + k + 1, ca:c0 + k + 1] == BURNING)
+        if not len(rc):
+            return None
+        rr, cc = rc[:, 0] + ra, rc[:, 1] + ca
+        xs, zs = w.x0 + (cc + 0.5) * w.cell, w.z0 + (rr + 0.5) * w.cell
+        taken = {tuple(o.task["target"]) for o in self.assigned(inc, "drop") if o is not d and o.task and o.task.get("target")}
+        wx, wz = self.sim.weather.wind_vector()
+        wn = math.hypot(wx, wz) or 1.0
+        down = ((xs - xs.mean()) * wx + (zs - zs.mean()) * wz) / wn
+        score = self.known_t[rr, cc] * 10.0 + down / 1000.0
+        for i in np.argsort(-score):
+            p = (float(xs[i]), float(zs[i]))
+            if p not in taken:
+                return p
+        return float(xs[int(np.argmax(score))]), float(zs[int(np.argmax(score))])
+
     def drop_task(self, inc: dict, d: Drone, target=None) -> dict:
         tx, tz = target if target is not None else (inc["x"], inc["z"])
-        tgt = self._nearest_known_burning(d.x, d.z, tx, tz) or (tx, tz)
+        tgt = (self._drop_cell(inc, d) if target is None else None) or self._nearest_known_burning(d.x, d.z, tx, tz) or (tx, tz)
 
         def on_release(dr: Drone, inc=inc):
             self._release(dr, inc)
@@ -694,6 +724,10 @@ class Fleet:
             txt = (f"boule larguée — sans effet suffisant (feu de {age / 60:.1f} min, trop développé)" if age >= 120 else
                    f"boule larguée — sans effet suffisant (foyer de {age / 60:.1f} min ; efficacité limitée dans ce combustible)")
         self._say(d.id, f"{txt}. Reste {d.payload} boule(s).")
+        if d.payload > 0 and d.task and d.task.get("type") == "drop":    # boule suivante : cellule la plus jeune
+            nxt = self._drop_cell(inc, d)
+            if nxt is not None:
+                d.task["target"] = nxt
 
     def relay_targets(self, d: Drone) -> list[tuple[float, float, float]]:
         """Points que le relais doit voir pour couvrir le drone : toute son orbite d'observation (centre et

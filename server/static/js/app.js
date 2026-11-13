@@ -39,7 +39,8 @@ const KIND_LABEL = {
 };
 // véhicules au sol de la simulation géoréférencée (sim/ground.py)
 const VEH_STATES = {
-  BASE: "Au poste", ROUTE: "En route", ATTAQUE: "Attaque du feu", SUR_PLACE: "Sur place", VERS_EAU: "Vers le point d'eau",
+  BASE: "Au poste", ROUTE: "En route", ATTAQUE: "Attaque du feu", MARCHE: "Progression à pied (guidée par drone)",
+  ATTAQUE_PIED: "Attaque à pied", RETOUR_PIED: "Retour à pied au véhicule", SUR_PLACE: "Sur place", VERS_EAU: "Vers le point d'eau",
   RAVITAILLEMENT: "Ravitaillement en eau", RETOUR: "Retour", PATROUILLE: "Patrouille des pistes",
   INSTALLATION: "Installation", DEPLOYEE: "Déployée", RAPPEL: "Rappel (attend ses drones)",
   COUPE: "Coupe en cours", SCIERIE: "À la scierie", DEPART: "Départ", FUITE: "En fuite", INTERPELLES: "Interpellés",
