@@ -27,3 +27,6 @@ data/bilans/simulation-*.json
 
 # Fichiers temporaires de Word / Office
 ~$*
+
+# Document de lancement (gardé en local)
+Commandes de Lancement.docx
