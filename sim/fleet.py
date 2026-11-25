@@ -127,6 +127,20 @@ class Fleet:
         return [{"kind": "drone_post", "name": f"{p['nom']} ({', '.join(p['drones'])})", "center": [round(p["x"], 1), round(p["z"], 1)],
                  "radius": 10, "range": p["portee_m"]} for p in self.posts]
 
+    def base_layout(self) -> dict:
+        """Disposition de la base et des postes pour la vue 3D : plots d'atterrissage (un par drone, à sa place
+        d'origine), mât de la station sol."""
+        w = self.world
+        pad = lambda d: [round(d.base_home[0], 1), round(d.base_home[1], 1), d.id, d.m.role]   # noqa: E731
+        bx, bz = self.base
+        return {
+            "center": [round(bx, 1), round(bz, 1)],
+            "mast_h": round(self.station[1] - w.height_at(bx, bz), 1),
+            "pads": [pad(d) for d in self.drones if d.post is None],
+            "posts": [{"name": p["nom"], "x": round(p["x"], 1), "z": round(p["z"], 1),
+                       "pads": [pad(self.by_id[i]) for i in p["drones"]]} for p in self.posts],
+        }
+
     # ------------------------------------------------------------- sorties
     def _emitter(self, name: str, data: dict, radio: str | None) -> None:
         d = self.by_id.get(data.get("drone", ""))
@@ -805,6 +819,17 @@ class Fleet:
                     if d.flying and d.m.role != "sentinelle":
                         d.assign({"type": "return"}, t)
             return "Drone(s) rendu(s) à l'orchestrateur"
+        if kind == "patrol" and a.get("drone") == "all":
+            # toute la flotte au sol décolle en patrouille (contrôle manuel, comme le bouton « Patrouille » d'un drone) ;
+            # on ne touche pas aux drones déjà en vol, transportés par la base avancée ou pilotés par un autopilote réel
+            n = 0
+            for d in self.drones:
+                if d.flying or d.state == "TRANSPORT" or getattr(d, "external", None) is not None:
+                    continue
+                d.manual = True
+                d.assign({"type": "patrol", "points": self.patrol_points(d)}, t)
+                n += 1
+            return f"Ordre de l'opérateur : {n} drone(s) décollent en patrouille" if n else "Tous les drones sont déjà en vol"
         d = self.by_id.get(a.get("drone", ""))
         if d is None:
             return None

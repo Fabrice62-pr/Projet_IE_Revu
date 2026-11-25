@@ -21,3 +21,9 @@ data/world/*/_cache/
 
 # Bilans des simulations en direct (les campagnes data/bilans/campagne-*.json sont conservées)
 data/bilans/simulation-*.json
+
+# Clés d API locales (jamais versionnées)
+.env
+
+# Fichiers temporaires de Word / Office
+~$*

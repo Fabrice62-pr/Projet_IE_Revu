@@ -18,7 +18,8 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); }
 #cesium { position: absolute; inset: 0; }
-.cesium-viewer-bottom { left: auto; right: 8px; }
+/* mentions légales (Google, Cesium) en bas à droite ; Cesium impose left en style en ligne */
+.cesium-viewer .cesium-viewer-bottom { left: auto !important; right: 8px; padding-right: 0; }
 .cesium-credit-lightbox-overlay { z-index: 50; }
 
 .bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 18px; padding: 8px 14px;
@@ -78,3 +79,67 @@ code { font: 12px var(--mono); background: var(--panel-2); padding: 1px 5px; bor
   .tools { max-width: calc(100% - 24px); }
   .panel { top: auto; height: 38vh; width: auto; left: 12px; }
 }
+.hint { position: absolute; left: 12px; bottom: 8px; margin: 0; padding: 4px 9px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; color: var(--muted); font-size: 11.5px; z-index: 10; max-width: calc(100% - 330px); }
+@media (max-width: 900px) { .hint { display: none; } }
+#zoom button { font-size: 17px; line-height: 1; min-width: 34px; font-weight: 600; }
+
+/* boutons actifs (orbite en cours) ; calques sans effet sur le maillage photoréaliste */
+.btn.on { color: #071014; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+body.photo .toggles label:has([data-layer="names"]), body.photo .toggles label:has([data-layer="roads"]),
+body.photo .toggles label:has([data-layer="fuel"]), body.photo .toggles label:has([data-layer="light"]) { display: none; }
+
+/* ---------------------------------------------------------------- vues du drone : TPV + FPV côte à côte */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); --hud: 0 1px 2px rgba(0, 0, 0, .85), 0 0 6px rgba(0, 0, 0, .45); }
+.dronecam {
+  position: absolute; left: 12px; bottom: 12px; z-index: 12; width: min(820px, calc(100vw - 330px));
+  border-radius: 10px; overflow: hidden; background: #05090a; border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .55); transition: width .32s var(--ease); animation: dc-in .28s var(--ease);
+}
+.dronecam[data-size="l"] { width: min(1240px, calc(100vw - 330px)); }
+@keyframes dc-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+body.pip-open .hint { display: none; }
+.dc-top { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; background: rgba(8, 12, 14, .92); border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.dc-title { display: flex; align-items: baseline; gap: 8px; margin-right: auto; min-width: 0; }
+.dc-title b { font: 700 14px var(--mono); }
+.dc-title span { font-size: 12px; color: rgba(255, 255, 255, .8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dronecam select { font: 12px var(--mono); color: #fff; background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .18); border-radius: 6px; padding: 3px 4px; }
+.dronecam .icon { width: 26px; height: 26px; display: grid; place-content: center; font-size: 15px; line-height: 1; color: #fff; cursor: pointer;
+  background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .18); border-radius: 6px; }
+.dronecam .icon:hover, .dronecam select:hover { border-color: var(--accent); }
+.dc-panes { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: rgba(255, 255, 255, .1); }
+.dc-pane { position: relative; margin: 0; aspect-ratio: 16 / 10; background: #05090a; overflow: hidden; }
+.dc-view { position: absolute; inset: 0; }
+.dc-view .cesium-viewer .cesium-viewer-bottom { left: auto !important; right: 3px; bottom: 1px !important; transform: scale(.6); transform-origin: right bottom; }
+.dcam-msg { position: absolute; inset: 0; display: grid; place-content: center; color: var(--muted); font-size: 12px; text-align: center; padding: 12px; }
+.dc-pane .dc-tag, .dc-pane .dc-bl, .dc-pane .dc-tr, .dc-pane .dc-cap { position: absolute; z-index: 2; color: #fff; text-shadow: var(--hud); pointer-events: none; }
+.dc-tag { left: 8px; top: 6px; display: flex; align-items: center; gap: 6px; font: 700 11px var(--mono); letter-spacing: .03em; padding: 2px 7px;
+  background: rgba(0, 0, 0, .38); border-radius: 4px; text-shadow: none; }
+.dc-tag span { font-weight: 500; color: rgba(255, 255, 255, .75); }
+.rec { width: 7px; height: 7px; border-radius: 50%; background: #ef4040; animation: rec 1.2s steps(2) infinite; }
+@keyframes rec { 50% { opacity: .2; } }
+.dc-tr { top: 6px; right: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.dc-batt { position: relative; width: 36px; height: 36px; display: grid; place-content: center; }
+.dc-batt svg { position: absolute; inset: 0; transform: rotate(-90deg); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.dc-batt circle { fill: none; stroke-width: 3; }
+.dc-batt .bg { stroke: rgba(255, 255, 255, .25); }
+#dc-ring { stroke: var(--ok); stroke-dasharray: 100; stroke-dashoffset: 100; stroke-linecap: round; transition: stroke-dashoffset .5s var(--ease), stroke .3s; }
+.dc-batt b { position: relative; font: 700 11.5px var(--mono); }
+#dc-link { font: 600 10.5px var(--mono); }
+#dc-link.bad { color: var(--bad); }
+.dc-bl { left: 10px; bottom: 8px; }
+.dc-small { display: flex; gap: 14px; font: 600 11px var(--mono); color: rgba(255, 255, 255, .9); margin-bottom: 1px; }
+.dc-big { display: flex; align-items: baseline; gap: 3px; }
+.dc-big span { font: 600 12px var(--sans); color: rgba(255, 255, 255, .85); margin-left: 10px; }
+.dc-big span:first-child { margin-left: 0; }
+.dc-big b { font: 700 26px/1 var(--sans); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.dc-big i { font: 600 13px var(--sans); font-style: normal; }
+.dc-cap { left: 50%; bottom: 8px; transform: translateX(-50%); font: 600 11px var(--mono); padding: 1px 6px; border: 1px solid rgba(255, 255, 255, .45); border-radius: 3px; }
+.dc-cross { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
+  background: linear-gradient(rgba(255, 255, 255, .75), rgba(255, 255, 255, .75)) center / 1px 100% no-repeat,
+    linear-gradient(rgba(255, 255, 255, .75), rgba(255, 255, 255, .75)) center / 100% 1px no-repeat; }
+
+.toasts { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.toast { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 7px 12px; border-radius: 6px; animation: dc-in .25s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .dronecam, .toast { animation: none; transition: none; } }
+@media (max-width: 900px) { .dronecam, .dronecam[data-size="l"] { width: calc(100vw - 24px); bottom: calc(38vh + 24px); } .dc-panes { grid-template-columns: 1fr; } }

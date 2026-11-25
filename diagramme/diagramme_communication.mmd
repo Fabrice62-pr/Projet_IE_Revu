@@ -1,0 +1,52 @@
+%% Diagramme de communication — Détection d'un feu et réponse de la flotte
+%% Mermaid n'a pas de type « communication » natif : objets + liens à messages numérotés.
+%% À coller dans : https://mermaid.live
+flowchart LR
+  OP(["👤 Opérateur"])
+
+  subgraph PSIM["python -m sim"]
+    SIM[":Simulation<br/>engine.py"]
+    FLT[":Fleet<br/>fleet.py"]
+    RAD[":Radio<br/>comms.py LoRa"]
+    CAM["cam : ThermalCamera<br/>MLX90640 simulée"]
+    ORC[":Orchestrator<br/>orchestrator.py"]
+    GND[":Ground<br/>ground.py"]
+    FPT["FPT-1 : Vehicle<br/>fourgon"]
+    LAR["LAR-1 : Drone<br/>Largueur"]
+    ECL["ECL-2 : Drone<br/>Éclaireur"]
+    BRG[":Bridge<br/>bridge.py"]
+  end
+
+  subgraph PSRV["python -m server"]
+    SRV[":Serveur FastAPI<br/>main.py"]
+    CMD[":commands"]
+    DB[(":Database<br/>SQLite")]
+  end
+
+  ANA[":Analyseur YOLO<br/>server.analyzer"]
+  DSH[":Dashboard<br/>app.js / map.js"]
+
+  SIM -->|"1: step(dt)<br/>9.1: command(action)"| FLT
+  FLT -->|"1.1: step(stations, nœuds)"| RAD
+  FLT -->|"1.2: render() + detect()"| CAM
+  FLT -->|"1.3: _on_hotspot(det)"| FLT
+  FLT -->|"1.4: emit(fire_detected)<br/>3: emit(incident_update)"| SIM
+  SIM -->|"2: on_event(fire_detected)<br/>3.1: on_event(incident_update)"| ORC
+  ORC -->|"2.1: ground_command(dispatch_firefighters)"| SIM
+  SIM -->|"2.2: dispatch_firefighters"| GND
+  GND -->|"2.3: plan_attack() + drive()"| FPT
+  ORC -->|"3.2: select(available:largueur) + drop_task()"| FLT
+  ORC -->|"3.3: assign(DROP)"| LAR
+  BRG -->|"4: _drain() événements, radio, journal"| SIM
+  BRG -->|"5: event / telemetry JSON + image [WS /sim]"| SRV
+  SRV -->|"5.1: add_event() + add_telemetry()<br/>8.2: add_command()"| DB
+  SRV -->|"5.2: image [WS /analyzer]"| ANA
+  ANA -->|"5.3: result boîtes YOLO"| SRV
+  SRV -->|"5.4: broadcast event, telemetry, vision<br/>8.4: ack [WS /dashboard]"| DSH
+  DSH -->|"6: alerte + carte du feu"| OP
+  OP -->|"7: ordre Observer sur ECL-2"| DSH
+  DSH -->|"8: command [WS /dashboard]"| SRV
+  SRV -->|"8.1: validate(action)"| CMD
+  SRV -->|"8.3: command [WS /sim]"| BRG
+  BRG -->|"9: command(action)"| SIM
+  FLT -->|"9.2: assign(OBSERVE)"| ECL

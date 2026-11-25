@@ -47,6 +47,19 @@ from . import analysis as analysismod
 
 MODES = ("observateur", "decideur")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"   # clés d'API locales (jamais versionnées)
+
+
+def _env_value(name: str) -> str | None:
+    """Valeur `NOM=valeur` du fichier .env (relu à chaque appel : une clé ajoutée sert sans redémarrer)."""
+    try:
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            k, sep, v = line.partition("=")
+            if sep and k.strip() == name:
+                return v.strip().strip('"').strip("'") or None
+    except OSError:
+        pass
+    return None
 
 # sous Windows, le registre peut associer .js à text/plain : les navigateurs refusent alors les modules
 mimetypes.add_type("text/javascript", ".js")
@@ -494,6 +507,13 @@ async def dashboard_socket(ws: WebSocket) -> None:
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/config", include_in_schema=False)
+def api_config() -> dict:
+    # Clé Google Maps Platform (Map Tiles API) : utilisée par le navigateur pour les tuiles satellite 2D et
+    # les tuiles 3D photoréalistes. Restreinte côté Google aux pages http://127.0.0.1:8765/* et localhost.
+    return {"google_maps_key": _env_value("GOOGLE_MAPS_API_KEY")}
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

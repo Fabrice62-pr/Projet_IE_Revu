@@ -3,6 +3,7 @@
 // est exactement ce qu'exécute le navigateur.
 
 import { MapView, unitColor, SEV_COLOR } from "./map.js";
+import { DroneFeed, DroneCam } from "./dronecam.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -92,6 +93,34 @@ const map = new MapView($("#map"), {
   },
 });
 globalThis.pcMap = map;   // accès depuis la console du navigateur (débogage, tests)
+
+// ------------------------------------------------------------------ panneaux flottants
+// Flotte, détail et communications se replient (état gardé d'une visite à l'autre) ; la carte, en plein écran
+// dessous, recadre et recentre dans la zone restée libre.
+const PANELS_KEY = "pc.panneaux";
+const GAP = 12;
+function readPanels() { try { return JSON.parse(localStorage.getItem(PANELS_KEY)) || {}; } catch { return {}; } }
+function setPanel(name, open) {
+  document.body.classList.toggle(`no-${name}`, !open);
+  try { localStorage.setItem(PANELS_KEY, JSON.stringify({ ...readPanels(), [name]: open })); } catch { /* stockage indisponible */ }
+  setTimeout(updateInsets, 340);   // après l'animation
+  if (name === "detail") camsSync();
+}
+function updateInsets() {
+  const b = document.body.classList;
+  const rect = (sel) => $(sel).getBoundingClientRect();
+  map.setInsets({
+    l: b.contains("no-fleet") ? GAP * 2 + 30 : rect(".fleet").right + GAP,
+    t: rect(".topbar").bottom + GAP + 40,                          // + outils de la carte
+    r: b.contains("no-detail") ? GAP * 2 + 30 : innerWidth - rect(".detail").left + GAP,
+    b: b.contains("no-comms") ? GAP + 44 : innerHeight - rect(".comms").top + GAP + 70,   // + affichage de vol
+  });
+}
+for (const [name, open] of Object.entries(readPanels())) if (!open) document.body.classList.add(`no-${name}`);
+$$("[data-collapse]").forEach((b) => b.addEventListener("click", () => setPanel(b.dataset.collapse, false)));
+$$("[data-expand]").forEach((b) => b.addEventListener("click", () => setPanel(b.dataset.expand, true)));
+addEventListener("resize", () => { clearTimeout(updateInsets.t); updateInsets.t = setTimeout(updateInsets, 150); });
+updateInsets();
 
 // ------------------------------------------------------------------ connexion
 function connect() {
@@ -185,6 +214,7 @@ async function loadMap(seed, fireSnapshot) {
     if (seed !== S.mapSeed) {
       S.mapSeed = seed;
       map.setMap(seed, data.meta, `${data.image}?v=${Date.now()}`);
+      CAMS.feed.setGeo(data.meta.geo, data.meta);
     }
     if (fireSnapshot) { map.resetFire(); map.applyFire(fireSnapshot); }
     $("#map-empty").hidden = true;
@@ -195,6 +225,7 @@ async function loadMap(seed, fireSnapshot) {
 // ------------------------------------------------------------------ télémétrie
 function onTelemetry(t, fresh) {
   S.tele = t;
+  CAMS.feed.push(t);
   S.units = new Map((t.units || []).map((u) => [u.id, u]));
   S.casualties = new Map((t.casualties || []).map((c) => [c.victim_id, c]));
   if (URL_SELECT && !S.selected && (S.units.has(URL_SELECT) || S.casualties.has(URL_SELECT))) select(URL_SELECT);
@@ -204,6 +235,37 @@ function onTelemetry(t, fresh) {
   renderFleet(t);
   renderCasualties(t);
   refreshCard();
+  renderHud();
+}
+
+// ------------------------------------------------------------------ affichage de vol (façon DJI Fly)
+// Unité sélectionnée : H (hauteur sol), D (distance à la base), vitesses horizontale et verticale, batterie.
+const hudPrev = new Map();     // id -> {y, t, vs} pour la vitesse verticale
+function renderHud() {
+  const u = S.units.get(S.selected);
+  const hud = $("#hud");
+  if (!u || u.kind !== "drone") { hud.hidden = true; return; }
+  hud.hidden = false;
+  hud.style.setProperty("--c", unitColor(u));
+  const t = S.tele?.t ?? 0;
+  let p = hudPrev.get(u.id);
+  if (!p || t < p.t) { p = { y: u.y ?? 0, t, vs: 0 }; hudPrev.set(u.id, p); }
+  else if (t - p.t >= 1) { p.vs = ((u.y ?? 0) - p.y) / (t - p.t); p.y = u.y ?? 0; p.t = t; }
+  const home = map.home;
+  const dist = home ? Math.hypot(u.x - home[0], u.z - home[1]) : null;
+  const num = (v, d = 1) => v.toFixed(d).replace(".", ",");
+  $("#hud-id").textContent = u.id;
+  $("#hud-state").textContent = stateLabel(u);
+  $("#hud-h").textContent = Math.round(u.alt ?? 0);
+  $("#hud-d").textContent = dist == null ? "--" : dist >= 1000 ? num(dist / 1000) : Math.round(dist);
+  $("#hud-du").textContent = dist != null && dist >= 1000 ? "km" : "m";
+  $("#hud-v").textContent = `${num(u.speed ?? 0)} m/s`;
+  $("#hud-vs").textContent = `${p.vs >= 0 ? "↑" : "↓"} ${num(Math.abs(p.vs))} m/s`;
+  const bat = Math.max(0, Math.min(100, Math.round(u.battery ?? 0)));
+  $("#hud-bat").textContent = bat;
+  const ring = $("#hud-ring");
+  ring.style.strokeDashoffset = String(100 - bat);
+  ring.style.stroke = bat < 25 ? "var(--bad)" : bat < 50 ? "var(--warn)" : "var(--ok)";
 }
 
 // victimes : en vue opérationnelle, seulement celles signalées au PC
@@ -231,7 +293,7 @@ function renderCasualties(t) {
       li.className = "unit cas";
       li.dataset.id = c.victim_id;
       li.innerHTML = `<i class="dot"></i><span class="id"></span><span class="st"></span><span class="side"></span>`;
-      li.addEventListener("click", () => select(c.victim_id));
+      li.addEventListener("click", () => select(c.victim_id, true));
     }
     ul.appendChild(li);   // réordonne
     li.style.setProperty("--c", SEV_COLOR[c.severity]);
@@ -295,7 +357,7 @@ function syncList(ul, units) {
       li.className = "unit";
       li.dataset.id = u.id;
       li.innerHTML = `<i class="dot"></i><span class="id"></span><span class="st"></span><span class="side"></span>`;
-      li.addEventListener("click", () => select(u.id));
+      li.addEventListener("click", () => select(u.id, true));
       ul.appendChild(li);
     }
     li.style.setProperty("--c", unitColor(u));
@@ -313,11 +375,20 @@ function syncList(ul, units) {
 }
 
 // ------------------------------------------------------------------ fiche de l'unité sélectionnée
-function select(id) {
+function select(id, reveal = false) {
+  const changed = id !== S.selected;
   S.selected = id;
   map.select(id);
   $$(".unit").forEach((li) => li.classList.toggle("sel", li.dataset.id === id));
+  if (changed && document.body.classList.contains("no-detail")) setPanel("detail", true);
   buildCard();
+  if (changed) { const c = $("#unit-card"); c.classList.remove("enter"); void c.offsetWidth; c.classList.add("enter"); }
+  renderHud();
+  if (reveal) {   // choisie dans une liste : la carte vient doucement sur l'unité
+    const u = S.units.get(id), c = S.casualties.get(id);
+    const pos = u ? (map.unitPos(id) || [u.x, u.z]) : c ? (S.view === "truth" || !c.reported ? [c.position[0], c.position[2]] : c.reported) : null;
+    if (pos) map.reveal(pos[0], pos[1]);
+  }
 }
 
 // coupe le flux MJPEG de la fiche précédente (sinon le navigateur garde la connexion ouverte
@@ -391,19 +462,22 @@ function buildCard() {
   const cas = S.casualties.get(S.selected);
   if (cas) { buildCasualtyCard(cas); return; }
   const u = S.units.get(S.selected);
-  if (!u) { stopVideo(); card.innerHTML = `<p class="empty">Sélectionnez un drone ou un véhicule, dans la liste ou sur la carte.</p>`; card.dataset.id = ""; return; }
+  if (!u) { stopVideo(); card.innerHTML = `<p class="empty">Sélectionnez un drone ou un véhicule, dans la liste ou sur la carte.</p>`; card.dataset.id = ""; camsSync(); return; }
   card.dataset.id = u.id;
   card.style.setProperty("--c", unitColor(u));
   let html = `<div class="uc-head"><span class="swatch"></span><div><h3>${esc(u.id)}</h3><p>${esc(unitLabel(u))}</p></div></div>
     <span class="state-badge" data-f="state"></span><div class="stats" data-f="stats"></div>`;
   if (u.kind === "drone") {
-    html += `<div class="btn-grid">${DRONE_CMDS.filter((c) => !c.role || c.role === u.role)
-      .map((c) => `<button type="button" class="btn" data-cmd="${c.k}">${c.label}${c.pick ? '<span class="k">clic</span>' : ""}</button>`).join("")}
-      <button type="button" class="btn release" data-cmd="release" hidden>Rendre la main à l'orchestrateur</button>
-      ${map.geo ? `<a class="btn" href="/vue3d?suivre=${encodeURIComponent(u.id)}" target="_blank" rel="noopener">Suivre en 3D ↗</a>` : ""}</div>
-      <p class="hint" data-f="hint"></p>
-      <div class="video-box">
-        <img class="video" alt="Caméra embarquée de ${esc(u.id)}" src="/video/${encodeURIComponent(u.id)}">
+    // caméras en tête de fiche (visibles sans faire défiler), puis les ordres
+    html += `<div class="cams" data-f="cams">
+        <div class="cam-slot cam-main" data-slot="0"></div>
+        <div class="cam-thumbs">
+          <div class="cam-slot cam-thumb" data-slot="1" title="Afficher en grand"></div>
+          <div class="cam-slot cam-thumb" data-slot="2" title="Afficher en grand"></div>
+        </div>
+      </div>
+      <div hidden data-f="ir-src"><div class="video-box cam-src" data-src="ir">
+        <img class="video" alt="Caméra thermique de ${esc(u.id)}" src="/video/${encodeURIComponent(u.id)}">
         <canvas class="boxes" data-f="boxes"></canvas>
         <div class="video-wait" data-f="vwait">Démarrage de la caméra…</div>
         <div class="osd">
@@ -413,7 +487,8 @@ function buildCard() {
           <span class="osd-br" data-f="osd-right"></span>
           <span class="osd-cross"></span>
         </div>
-      </div>
+        <span class="cam-tag ir">Thermique · capteur</span>
+      </div></div>
       <div class="cam-ctrl">
         <div class="seg small" data-f="pitch" aria-label="Orientation de la caméra">
           <button type="button" data-pitch="avant">Avant</button><button type="button" data-pitch="oblique">Oblique</button><button type="button" data-pitch="verticale">Verticale</button>
@@ -423,6 +498,11 @@ function buildCard() {
         </div>
         <button type="button" class="btn" data-f="capture">Capture</button>
       </div>
+      <div class="btn-grid" style="margin-top:12px">${DRONE_CMDS.filter((c) => !c.role || c.role === u.role)
+      .map((c) => `<button type="button" class="btn" data-cmd="${c.k}">${c.label}${c.pick ? '<span class="k">clic</span>' : ""}</button>`).join("")}
+      <button type="button" class="btn release" data-cmd="release" hidden>Rendre la main à l'orchestrateur</button>
+      ${map.geo ? `<a class="btn" href="/vue3d?suivre=${encodeURIComponent(u.id)}" target="_blank" rel="noopener">Suivre en 3D ↗</a>` : ""}</div>
+      <p class="hint" data-f="hint"></p>
       <div class="cam-ctrl">
         <span class="sim-label" style="width:auto">Boîtes</span>
         <div class="seg small" data-f="boxmode" aria-label="Boîtes affichées sur la vidéo">
@@ -459,7 +539,69 @@ function buildCard() {
   const vid = $("img.video", card);
   if (vid) vid.addEventListener("load", () => { const w = $("[data-f=vwait]", card); if (w) w.hidden = true; });
   $$("[data-act]", card).forEach((b) => b.addEventListener("click", () => unitAction(b.dataset.act)));
+  if (u.kind === "drone") mountCams(card, u);
+  camsSync();
   refreshCard();
+}
+
+// ------------------------------------------------------------------ caméras du drone : FPV, TPV, thermique
+// FPV : image visible nette de ce que voit la caméra du drone (rendu 3D sur le maillage photoréaliste Google,
+// nacelle orientée par les boutons Avant / Oblique / Verticale) ; TPV : poursuite derrière le drone ;
+// thermique : l'image du capteur simulé (MLX90640, 32 × 24 pixels), avec les boîtes de détection.
+// Une grande vue et deux vignettes : un clic sur une vignette l'affiche en grand.
+const CAMS = { feed: new DroneFeed(), cams: null, els: null, order: null };
+CAMS.feed.fireSource = () => ({ src: map.view === "truth" ? map.fireTruth : map.fireKnown, grid: map.fireGrid, on: map.layerOn?.fire !== false });
+try { CAMS.order = JSON.parse(localStorage.getItem("pc.cameras")); } catch { /* stockage indisponible */ }
+if (!Array.isArray(CAMS.order) || CAMS.order.length !== 3) CAMS.order = ["fpv", "tpv", "ir"];
+
+function camEls() {
+  if (CAMS.els) return CAMS.els;
+  const mk = (k, tag) => {
+    const el = document.createElement("div");
+    el.className = `cam-src cam-3d ${k}`;
+    el.dataset.src = k;
+    el.innerHTML = `<div class="dcam"></div><span class="cam-tag">${tag}</span>${k === "fpv" ? '<span class="cam-cross"></span>' : ""}`;
+    return el;
+  };
+  CAMS.els = { fpv: mk("fpv", '<i class="rec"></i>FPV · caméra visible'), tpv: mk("tpv", "TPV · poursuite") };
+  return CAMS.els;
+}
+
+function mountCams(card, u) {
+  const box = $("[data-f=cams]", card);
+  if (!box) return;
+  const els = { ir: $("[data-f=ir-src] .video-box", card) };
+  if (map.geo) Object.assign(els, camEls());
+  const order = CAMS.order.filter((k) => els[k]);
+  const slots = $$(".cam-slot", box);
+  order.forEach((k, i) => { if (els[k].parentElement !== slots[i]) slots[i].appendChild(els[k]); });
+  slots.forEach((sl, i) => { sl.hidden = i >= order.length; });
+  box.classList.toggle("single", order.length === 1);
+  if (map.geo && !CAMS.cams) {
+    CAMS.cams = { fpv: new DroneCam($(".dcam", els.fpv), CAMS.feed, { mode: "fpv" }),
+      tpv: new DroneCam($(".dcam", els.tpv), CAMS.feed, { mode: "tpv" }) };
+  }
+  for (const [k, c] of Object.entries(CAMS.cams || {})) { c.setDrone(u.id); c.setFps(order[0] === k ? 30 : 12); }
+  slots.slice(1).forEach((sl) => {
+    sl.onclick = () => {
+      const k = sl.firstElementChild?.dataset.src;
+      const main = CAMS.order[0];
+      if (!k || k === main) return;
+      // la vignette cliquée passe en grand, la grande vue prend sa place
+      CAMS.order = CAMS.order.map((x) => (x === k ? main : x === main ? k : x));
+      try { localStorage.setItem("pc.cameras", JSON.stringify(CAMS.order)); } catch { /* stockage indisponible */ }
+      mountCams(card, u);
+      const m = $(".cam-main", box);
+      m.classList.remove("swap"); void m.offsetWidth; m.classList.add("swap");
+      drawBoxes();
+    };
+  });
+}
+
+// caméras 3D rendues seulement quand elles sont visibles (fiche d'un drone ouverte, panneau déplié)
+function camsSync() {
+  const on = !!CAMS.cams && map.geo && S.units.get(S.selected)?.kind === "drone" && !document.body.classList.contains("no-detail");
+  for (const c of Object.values(CAMS.cams || {})) c.setActive(on);
 }
 
 function refreshCard() {
@@ -700,6 +842,7 @@ function clearFeeds() {
 
 function updateCounts() {
   $("#n-radio").textContent = S.counts.radio || "";
+  $("#n-radio-tab").textContent = S.counts.radio || "";
   $("#n-logs").textContent = S.counts.logs || "";
   $("#n-events").textContent = S.counts.events || "";
 }
@@ -814,6 +957,8 @@ $$("[data-sim]").forEach((b) => b.addEventListener("click", () => {
   switch (b.dataset.sim) {
     case "ignite-click": startPick("Cliquez sur la carte : point de départ du feu", b, (x, z) => command({ type: "ignite", position: [x, z] }, "Départ de feu déclenché")); break;
     case "dataset": toggleDataset(); break;
+    case "fleet-up": command({ type: "patrol", drone: "all" }, "Tous les drones décollent en patrouille"); break;
+    case "fleet-release": command({ type: "release", drone: "all" }, "Flotte rendue à l'orchestrateur"); break;
     case "injure-click": startPick("Cliquez sur la carte : lieu de l'accident", b, (x, z) => command({ type: "injure", position: [x, z] }, "Blessé créé (démonstration)")); break;
     case "ignite-random": command({ type: "ignite", position: "random" }, "Départ de feu aléatoire"); break;
     case "poachers-click": startPick("Cliquez sur la carte : zone visée par les braconniers", b, (x, z) => command({ type: "spawn_poachers", position: [x, z] }, "Braconniers en route")); break;
@@ -875,7 +1020,7 @@ function renderWall() {
       tile.className = "tile";
       tile.dataset.id = d.id;
       tile.innerHTML = `<img alt=""><span class="cap"></span><span class="none">au sol</span>`;
-      tile.addEventListener("click", () => select(d.id));
+      tile.addEventListener("click", () => select(d.id, true));
       $("img", tile).addEventListener("load", (e) => { e.target.hidden = false; });
       $("img", tile).addEventListener("error", (e) => { e.target.hidden = true; });
       grid.appendChild(tile);

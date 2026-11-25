@@ -4,6 +4,9 @@
 
 /* global Cesium */
 
+import { SimClock, Track } from "./playback.js";
+import { DroneFeed, DroneCam, tuneRequests } from "./dronecam.js";
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const FOLLOW = new URLSearchParams(location.search).get("suivre");
@@ -17,26 +20,58 @@ const STATES = {
 };
 const INC_LABEL = { signale: "alerte", confirme: "confirmé", attaque: "attaque", etabli: "établi" };
 
-// Aucun service Cesium ion n'est utilisé : relief (paquet monde) et imagerie (Esri, OSM) fournis ici.
+// Aucun service Cesium ion n'est utilisé : relief (paquet monde + AWS Terrarium) et imagerie (Esri, OSM) fournis ici.
 
 const viewer = new Cesium.Viewer("cesium", {
   baseLayer: false, baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
   navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false, infoBox: false,
   selectionIndicator: false, shouldAnimate: false, requestRenderMode: false,
+  useBrowserRecommendedResolution: false,   // rendu à la résolution réelle de l'écran (net sur écrans HiDPI)
+  msaaSamples: 4,                           // anticrénelage des modèles, lignes et bords du relief
 });
 const scene = viewer.scene;
 scene.globe.depthTestAgainstTerrain = true;
-scene.globe.enableLighting = true;          // éclairage par le soleil à l'heure simulée
+scene.globe.enableLighting = false;         // plein jour comme Google Earth ; case « Soleil réel » : heure simulée
 scene.globe.baseColor = Cesium.Color.fromCssColorString("#1d2622");
+scene.globe.maximumScreenSpaceError = 1.5;  // tuiles plus fines (2 par défaut)
+scene.globe.tileCacheSize = 600;
+scene.globe.preloadSiblings = true;         // moins de trous en tournant la caméra
 scene.fog.enabled = true;
+scene.postProcessStages.fxaa.enabled = true;
 viewer.clock.shouldAnimate = false;
+const camCtl = scene.screenSpaceCameraController;
+camCtl.minimumZoomDistance = 15;            // jusqu'à 15 m du sol
+camCtl.maximumZoomDistance = 3000000;       // jusqu'à la vue du pays entier
+// Souris façon Google Earth : clic gauche glissé = déplacer, molette = zoom vers le point visé,
+// clic droit glissé = zoom, Maj ou Ctrl + glisser (ou clic molette glissé) = incliner et pivoter.
+const CET = Cesium.CameraEventType, KEM = Cesium.KeyboardEventModifier;
+camCtl.tiltEventTypes = [CET.MIDDLE_DRAG, CET.PINCH,
+  { eventType: CET.LEFT_DRAG, modifier: KEM.SHIFT }, { eventType: CET.LEFT_DRAG, modifier: KEM.CTRL },
+  { eventType: CET.RIGHT_DRAG, modifier: KEM.CTRL }];
+camCtl.lookEventTypes = { eventType: CET.LEFT_DRAG, modifier: KEM.ALT };   // regarder autour : Alt + glisser
+camCtl.inertiaZoom = 0.85;                  // zoom à la molette fluide
+const clock = new SimClock();               // horloge de lecture de la télémétrie (positions interpolées)
 
+const IMG_KEY = "v3d.fond";
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* stockage indisponible */ } },
+};
 const S = {
   meta: null, geo: null, grid: null, dem: null, seed: null, tele: null, view: "ops",
-  layers: { fire: true, smoke: true, trails: true, radio: false, incidents: true, fuel: false },
+  layers: { fire: true, smoke: true, trails: true, curtain: false, radio: false, incidents: true, fuel: false, names: true, roads: true, light: false },
   drones: new Map(), selected: null, fireTruth: null, fireKnown: null, fireDirty: false,
-  imagery: {}, imageryName: "sat",
+  imagery: {}, imageryName: store.get(IMG_KEY) || "photo",
+  // fond photoréaliste (Google Photorealistic 3D Tiles) : le globe Cesium est masqué ; hOff = écart entre le
+  // maillage Google (hauteurs ellipsoïdales) et le relief Copernicus de la simulation (altitudes), mesuré à la base
+  photo: false, hOff: 0, tileset: null, googleKey: null,
 };
+// Clé Google lue par le serveur dans .env (null si absente : fonds Satellite / Relief / Plan seulement)
+const CONFIG = fetch("/api/config").then((r) => r.json()).catch(() => ({}));
+const GEOID_GUESS = 47;   // écart mesuré à Ifrane (géoïde + couvert), en attendant la mesure sur le maillage
+// Table des hauteurs approchées du relief, nécessaire aux objets plaqués au sol (feu, aires de la base, alertes) :
+// Cesium ne la charge pas de lui-même quand le globe est masqué (fond photoréaliste).
+const GROUND_READY = Cesium.GroundPrimitive.initializeTerrainHeights().catch((err) => console.warn("hauteurs approchées", err));
 
 // ------------------------------------------------------------------ repère
 const latlon = (x, z) => [S.geo.lat0 - z / S.geo.m_par_deg_lat, S.geo.lon0 + x / S.geo.m_par_deg_lon];
@@ -57,61 +92,237 @@ function sampleDem(lat, lon) {
   const bot = h(r0 + 1, c0) * (1 - tc) + h(r0 + 1, c0 + 1) * tc;
   return top * (1 - tr) + bot * tr;
 }
-const cart = (x, y, z) => { const [lat, lon] = latlon(x, z); return Cesium.Cartesian3.fromDegrees(lon, lat, y); };
+const cart = (x, y, z) => { const [lat, lon] = latlon(x, z); return Cesium.Cartesian3.fromDegrees(lon, lat, y + S.hOff); };
+const inZone = (lat, lon) => S.grid && lat > S.grid.sud && lat < S.grid.nord && lon > S.grid.ouest && lon < S.grid.est;
 
 // ------------------------------------------------------------------ relief et imagerie
-function terrainProvider() {
-  const tiling = new Cesium.GeographicTilingScheme();
+// Relief : Copernicus 30 m du paquet monde dans la zone (le même que la simulation) ; tout autour, le relief
+// mondial AWS Terrarium (SRTM / GMTED, tuiles PNG publiques, sans compte), fondu sur 600 m au bord de la
+// zone. Sans réseau, le bord de la zone est prolongé et rejoint l'altitude minimale à 20 km (comme avant).
+const TERRARIUM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
+const TERRARIUM_MAX = 15;                   // dernier niveau servi ; au-delà, la tuile parente est rééchantillonnée
+const FADE_M = 600;
+const terrCache = new Map();                // "z/x/y" -> Promise<Float32Array | null>, du plus ancien au plus récent
+
+function terrariumTile(z, x, y) {
+  const key = `${z}/${x}/${y}`;
+  let p = terrCache.get(key);
+  if (p) { terrCache.delete(key); terrCache.set(key, p); return p; }
+  p = fetch(`${TERRARIUM}/${key}.png`)
+    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`terrarium ${r.status}`))))
+    // valeurs brutes des pixels : pas de conversion de couleur, sinon les altitudes seraient faussées
+    .then((b) => createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" }))
+    .then((bmp) => {
+      const c = new OffscreenCanvas(256, 256);
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(bmp, 0, 0);
+      const d = g.getImageData(0, 0, 256, 256).data;
+      const h = new Float32Array(65536);
+      // altitude = R * 256 + G + B / 256 - 32768 ; fonds marins ramenés au niveau de la mer
+      for (let i = 0; i < 65536; i++) h[i] = Math.max(0, d[4 * i] * 256 + d[4 * i + 1] + d[4 * i + 2] / 256 - 32768);
+      return h;
+    })
+    .catch(() => null);
+  terrCache.set(key, p);
+  if (terrCache.size > 300) terrCache.delete(terrCache.keys().next().value);
+  return p;
+}
+
+// Poids du relief Copernicus : 1 dans la zone, 0 à l'extérieur, fondu sur FADE_M au bord.
+function demWeight(lat, lon) {
   const g = S.grid;
-  const N = 33;
-  const hmin = S.hmin;
+  const mlat = S.geo.m_par_deg_lat, mlon = S.geo.m_par_deg_lon;
+  const d = Math.min((lat - g.sud) * mlat, (g.nord - lat) * mlat, (lon - g.ouest) * mlon, (g.est - lon) * mlon);
+  return Math.min(1, Math.max(0, d / FADE_M));
+}
+
+// Relief hors ligne hors de la zone : bord prolongé, rejoignant l'altitude minimale à 20 km.
+function edgeHeight(lat, lon) {
+  const g = S.grid;
+  const dLat = Math.max(g.sud - lat, lat - g.nord, 0) * S.geo.m_par_deg_lat;
+  const dLon = Math.max(g.ouest - lon, lon - g.est, 0) * S.geo.m_par_deg_lon;
+  const d = Math.hypot(dLat, dLon);
+  const h = sampleDem(lat, lon);
+  return d > 0 ? h + (S.hmin - h) * Math.min(1, d / 20000) : h;
+}
+
+function terrainProvider() {
+  // tuiles Web Mercator : une tuile Cesium = une tuile Terrarium (mêmes x, y, niveau)
+  const tiling = new Cesium.WebMercatorTilingScheme();
+  const N = 65;
   return new Cesium.CustomHeightmapTerrainProvider({
     width: N, height: N, tilingScheme: tiling,
     callback: (x, y, level) => {
-      const rect = tiling.tileXYToRectangle(x, y, level);
-      const out = new Float32Array(N * N);
-      const n = Cesium.Math.toDegrees(rect.north), s = Cesium.Math.toDegrees(rect.south);
-      const w = Cesium.Math.toDegrees(rect.west), e = Cesium.Math.toDegrees(rect.east);
-      for (let j = 0; j < N; j++) {
-        const lat = n - (n - s) * j / (N - 1);
-        for (let i = 0; i < N; i++) {
-          const lon = w + (e - w) * i / (N - 1);
-          // hors de la zone : bord prolongé, rejoignant l'altitude minimale à 20 km
-          const dLat = Math.max(g.sud - lat, lat - g.nord, 0) * 111000;
-          const dLon = Math.max(g.ouest - lon, lon - g.est, 0) * 92000;
-          const d = Math.hypot(dLat, dLon);
-          const h = sampleDem(lat, lon);
-          out[j * N + i] = d > 0 ? h + (hmin - h) * Math.min(1, d / 20000) : h;
-        }
+      const n = 2 ** level;
+      const lats = new Float64Array(N), lons = new Float64Array(N);
+      for (let k = 0; k < N; k++) {          // lignes régulières en Mercator, comme le maillage de Cesium
+        lons[k] = ((x + k / (N - 1)) / n) * 360 - 180;
+        lats[k] = Cesium.Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + k / (N - 1))) / n))));
       }
-      return out;
+      const fill = (outside) => {
+        const out = new Float32Array(N * N);
+        for (let j = 0; j < N; j++) {
+          for (let i = 0; i < N; i++) {
+            const lat = lats[j], lon = lons[i];
+            const w = demWeight(lat, lon);
+            let h = w > 0 ? sampleDem(lat, lon) : 0;
+            if (w < 1) {
+              const o = outside ? outside(i / (N - 1), j / (N - 1)) : edgeHeight(lat, lon);
+              h = o + (h - o) * w;
+            }
+            out[j * N + i] = h;
+          }
+        }
+        return out;
+      };
+      // tuile entièrement dans la zone (bande de fondu exclue) : relief du paquet monde seul, sans réseau
+      if (demWeight(lats[0], lons[0]) >= 1 && demWeight(lats[N - 1], lons[N - 1]) >= 1) return fill(null);
+      const zt = Math.min(level, TERRARIUM_MAX);
+      const sub = 2 ** (level - zt);
+      const tx = Math.floor(x / sub), ty = Math.floor(y / sub);
+      return terrariumTile(zt, tx, ty).then((h) => fill(h && ((u, v) => {
+        // (u, v) dans la tuile Cesium -> pixel de la tuile Terrarium (centres des pixels), bilinéaire
+        const px = Math.min(Math.max(((x + u) / sub - tx) * 256 - 0.5, 0), 255);
+        const py = Math.min(Math.max(((y + v) / sub - ty) * 256 - 0.5, 0), 255);
+        const c0 = Math.min(Math.floor(px), 254), r0 = Math.min(Math.floor(py), 254);
+        const tc = px - c0, tr = py - r0;
+        const a = h[r0 * 256 + c0] * (1 - tc) + h[r0 * 256 + c0 + 1] * tc;
+        const b = h[(r0 + 1) * 256 + c0] * (1 - tc) + h[(r0 + 1) * 256 + c0 + 1] * tc;
+        return a * (1 - tr) + b * tr;
+      })));
     },
   });
 }
 
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
 async function setupImagery(zone, meta) {
   const g = meta.grille;
   const rect = Cesium.Rectangle.fromDegrees(g.ouest, g.sud, g.est, g.nord);
-  S.imagery.sat = new Cesium.UrlTemplateImageryProvider({
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    maximumLevel: 18, credit: "Imagerie © Esri, Maxar, Earthstar Geographics",
-  });
-  S.imagery.osm = new Cesium.UrlTemplateImageryProvider({
-    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", maximumLevel: 19, credit: "© contributeurs OpenStreetMap",
-  });
-  S.imagery.relief = await Cesium.SingleTileImageryProvider.fromUrl(`/api/world/${zone}/render/relief.png`, { rectangle: rect });
+  const tiles = (url, maximumLevel, credit) => new Cesium.UrlTemplateImageryProvider({ url, maximumLevel, credit });
+  S.imagery.sat = [new Cesium.ImageryLayer(tiles(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, 18,
+    "Imagerie © Esri, Maxar, Earthstar Geographics"))];
+  S.imagery.osm = [new Cesium.ImageryLayer(tiles("https://tile.openstreetmap.org/{z}/{x}/{y}.png", 19, "© contributeurs OpenStreetMap"))];
+  // relief : image hors ligne de la zone, posée sur le relief ombré mondial d'Esri (pas de vide autour)
+  S.imagery.relief = [
+    new Cesium.ImageryLayer(tiles(`${ESRI}/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}`, 16, "Relief © Esri"),
+      { brightness: 0.55, saturation: 0.6 }),
+    new Cesium.ImageryLayer(await Cesium.SingleTileImageryProvider.fromUrl(`/api/world/${zone}/render/relief.png`, { rectangle: rect })),
+  ];
   S.fuelLayer = new Cesium.ImageryLayer(await Cesium.SingleTileImageryProvider.fromUrl(`/api/world/${zone}/render/combustible.png`, { rectangle: rect }), { alpha: 0.45, show: false });
-  setImagery(S.imageryName);
+  // noms des lieux et routes drapés sur le relief (vue « hybride » de Google Earth), sur tous les fonds
+  S.refLayers = {
+    roads: new Cesium.ImageryLayer(tiles(`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, 19, "Routes © Esri"),
+      { alpha: 0.85, show: S.layers.roads }),
+    names: new Cesium.ImageryLayer(tiles(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, 19, "Noms © Esri"),
+      { show: S.layers.names }),
+  };
+  S.googleKey = (await CONFIG).google_maps_key || null;
+  if (S.googleKey) S.imagery.photo = [];            // pas d'imagerie : le maillage Google porte ses textures
+  $("img-photo").hidden = !S.googleKey;
+  await setImagery(S.imagery[S.imageryName] ? S.imageryName : S.googleKey ? "photo" : "sat");
 }
 
-function setImagery(name) {
+async function setImagery(name) {
   S.imageryName = name;
+  store.set(IMG_KEY, name);
   const layers = viewer.imageryLayers;
   layers.removeAll(false);
-  layers.addImageryProvider(S.imagery[name]);
+  for (const l of S.imagery[name]) layers.add(l);
   if (S.fuelLayer) { layers.add(S.fuelLayer); S.fuelLayer.show = S.layers.fuel; }
+  for (const [k, l] of Object.entries(S.refLayers || {})) { layers.add(l); l.show = S.layers[k]; }
   if (typeof fireLayer !== "undefined" && fireLayer) layers.add(fireLayer);   // le feu reste au-dessus du fond
   document.querySelectorAll("#imagery button").forEach((b) => b.classList.toggle("on", b.dataset.img === name));
+  await setPhoto(name === "photo");
+}
+
+// ------------------------------------------------------------------ fond photoréaliste (Google)
+// Maillage 3D texturé de Google (bâtiments, arbres, relief) à la place du globe Cesium. Les calques d'imagerie
+// (feu drapé, noms, routes, combustible) ne se posent que sur le globe : en photoréaliste, le feu est dessiné
+// en primitives plaquées sur le maillage (firePrimitive) et les calques Esri sont indisponibles.
+async function googleTileset() {
+  Cesium.GoogleMaps.defaultApiKey = S.googleKey;
+  tuneRequests();   // vue principale + deux vues drone sur le même serveur de tuiles
+  const ts = await Cesium.createGooglePhotorealistic3DTileset(undefined, {
+    maximumScreenSpaceError: 8,          // un peu plus fin que le réglage par défaut (16) : net à 100 m du sol
+    preloadFlightDestinations: true,     // tuiles de destination chargées pendant les vols de caméra
+    // en suivi de drone, la caméra ne s'arrête jamais : tuiles fines chargées malgré le mouvement
+    cullRequestsWhileMoving: false, foveatedScreenSpaceError: false,
+  });
+  return ts;
+}
+
+async function setPhoto(on) {
+  if (on && !S.googleKey) on = false;
+  if (on && !S.tileset) {
+    try { S.tileset = scene.primitives.add(await googleTileset()); }
+    catch (err) { console.warn("Tuiles 3D Google indisponibles :", err); toastMsg("Tuiles 3D Google indisponibles : fond satellite"); await setImagery("sat"); return; }
+  }
+  const changed = on !== S.photo;
+  S.photo = on;
+  if (S.tileset) S.tileset.show = on;
+  scene.globe.show = !on;
+  document.body.classList.toggle("photo", on);
+  if (!changed) return;
+  S.hOff = on ? (S.hOffMeasured ?? GEOID_GUESS) : 0;
+  rebuildPositions();
+  if (on && S.hOffMeasured == null) calibrateHeight();
+}
+
+// Écart maillage Google / relief Copernicus, mesuré autour de la base (là où les drones se posent).
+// Le maillage comprend arbres et bâtiments : on garde le quart le plus bas des mesures.
+async function calibrateHeight() {
+  const b = S.meta?.drone_base?.center || (S.meta?.places || []).find((p) => p.kind === "base")?.center;
+  if (!b || !S.tileset) return;
+  const pts = [];
+  for (const dx of [-60, -30, 0, 30, 60]) for (const dz of [-60, -30, 0, 30, 60]) pts.push([b[0] + dx, b[1] + dz]);
+  try {
+    const cartos = pts.map(([x, z]) => { const [lat, lon] = latlon(x, z); return Cesium.Cartographic.fromDegrees(lon, lat); });
+    const res = await scene.sampleHeightMostDetailed(cartos, [...S.drones.values()].map((d) => d.entity));
+    const diffs = res.map((c, i) => (c && Number.isFinite(c.height) ? c.height - groundAt(...pts[i]) : null))
+      .filter((v) => v != null && Math.abs(v - GEOID_GUESS) < 60).sort((a, b) => a - b);
+    if (diffs.length < 5) return;
+    S.hOffMeasured = Math.round(diffs[Math.floor(diffs.length * 0.25)] * 10) / 10;
+    PIP.feed.setHOff(S.hOffMeasured);   // vues drone calées comme la vue principale
+    console.info(`Écart maillage Google / relief : ${S.hOffMeasured} m (${diffs.length} mesures)`);
+    if (S.photo && Math.abs(S.hOffMeasured - S.hOff) > 0.3) { S.hOff = S.hOffMeasured; rebuildPositions(); }
+  } catch (err) { console.warn("calage des hauteurs", err); }
+}
+
+// Après un changement de fond (écart de hauteur différent) : objets fixes et traînées replacés.
+function rebuildPositions() {
+  if (!S.meta) return;
+  addPlaces();
+  buildBase();
+  for (const d of S.drones.values()) { d.trail = d.trailXYZ.map((p) => cart(...p)); d.wallDirty = true; }
+  S.fireDirty = true;
+  if (S.tele) drawIncidents(S.tele);
+}
+
+// Point du sol (ou du maillage) sous une position de l'écran.
+function pickGround(win) {
+  if (S.photo && scene.pickPositionSupported) {
+    const p = scene.pickPosition(win);
+    if (p) return p;
+  }
+  return scene.globe.pick(viewer.camera.getPickRay(win), scene);
+}
+
+// En photoréaliste, le globe masqué ne retient plus la caméra : elle reste à 20 m au-dessus du relief.
+scene.preRender.addEventListener(() => {
+  if (!S.photo || !S.dem || viewer.trackedEntity || orbit) return;
+  const c = viewer.camera.positionCartographic;
+  const lat = Cesium.Math.toDegrees(c.latitude), lon = Cesium.Math.toDegrees(c.longitude);
+  if (!inZone(lat, lon)) return;
+  const min = sampleDem(lat, lon) + S.hOff + 20;
+  if (c.height < min) viewer.camera.setView({ destination: Cesium.Cartesian3.fromRadians(c.longitude, c.latitude, min) });
+});
+
+function toastMsg(text) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.textContent = text;
+  $("toasts").appendChild(t);
+  setTimeout(() => t.remove(), 4000);
 }
 
 // ------------------------------------------------------------------ carte (au changement de simulation)
@@ -124,6 +335,7 @@ async function loadMap(seed) {
   S.seed = seed;
   S.meta = data.meta;
   S.geo = data.meta.geo;
+  PIP.feed.setGeo(S.geo, S.meta);
   const zone = S.geo.zone;
   const wm = await fetch(`/api/world/${zone}/meta.json`).then((x) => x.json());
   S.grid = wm.grille;
@@ -137,6 +349,7 @@ async function loadMap(seed) {
   S.fireTruth = new Uint8Array(fg.w * fg.h);
   S.fireKnown = new Uint8Array(fg.w * fg.h);
   addPlaces();
+  buildBase();
   if (!FOLLOW) overview(false);
 }
 
@@ -153,20 +366,22 @@ const placeEntities = [];
 function addPlaces() {
   for (const e of placeEntities) viewer.entities.remove(e);
   placeEntities.length = 0;
+  const built = !!S.meta.drone_base;          // base et postes dessinés en 3D (buildBase) : étiquette seule
   for (const p of S.meta.places || []) {
     if (!p.center || p.kind === "lake") continue;
     const [x, z] = p.center;
     const y = groundAt(x, z);
+    const ours = p.kind === "base" || p.kind === "drone_post";
     placeEntities.push(viewer.entities.add({
-      position: cart(x, y + (p.kind === "base" ? 12 : 4), z),
-      point: { pixelSize: p.kind === "base" ? 9 : 6,
-        color: Cesium.Color.fromCssColorString(p.kind === "base" || p.kind === "drone_post" ? "#44c2d8" : "#d8d0bd"),
+      position: cart(x, y + (p.kind === "base" ? (built ? 22 : 12) : p.kind === "drone_post" && built ? 7 : 4), z),
+      point: built && ours ? undefined : { pixelSize: p.kind === "base" ? 9 : 6,
+        color: Cesium.Color.fromCssColorString(ours ? "#44c2d8" : "#d8d0bd"),
         outlineColor: Cesium.Color.BLACK, outlineWidth: 1, disableDepthTestDistance: 3000 },
       label: { text: p.name, font: "12px Segoe UI, sans-serif", fillColor: Cesium.Color.WHITE, showBackground: true,
-        backgroundColor: Cesium.Color.fromCssColorString("rgba(12,17,19,.75)"), pixelOffset: new Cesium.Cartesian2(0, -18),
+        backgroundColor: Cesium.Color.fromCssColorString("rgba(12,17,19,.75)"), pixelOffset: new Cesium.Cartesian2(0, built && ours ? 0 : -18),
         scale: 0.9, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 25000), disableDepthTestDistance: 3000 },
     }));
-    if (p.kind === "base") {   // mât de la station sol (10 m)
+    if (p.kind === "base" && !built) {   // simulation ancienne (sans disposition de la base) : mât seul
       placeEntities.push(viewer.entities.add({
         position: cart(x, y + 5, z), cylinder: { length: 10, topRadius: 0.4, bottomRadius: 0.6, material: Cesium.Color.LIGHTGRAY },
       }));
@@ -174,18 +389,70 @@ function addPlaces() {
   }
 }
 
+// ------------------------------------------------------------------ base drones et postes de Largueurs
+// Comme la base de la version Godot, en réaliste et à l'échelle : aire bétonnée drapée sur le relief, un plot
+// (dalle, cercle jaune, H) sous chaque drone à sa place d'origine, bâtiment du poste de commandement au nord de
+// l'aire (conteneur d'échange de batteries, panneaux solaires), mât radio de la station sol à sa position réelle,
+// manche à air orientée selon le vent. Postes de Largueurs : plot, armoire chargeur + passerelle, panneau, mât.
+const MODEL = (name) => `/static/models/${name}.glb`;
+const baseEntities = [];
+function buildBase() {
+  for (const e of baseEntities) viewer.entities.remove(e);
+  baseEntities.length = 0;
+  const b = S.meta.drone_base;
+  if (!b) return;
+  const add = (o) => baseEntities.push(viewer.entities.add(o));
+  const model = (name, x, z, extra = {}) => add({ position: cart(x, groundAt(x, z), z), ...extra,
+    model: { uri: MODEL(name), minimumPixelSize: 0, shadows: Cesium.ShadowMode.DISABLED, ...extra.model } });
+  const apron = (x0, z0, x1, z1, color) => {
+    const [n, w] = latlon(x0, z0), [s, e] = latlon(x1, z1);
+    add({ rectangle: { coordinates: Cesium.Rectangle.fromDegrees(w, s, e, n), material: color,
+      classificationType: Cesium.ClassificationType.BOTH } });
+  };
+  const concrete = Cesium.Color.fromCssColorString("#a19f97").withAlpha(0.96);
+
+  if (b.pads.length) {
+    const xs = b.pads.map((p) => p[0]), zs = b.pads.map((p) => p[1]);
+    const x0 = Math.min(...xs) - 7, x1 = Math.max(...xs) + 7, z0 = Math.min(...zs) - 10, z1 = Math.max(...zs) + 6;
+    apron(x0, z0, x1, z1, concrete);
+    model("base_pc", (x0 + x1) / 2 - 4, z0 - 4);                 // façade sud (porte) tournée vers l'aire
+    const sx = x1 + 4, sz = (z0 + z1) / 2;
+    const sockPos = cart(sx, groundAt(sx, sz), sz);
+    model("manche_a_air", sx, sz, { orientation: new Cesium.CallbackProperty(() => Cesium.Transforms.headingPitchRollQuaternion(
+      sockPos, new Cesium.HeadingPitchRoll(Cesium.Math.toRadians(S.tele?.world?.wind_dir_deg ?? 0), 0, 0)), false) });
+  }
+  for (const [x, z] of b.pads) model("plot", x, z);
+  model("mat_radio", b.center[0], b.center[1], { model: { scale: (b.mast_h || 10) / 10 } });
+  for (const p of b.posts || []) {
+    apron(p.x - 3, p.z - 4.2, p.x + 3 + 4 * Math.max(0, p.pads.length - 1), p.z + 2.6, concrete);
+    model("poste", p.x, p.z);
+    for (const [x, z] of p.pads) model("plot", x, z);
+  }
+}
+
 // ------------------------------------------------------------------ drones
+// Modèles à l'échelle réelle (tools/make_drone_models.py) ; agrandis à l'écran quand ils sont loin pour rester
+// visibles. Hélices : pales au sol, disque flou en vol. Contour de couleur seulement pour le drone sélectionné.
+const PARKED = new Set(["IDLE", "SWAP", "CHARGING", "TRANSPORT", "RELAY_LANDED"]);
+const SCALE_ON = new Cesium.Cartesian3(1, 1, 1), SCALE_OFF = new Cesium.Cartesian3(1e-3, 1e-3, 1e-3);
 function droneEntity(u) {
   const color = Cesium.Color.fromCssColorString(ROLE_COLOR[u.role] || "#cccccc");
-  const d = { from: [u.x, u.y, u.z], to: [u.x, u.y, u.z], hFrom: u.heading || 0, hTo: u.heading || 0, t0: performance.now(), dur: 0, data: u, trail: [] };
+  // [x, y, z, cap] rejoués sur l'horloge de la simulation ; traînée : positions brutes (trailXYZ) et converties
+  const d = { track: new Track(3), data: u, trail: [], trailXYZ: [], color };
+  d.track.push(clock.latest ?? 0, [u.x, u.y, u.z, u.heading || 0]);
   const pos = new Cesium.CallbackProperty(() => interp(d), false);
+  const parked = () => PARKED.has(d.data.state);
+  const nodeScale = (visible) => new Cesium.NodeTransformationProperty({
+    scale: new Cesium.CallbackProperty(() => (visible() ? SCALE_ON : SCALE_OFF), false) });
   d.entity = viewer.entities.add({
     id: `drone:${u.id}`, position: pos,
     orientation: new Cesium.CallbackProperty(() => {
       const p = interp(d);
       return Cesium.Transforms.headingPitchRollQuaternion(p, new Cesium.HeadingPitchRoll(Cesium.Math.toRadians(heading(d)), 0, 0));
     }, false),
-    model: { uri: `/static/models/${u.role}.glb`, minimumPixelSize: 46, maximumScale: 6000, silhouetteColor: color, silhouetteSize: 1.5 },
+    model: { uri: MODEL(u.role), minimumPixelSize: 30, maximumScale: 4000, silhouetteColor: color,
+      silhouetteSize: new Cesium.CallbackProperty(() => (S.selected === d.data.id ? 2 : 0), false),
+      nodeTransformations: { blades: nodeScale(parked), blur: nodeScale(() => !parked()) } },
     label: { text: u.id, font: "600 12px Consolas, monospace", fillColor: color, showBackground: true,
       backgroundColor: Cesium.Color.fromCssColorString("rgba(8,12,14,.8)"), pixelOffset: new Cesium.Cartesian2(0, -30),
       disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 40000),
@@ -193,10 +460,15 @@ function droneEntity(u) {
       show: new Cesium.CallbackProperty(() => !["IDLE", "SWAP"].includes(d.data.state) || S.selected === d.data.id, false) },
     viewFrom: new Cesium.Cartesian3(-90, -90, 60),
   });
+  // trajectoire façon Google Earth : trait plein, épais, liseré sombre lisible sur n'importe quel fond ;
+  // la dernière portion rejoint la position affichée du drone (pas de trou derrière lui)
   d.trailEntity = viewer.entities.add({
-    polyline: { positions: new Cesium.CallbackProperty(() => d.trail, false), width: 2,
-      material: color.withAlpha(0.55), show: new Cesium.CallbackProperty(() => S.layers.trails && d.trail.length > 1, false) },
+    polyline: { positions: new Cesium.CallbackProperty(() => (d.trail.length ? [...d.trail, interp(d)] : d.trail), false), width: 4,
+      material: new Cesium.PolylineOutlineMaterialProperty({ color: color.withAlpha(0.95), outlineColor: Cesium.Color.fromCssColorString("#0b1214").withAlpha(0.75), outlineWidth: 1.2 }),
+      show: new Cesium.CallbackProperty(() => S.layers.trails && d.trail.length > 0, false) },
   });
+  // « rideau » d'altitude sous la trajectoire : se lit comme le profil du vol (reconstruit une fois par seconde)
+  d.wallEntity = viewer.entities.add({ show: false, wall: { material: color.withAlpha(0.16), outline: false } });
   d.goalEntity = viewer.entities.add({
     polyline: { positions: new Cesium.CallbackProperty(() => goalLine(d), false), width: 1.5,
       material: new Cesium.PolylineDashMaterialProperty({ color: color.withAlpha(0.7), dashLength: 12 }),
@@ -206,14 +478,11 @@ function droneEntity(u) {
 }
 
 function interp(d) {
-  const k = d.dur ? Math.min(1, (performance.now() - d.t0) / d.dur) : 1;
-  const p = d.from.map((v, i) => v + (d.to[i] - v) * k);
+  const p = d.track.at(clock.now());
   return cart(p[0], p[1], p[2]);
 }
 function heading(d) {
-  const k = d.dur ? Math.min(1, (performance.now() - d.t0) / d.dur) : 1;
-  const dh = ((d.hTo - d.hFrom + 540) % 360) - 180;
-  return d.hFrom + dh * k;
+  return d.track.at(clock.now())[3] ?? 0;
 }
 function goalLine(d) {
   const g = d.data.goal;
@@ -222,34 +491,30 @@ function goalLine(d) {
 }
 
 function updateDrones(t) {
-  const now = performance.now();
-  const dur = S.lastTele ? Math.min(600, now - S.lastTele) : 0;
-  S.lastTele = now;
+  const T = clock.latest ?? 0;
   const seen = new Set();
   for (const u of t.units || []) {
     if (u.kind !== "drone") continue;
     seen.add(u.id);
     let d = S.drones.get(u.id);
     if (!d) { d = droneEntity(u); S.drones.set(u.id, d); }
-    const k = d.dur ? Math.min(1, (now - d.t0) / d.dur) : 1;
-    d.from = d.from.map((v, i) => v + (d.to[i] - v) * k);
-    d.hFrom = heading(d);
-    d.to = [u.x, u.y, u.z];
-    d.hTo = u.heading || 0;
-    d.t0 = now;
-    d.dur = dur;
+    d.track.push(T, [u.x, u.y, u.z, u.heading || 0]);
     d.data = u;
     const flying = !["IDLE", "SWAP"].includes(u.state);
-    const last = d.trail[d.trail.length - 1];
-    const p = cart(u.x, u.y, u.z);
-    if (!flying) d.trail = [];
-    else if (!last || Cesium.Cartesian3.distance(last, p) > 15) {
-      d.trail.push(p);
-      if (d.trail.length > 240) d.trail.shift();
+    const last = d.trailXYZ[d.trailXYZ.length - 1];
+    if (!flying) { if (d.trail.length) { d.trail = []; d.trailXYZ = []; d.wallDirty = true; } }
+    else if (!last || Math.hypot(u.x - last[0], u.y - last[1], u.z - last[2]) > 12) {
+      d.trailXYZ.push([u.x, u.y, u.z]);
+      d.trail.push(cart(u.x, u.y, u.z));
+      if (d.trailXYZ.length > 300) { d.trailXYZ.shift(); d.trail.shift(); }
+      d.wallDirty = true;
     }
   }
   for (const [id, d] of S.drones) {
-    if (!seen.has(id)) { viewer.entities.remove(d.entity); viewer.entities.remove(d.trailEntity); viewer.entities.remove(d.goalEntity); S.drones.delete(id); }
+    if (!seen.has(id)) {
+      for (const e of [d.entity, d.trailEntity, d.goalEntity, d.wallEntity]) viewer.entities.remove(e);
+      S.drones.delete(id);
+    }
   }
   if (FOLLOW && !S.followed && S.drones.has(FOLLOW)) { S.followed = true; select(FOLLOW, true); }
 }
@@ -271,7 +536,7 @@ const vehicles = new Map();
 const crew = scene.primitives.add(new Cesium.PointPrimitiveCollection());
 
 function updateVehicles(t) {
-  const now = performance.now();
+  const T = clock.latest ?? 0;
   const seen = new Set();
   for (const u of t.units || []) {
     if (u.kind === "drone" || (!u.known && S.view !== "truth")) continue;   // braconniers non repérés
@@ -279,7 +544,7 @@ function updateVehicles(t) {
     const col = Cesium.Color.fromCssColorString(VEH_COLOR[u.kind === "patrol" ? u.service : u.kind] || "#dddddd");
     let v = vehicles.get(u.id);
     if (!v) {
-      v = { from: [u.x, u.y, u.z], to: [u.x, u.y, u.z], t0: now, dur: 0, data: u };
+      v = { track: new Track(), data: u };
       v.entity = viewer.entities.add({
         id: `veh:${u.id}`,
         position: new Cesium.CallbackProperty(() => interp(v), false),
@@ -290,13 +555,10 @@ function updateVehicles(t) {
       });
       vehicles.set(u.id, v);
     }
-    const k = v.dur ? Math.min(1, (now - v.t0) / v.dur) : 1;
-    v.from = v.from.map((p, i) => p + (v.to[i] - p) * k);
-    v.to = [u.x, u.y, u.z];
-    v.t0 = now;
-    v.dur = S.lastTele ? 400 : 0;
+    v.track.push(T, [u.x, u.y, u.z]);
     v.data = u;
-    v.entity.label.text = `${u.id} · ${VEH_STATES[u.state] || u.state}`;
+    const text = `${u.id} · ${VEH_STATES[u.state] || u.state}`;
+    if (v.text !== text) { v.entity.label.text = text; v.text = text; }
   }
   for (const [id, v] of vehicles) if (!seen.has(id)) { viewer.entities.remove(v.entity); vehicles.delete(id); }
   crew.removeAll();
@@ -375,9 +637,13 @@ async function drawFire() {
       clusters.set(key, cl);
     }
     drawSmoke([...clusters.values()].map((c) => ({ x: c.x / c.n, z: c.z / c.n, n: c.n })));
+    // photoréaliste (et vue drone) : cellules plaquées sur le maillage ; globe : calque d'imagerie drapé
+    const fireOn = any && S.layers.fire;
+    await GROUND_READY;
+    groundFire(FIRE_PRIM.main, scene, fireOn && S.photo ? src : null);
     // calque drapé : le nouveau est ajouté avant de retirer l'ancien (pas de clignotement)
     if (fireLayerOld) { viewer.imageryLayers.remove(fireLayerOld, true); fireLayerOld = null; }
-    if (any && S.layers.fire) {
+    if (fireOn && !S.photo) {
       ctx.putImageData(img, 0, 0);
       const g = S.grid;
       const provider = await Cesium.SingleTileImageryProvider.fromUrl(fireCanvas.toDataURL(), {
@@ -396,9 +662,59 @@ async function drawFire() {
   }
 }
 
+// Feu plaqué sur le relief ou le maillage 3D : une bande par suite de cellules de même état sur une ligne
+// (bien moins d'objets qu'une cellule chacune). La nouvelle primitive remplace l'ancienne une fois prête.
+const FIRE_PRIM = { main: { cur: null, next: null } };
+const FIRE_COL = { 2: Cesium.Color.fromCssColorString("#ff6a1c").withAlpha(0.7), 3: Cesium.Color.fromCssColorString("#1e140f").withAlpha(0.72) };
+function groundFire(slot, sc, src) {
+  if (!src) {
+    for (const k of ["cur", "next"]) if (slot[k]) { sc.primitives.remove(slot[k]); slot[k] = null; }
+    slot.want = undefined;
+    return;
+  }
+  // une primitive est en cours de préparation (géométrie calculée en tâche de fond) : on attend qu'elle soit
+  // prête plutôt que de la remplacer, sinon un feu qui évolue sans cesse ne s'afficherait jamais
+  if (slot.next) { slot.want = src; return; }
+  const fg = S.meta.fire_grid;
+  const [ox, oz] = fg.origin;
+  const inst = [];
+  for (let r = 0; r < fg.h; r++) {
+    const row = r * fg.w;
+    for (let c = 0; c < fg.w;) {
+      const s = src[row + c];
+      if (!FIRE_COL[s]) { c++; continue; }
+      let e = c;
+      while (e + 1 < fg.w && src[row + e + 1] === s) e++;
+      const [n, w] = latlon(ox + c * fg.cell, oz + r * fg.cell);
+      const [so, ea] = latlon(ox + (e + 1) * fg.cell, oz + (r + 1) * fg.cell);
+      inst.push(new Cesium.GeometryInstance({
+        geometry: new Cesium.RectangleGeometry({ rectangle: Cesium.Rectangle.fromDegrees(w, so, ea, n) }),
+        attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(FIRE_COL[s]) },
+      }));
+      c = e + 1;
+    }
+  }
+  if (!inst.length) { if (slot.cur) { sc.primitives.remove(slot.cur); slot.cur = null; } return; }
+  const prim = new Cesium.GroundPrimitive({
+    geometryInstances: inst, classificationType: Cesium.ClassificationType.BOTH,
+    appearance: new Cesium.PerInstanceColorAppearance({ flat: true, translucent: true }),
+  });
+  slot.next = sc.primitives.add(prim);
+  const swap = sc.postRender.addEventListener(() => {
+    if (slot.next !== prim) { swap(); return; }   // remplacée entre-temps
+    if (!prim.ready) return;
+    if (slot.cur) sc.primitives.remove(slot.cur);
+    slot.cur = prim;
+    slot.next = null;
+    swap();
+    if (slot.want !== undefined) { const w = slot.want; slot.want = undefined; groundFire(slot, sc, w); }
+  });
+}
+
 function drawSmoke(plumes) {
   smoke.removeAll();
   if (!S.layers.smoke) return;
+  const targets = [smoke];
   const w = S.tele?.world || {};
   const a = Cesium.Math.toRadians(w.wind_dir_deg || 0);
   const drift = Math.min(1.5, (w.wind_speed || 0) / 10) * 0.8;
@@ -414,10 +730,11 @@ function drawSmoke(plumes) {
       const jitter = Math.sin(t * 0.7 + i * 1.9 + p.x) * 0.08 * h;
       const x = p.x + Math.cos(a) * h * drift + jitter, z = p.z + Math.sin(a) * h * drift - jitter;
       const size = 30 + 0.55 * h;
-      smoke.add({
+      const puff = {
         position: cart(x, g + h, z), image: SMOKE_IMG, sizeInMeters: true, width: size, height: size,
         color: new Cesium.Color(shade, shade, shade * 0.98, 0.55 * (1 - 0.75 * f)),
-      });
+      };
+      for (const c of targets) c.add(puff);
     }
   }
 }
@@ -435,7 +752,7 @@ function drawIncidents(t) {
       incEntities.push(viewer.entities.add({
         position: cart(i.x, groundAt(i.x, i.z), i.z),
         ellipse: { semiMajorAxis: r, semiMinorAxis: r, material: col.withAlpha(i.confirmed ? 0.18 : 0.1),
-          classificationType: Cesium.ClassificationType.TERRAIN },   // sans hauteur : plaquée sur le relief
+          classificationType: Cesium.ClassificationType.BOTH },   // sans hauteur : plaquée sur le relief
         label: { text: `${i.id} · ${INC_LABEL[i.status]}`, font: "600 13px Segoe UI, sans-serif", fillColor: col,
           showBackground: true, backgroundColor: Cesium.Color.fromCssColorString("rgba(8,12,14,.8)"),
           heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, pixelOffset: new Cesium.Cartesian2(0, -24),
@@ -491,11 +808,155 @@ function renderCard() {
 function select(id, follow = false) {
   S.selected = id;
   const d = S.drones.get(id);
-  if (d && follow) {
-    viewer.trackedEntity = d.entity;
-  }
+  if (d && follow) followDrone(d);
+  if (d) pipShow(id);
   renderCard();
   document.querySelectorAll("#fleet li").forEach((li) => li.classList.toggle("sel", li.dataset.id === id));
+}
+
+// Suivi d'un drone : vol de caméra amorti jusqu'au point de vue de suivi, puis suivi (pas de saut brusque).
+const VIEW_FROM = new Cesium.Cartesian3(-90, -90, 60);
+function followDrone(d) {
+  setOrbit(false);
+  viewer.trackedEntity = undefined;
+  const p = interp(d);
+  const enu = Cesium.Transforms.eastNorthUpToFixedFrame(p);
+  const dest = Cesium.Matrix4.multiplyByPoint(enu, VIEW_FROM, new Cesium.Cartesian3());
+  const dir = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(p, dest, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+  const upG = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(dest, new Cesium.Cartesian3());
+  const right = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(dir, upG, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+  const up = Cesium.Cartesian3.cross(right, dir, new Cesium.Cartesian3());
+  viewer.camera.flyTo({
+    destination: dest, orientation: { direction: dir, up }, duration: 1.3,
+    easingFunction: Cesium.EasingFunction.CUBIC_IN_OUT,
+    complete: () => { if (S.drones.get(d.data.id) === d) { viewer.trackedEntity = d.entity; renderCard(); } },
+  });
+}
+
+// Orbite cinématique (comme la vidéo Google Earth) : rotation lente autour du drone suivi, ou du point visé
+// au centre de l'écran. S'arrête dès que l'utilisateur reprend la main.
+let orbit = null;
+function setOrbit(on) {
+  const cam = viewer.camera;
+  if (on && !orbit) {
+    if (viewer.trackedEntity) orbit = { tracked: true };
+    else {
+      const centre = new Cesium.Cartesian2(scene.canvas.clientWidth / 2, scene.canvas.clientHeight / 2);
+      const target = pickGround(centre);
+      if (!target) return;
+      cam.lookAtTransform(Cesium.Transforms.eastNorthUpToFixedFrame(target));
+      orbit = { tracked: false };
+    }
+    orbit.t = performance.now();
+  } else if (!on && orbit) {
+    if (!orbit.tracked) cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
+    orbit = null;
+  }
+  $("orbit").classList.toggle("on", !!orbit);
+}
+scene.preRender.addEventListener(() => {
+  if (!orbit) return;
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - orbit.t) / 1000);
+  orbit.t = now;
+  if (orbit.tracked && !viewer.trackedEntity) { setOrbit(false); return; }
+  viewer.camera.rotateRight(0.1 * dt);      // ≈ 6° par seconde
+});
+for (const ev of ["pointerdown", "wheel"]) scene.canvas.addEventListener(ev, () => setOrbit(false), { passive: true });
+
+// ------------------------------------------------------------------ vue drone (incrustation)
+// Deux caméras 3D côte à côte sur le drone sélectionné (module dronecam.js, commun avec le dashboard 2D) :
+// TPV, poursuite derrière et au-dessus du drone (molette : distance), et FPV, ce que voit sa caméra (nacelle
+// inclinée comme dans la simulation). Fond photoréaliste Google ; drones, trajectoire, feu et fumée.
+const PIP = { open: false, id: null, size: store.get("v3d.pip.size") || "m", feed: new DroneFeed(), cams: null };
+PIP.feed.fireSource = () => ({ src: S.view === "truth" ? S.fireTruth : S.fireKnown, grid: S.meta?.fire_grid, on: S.layers.fire });
+
+function pipEnsure() {
+  if (PIP.cams) return;
+  PIP.cams = { tpv: new DroneCam($("dc-tpv"), PIP.feed, { mode: "tpv" }), fpv: new DroneCam($("dc-fpv"), PIP.feed, { mode: "fpv" }) };
+}
+
+function pipShow(id) {
+  PIP.id = id;
+  setPip(true);
+}
+
+function setPip(open) {
+  PIP.open = open && !!S.meta;
+  $("dronecam").hidden = !PIP.open;
+  document.body.classList.toggle("pip-open", PIP.open);
+  if (PIP.open) pipEnsure();
+  for (const c of Object.values(PIP.cams || {})) { if (PIP.open) c.setDrone(PIP.id); c.setActive(PIP.open); }
+  if (!PIP.open) return;
+  $("dronecam").dataset.size = PIP.size;
+  renderPipSelect();
+  renderPipHud();
+}
+
+function renderPipSelect() {
+  const sel = $("dc-drone");
+  const ids = [...S.drones.keys()];
+  const html = ids.map((id) => `<option value="${esc(id)}"${id === PIP.id ? " selected" : ""}>${esc(id)}</option>`).join("");
+  if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
+  if (sel.value !== PIP.id && PIP.id) sel.value = PIP.id;
+}
+
+// affichage tête haute façon DJI : hauteur, distance à la base, vitesses, batterie, liaison, cap
+function renderPipHud() {
+  const d = S.drones.get(PIP.id);
+  if (!PIP.open || !d) return;
+  const u = d.data;
+  const b = S.meta.drone_base?.center || (S.meta.places || []).find((p) => p.kind === "base")?.center || [u.x, u.z];
+  const dist = Math.hypot(u.x - b[0], u.z - b[1]);
+  const prev = d.prevY;
+  const vs = prev && S.tele.t > prev.t ? (u.y - prev.y) / (S.tele.t - prev.t) : d.vs ?? 0;
+  if (!prev || S.tele.t - prev.t >= 1) { d.prevY = { y: u.y, t: S.tele.t }; d.vs = vs; }
+  const bat = Math.round(u.battery ?? 0);
+  $("dc-id").textContent = u.id;
+  $("dc-id").style.color = ROLE_COLOR[u.role] || "#fff";
+  $("dc-state").textContent = STATES[u.state] || u.state;
+  $("dc-h").textContent = Math.round(u.alt ?? 0);
+  $("dc-d").textContent = dist >= 1000 ? (dist / 1000).toFixed(1).replace(".", ",") : Math.round(dist);
+  $("dc-du").textContent = dist >= 1000 ? "km" : "m";
+  $("dc-v").textContent = `${(u.speed ?? 0).toFixed(1).replace(".", ",")} m/s`;
+  $("dc-vs").textContent = `${vs >= 0 ? "↑" : "↓"} ${Math.abs(vs).toFixed(1).replace(".", ",")} m/s`;
+  $("dc-bat").textContent = bat;
+  const ring = $("dc-ring");
+  ring.style.strokeDashoffset = String(100 - Math.max(0, Math.min(100, bat)));
+  ring.style.stroke = bat < 25 ? "var(--bad)" : bat < 50 ? "var(--warn)" : "var(--ok)";
+  $("dc-link").textContent = u.link === false ? "LIAISON PERDUE" : u.rssi != null ? `${Math.round(u.rssi)} dBm` : "";
+  $("dc-link").classList.toggle("bad", u.link === false);
+  $("dc-cap").textContent = `CAP ${String(Math.round((((90 + (u.heading || 0)) % 360) + 360) % 360)).padStart(3, "0")}°`;
+  const cam = S.tele?.video?.cams?.[u.id];
+  $("dc-gimbal").textContent = cam?.pitch ? `nacelle ${cam.pitch}` : "";
+}
+
+$("dc-drone").addEventListener("change", (e) => select(e.target.value));
+$("dc-size").addEventListener("click", () => {
+  PIP.size = PIP.size === "m" ? "l" : "m";
+  store.set("v3d.pip.size", PIP.size);
+  $("dronecam").dataset.size = PIP.size;
+});
+$("dc-close").addEventListener("click", () => setPip(false));
+$("pip-open").addEventListener("click", () => {
+  if (PIP.open) { setPip(false); return; }
+  const id = S.selected && S.drones.has(S.selected) ? S.selected
+    : [...S.drones.values()].find((d) => !PARKED.has(d.data.state))?.data.id || S.drones.keys().next().value;
+  if (id) select(id);
+});
+
+// rideaux d'altitude : reconstruits une fois par seconde, seulement s'ils ont changé
+function updateWalls() {
+  for (const d of S.drones.values()) {
+    const on = S.layers.curtain && S.layers.trails && d.trailXYZ.length > 1;
+    d.wallEntity.show = on;
+    if (!on || !d.wallDirty) continue;
+    d.wallDirty = false;
+    const pts = d.trailXYZ;
+    d.wallEntity.wall.positions = pts.map((p) => cart(...p));
+    d.wallEntity.wall.minimumHeights = pts.map((p) => groundAt(p[0], p[2]) + S.hOff);
+    d.wallEntity.wall.maximumHeights = pts.map((p) => p[1] + S.hOff);
+  }
 }
 
 $("fleet").addEventListener("click", (e) => {
@@ -505,7 +966,8 @@ $("fleet").addEventListener("click", (e) => {
 $("card").addEventListener("click", (e) => {
   if (e.target.dataset.act !== "follow") return;
   const d = S.drones.get(S.selected);
-  viewer.trackedEntity = viewer.trackedEntity === d?.entity ? undefined : d?.entity;
+  if (!d) return;
+  if (viewer.trackedEntity === d.entity) viewer.trackedEntity = undefined; else followDrone(d);
   renderCard();
 });
 new Cesium.ScreenSpaceEventHandler(scene.canvas).setInputAction((m) => {
@@ -527,10 +989,67 @@ $("layers").addEventListener("change", (e) => {
   const k = e.target.dataset.layer;
   S.layers[k] = e.target.checked;
   if (k === "fuel" && S.fuelLayer) S.fuelLayer.show = e.target.checked;
+  if (S.refLayers?.[k]) S.refLayers[k].show = e.target.checked;
+  if (k === "light") scene.globe.enableLighting = e.target.checked;
   if (k === "fire" || k === "smoke") S.fireDirty = true;
+  if (k === "curtain" || k === "trails") updateWalls();
   if (S.tele) drawIncidents(S.tele);
 });
-$("overview").addEventListener("click", () => overview(true));
+$("orbit").addEventListener("click", () => setOrbit(!orbit));
+$("overview").addEventListener("click", () => { setOrbit(false); overview(true); });
+
+// Zoom par boutons ou touches + / - : rapproche ou éloigne la caméra du point visé au centre de l'écran
+// (de 45 % de la distance), en un court mouvement. La molette zoome déjà vers le point sous la souris.
+function zoom(dir) {
+  const cam = viewer.camera;
+  let dist;
+  if (viewer.trackedEntity) dist = Cesium.Cartesian3.magnitude(cam.position);     // repère du drone suivi
+  else {
+    const centre = new Cesium.Cartesian2(scene.canvas.clientWidth / 2, scene.canvas.clientHeight / 2);
+    const target = pickGround(centre);
+    dist = target ? Cesium.Cartesian3.distance(cam.positionWC, target) : cam.positionCartographic.height;
+  }
+  let amount = dist * 0.45;
+  if (dir > 0) amount = Math.min(amount, dist - camCtl.minimumZoomDistance);
+  glide(amount, (delta) => (dir > 0 ? cam.zoomIn(delta) : cam.zoomOut(delta)));
+}
+
+// Mouvement court et amorti : `move(delta)` reçoit la part de `amount` à parcourir à chaque image.
+function glide(amount, move, D = 260) {
+  if (!(amount > 0)) return;
+  const t0 = performance.now();
+  let done = 0;
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / D);
+    const delta = amount * (1 - (1 - k) ** 3) - done;
+    done += delta;
+    move(delta);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// Double-clic (comme Google Earth) : sur un drone, le suivre ; ailleurs, s'approcher de moitié du point cliqué.
+const mouse = viewer.cesiumWidget.screenSpaceEventHandler;
+mouse.removeInputAction(Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);   // suivi d'entité par défaut de Cesium
+mouse.setInputAction((m) => {
+  const id = scene.pick(m.position)?.id?.id;
+  if (typeof id === "string" && id.startsWith("drone:")) { select(id.slice(6), true); return; }
+  if (viewer.trackedEntity) { zoom(1); return; }
+  const cam = viewer.camera;
+  const target = pickGround(m.position);
+  if (!target) return;
+  const from = Cesium.Cartesian3.clone(cam.positionWC);
+  const dist = Cesium.Cartesian3.distance(from, target);
+  const dir = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(target, from, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+  glide(Math.min(dist * 0.5, dist - camCtl.minimumZoomDistance), (delta) => cam.move(dir, delta), 400);
+}, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+$("zoom").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) zoom(b.dataset.z === "in" ? 1 : -1); });
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "+" || e.key === "=") zoom(1);
+  else if (e.key === "-" || e.key === "_") zoom(-1);
+});
 
 function setClock(w) {
   if (!w.date || w.hour == null) return;
@@ -552,6 +1071,8 @@ let lastSlow = 0, lastFire = 0;
 function onTelemetry(t) {
   S.tele = t;
   if (!S.meta) return;
+  clock.push(t.t, t.sim);
+  PIP.feed.push(t);
   applyFire(t.fire);
   updateDrones(t);
   updateVehicles(t);
@@ -563,7 +1084,10 @@ function onTelemetry(t) {
     if (S.fireDirty && now - lastFire > 2500) { lastFire = now; drawFire(); }
     drawIncidents(t);
     renderFleet(t);
+    updateWalls();
+    if (PIP.open) renderPipSelect();
   }
+  renderPipHud();
 }
 
 function connect() {
@@ -593,5 +1117,5 @@ function connect() {
   };
 }
 
-globalThis.view3d = { viewer, S, select, overview };   // accès console (débogage, tests)
+globalThis.view3d = { viewer, S, PIP, FIRE_PRIM, select, overview, setOrbit, setPip };   // accès console (débogage, tests)
 connect();

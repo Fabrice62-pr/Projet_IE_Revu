@@ -28,7 +28,8 @@
 
   <div class="tools">
     <div class="seg" id="imagery" role="group" aria-label="Fond">
-      <button type="button" data-img="sat" class="on">Satellite</button>
+      <button type="button" data-img="photo" id="img-photo" hidden title="Maillage 3D photoréaliste de Google : bâtiments, arbres et relief texturés">Photoréaliste 3D</button>
+      <button type="button" data-img="sat">Satellite</button>
       <button type="button" data-img="relief">Relief (hors ligne)</button>
       <button type="button" data-img="osm">Plan</button>
     </div>
@@ -39,12 +40,22 @@
     <div class="toggles" id="layers">
       <label><input type="checkbox" data-layer="fire" checked>Feu</label>
       <label><input type="checkbox" data-layer="smoke" checked>Fumée</label>
-      <label><input type="checkbox" data-layer="trails" checked>Traînées</label>
+      <label><input type="checkbox" data-layer="trails" checked>Trajectoires</label>
+      <label title="Paroi translucide entre la trajectoire et le sol : se lit comme le profil d'altitude du vol"><input type="checkbox" data-layer="curtain">Rideau d'altitude</label>
       <label><input type="checkbox" data-layer="radio">Radio</label>
       <label><input type="checkbox" data-layer="incidents" checked>Alertes</label>
       <label><input type="checkbox" data-layer="fuel">Combustible</label>
+      <label><input type="checkbox" data-layer="names" checked>Noms</label>
+      <label><input type="checkbox" data-layer="roads" checked>Routes</label>
+      <label title="Éclairage par le soleil à l'heure simulée (nuit sombre) ; décoché : plein jour, comme Google Earth"><input type="checkbox" data-layer="light">Soleil réel</label>
     </div>
     <button type="button" class="btn" id="overview">Vue d'ensemble</button>
+    <button type="button" class="btn" id="orbit" title="Rotation lente autour du drone suivi ou du point au centre de l'écran (s'arrête au premier clic)">Orbite</button>
+    <button type="button" class="btn" id="pip-open" title="Vue 3D du drone sélectionné, en incrustation : poursuite ou caméra embarquée">Vue drone</button>
+    <div class="seg" id="zoom" role="group" aria-label="Zoom">
+      <button type="button" data-z="in" title="Zoom avant (+)" aria-label="Zoom avant">+</button>
+      <button type="button" data-z="out" title="Zoom arrière (-)" aria-label="Zoom arrière">−</button>
+    </div>
   </div>
 
   <aside class="panel" id="panel">
@@ -52,6 +63,38 @@
     <ul id="fleet"></ul>
     <div id="card" class="card" hidden></div>
   </aside>
+
+  <section class="dronecam" id="dronecam" hidden data-size="m" aria-label="Vues du drone">
+    <div class="dc-top">
+      <span class="dc-title"><b id="dc-id">—</b><span id="dc-state"></span></span>
+      <select id="dc-drone" aria-label="Drone affiché"></select>
+      <button type="button" class="icon" id="dc-size" title="Agrandir / réduire" aria-label="Agrandir ou réduire">⤢</button>
+      <button type="button" class="icon" id="dc-close" title="Fermer" aria-label="Fermer les vues du drone">×</button>
+    </div>
+    <div class="dc-panes">
+      <figure class="dc-pane" title="Molette : distance de poursuite">
+        <div class="dc-view" id="dc-tpv"></div>
+        <figcaption class="dc-tag">TPV · poursuite</figcaption>
+        <div class="dc-bl">
+          <div class="dc-small"><span id="dc-vs"></span><span id="dc-v"></span></div>
+          <div class="dc-big"><span>H</span><b id="dc-h">--</b><i>m</i><span>D</span><b id="dc-d">--</b><i id="dc-du">m</i></div>
+        </div>
+      </figure>
+      <figure class="dc-pane fpv">
+        <div class="dc-view" id="dc-fpv"></div>
+        <figcaption class="dc-tag"><i class="rec"></i>FPV · caméra du drone <span id="dc-gimbal"></span></figcaption>
+        <span class="dc-cross" aria-hidden="true"></span>
+        <span class="dc-cap" id="dc-cap"></span>
+        <div class="dc-tr">
+          <span class="dc-batt" title="Batterie"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="bg" cx="18" cy="18" r="15.5"/><circle id="dc-ring" cx="18" cy="18" r="15.5" pathLength="100"/></svg><b id="dc-bat">--</b></span>
+          <span id="dc-link"></span>
+        </div>
+      </figure>
+    </div>
+  </section>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <p class="hint">Molette : zoom vers la souris · Glisser : déplacer · Maj / Ctrl + glisser ou clic molette : incliner et pivoter · Clic droit glissé : zoom · Double-clic : s'approcher</p>
 
   <div class="empty" id="empty" hidden>
     <p><b>En attente de la simulation géoréférencée.</b></p>

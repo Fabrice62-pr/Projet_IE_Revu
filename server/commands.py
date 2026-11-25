@@ -80,8 +80,8 @@ def validate(raw) -> tuple[dict, str]:
 
     if kind in DRONE_ACTIONS:
         drone = raw.get("drone")
-        if kind == "release" and drone == "all":   # rendre tous les drones à l'orchestrateur
-            return {"type": "release", "drone": "all"}, "drone"
+        if kind in ("release", "patrol") and drone == "all":   # rendre / faire décoller toute la flotte
+            return {"type": kind, "drone": "all"}, "drone"
         if not isinstance(drone, str) or not DRONE_ID.match(drone):
             raise CommandError("identifiant de drone invalide")
         a = {"type": kind, "drone": drone}

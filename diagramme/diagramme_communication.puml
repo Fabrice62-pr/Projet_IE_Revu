@@ -1,0 +1,89 @@
+@startuml diagramme_communication
+' =====================================================================
+'  Diagramme de communication (UML)
+'  Scénario : une Sentinelle détecte un départ de feu, les règles engagent
+'  pompiers et Largueur, le poste de commandement suit et donne un ordre.
+'  À coller dans : https://www.planttext.com  ou  https://www.plantuml.com/plantuml
+' =====================================================================
+
+title Diagramme de communication — Détection d'un feu et réponse de la flotte
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 10
+skinparam ArrowColor #3D6FB6
+skinparam nodesep 70
+skinparam ranksep 70
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #3D6FB6
+}
+skinparam database {
+  BackgroundColor #FFF8E6
+  BorderColor #B8860B
+}
+
+actor "Opérateur" as OP
+
+' ---------------- Processus python -m sim ----------------
+rectangle "<u>:Simulation</u>\n(engine.py)" as SIM
+rectangle "<u>:Fleet</u>\n(fleet.py)" as FLT
+rectangle "<u>:Radio</u>\n(comms.py, LoRa)" as RAD
+rectangle "<u>cam : ThermalCamera</u>\n(MLX90640 simulée)" as CAM
+rectangle "<u>:Orchestrator</u>\n(orchestrator.py)" as ORC
+rectangle "<u>:Ground</u>\n(ground.py)" as GND
+rectangle "<u>FPT-1 : Vehicle</u>\n(fourgon pompe-tonne)" as FPT
+rectangle "<u>LAR-1 : Drone</u>\n(Largueur)" as LAR
+rectangle "<u>ECL-2 : Drone</u>\n(Éclaireur)" as ECL
+rectangle "<u>:Bridge</u>\n(bridge.py)" as BRG
+
+' ---------------- Processus python -m server ----------------
+rectangle "<u>:Serveur FastAPI</u>\n(server/main.py)" as SRV
+rectangle "<u>:commands</u>\n(commands.py)" as CMD
+database "<u>:Database</u>\n(SQLite)" as DB
+rectangle "<u>:Analyseur YOLO</u>\n(server.analyzer)" as ANA
+
+' ---------------- Navigateur ----------------
+rectangle "<u>:Dashboard</u>\n(app.js / map.js)" as DSH
+
+' ---------------- Messages numérotés ----------------
+SIM --> FLT : 1: step(dt)\n9.1: command(action)
+FLT --> RAD : 1.1: step(stations, nœuds)\n→ drones reliés
+FLT --> CAM : 1.2: render() + detect()\n→ point chaud
+FLT --> FLT : 1.3: _on_hotspot(det)\n→ incident confirmé
+FLT --> SIM : 1.4: emit("fire_detected")\n3: emit("incident_update")
+
+SIM --> ORC : 2: on_event("fire_detected")\n3.1: on_event("incident_update")
+ORC --> SIM : 2.1: ground_command(\ndispatch_firefighters)
+SIM --> GND : 2.2: dispatch_firefighters
+GND --> FPT : 2.3: plan_attack()\n+ drive(route OSM)
+ORC --> FLT : 3.2: select("available:largueur")\n+ drop_task()
+ORC --> LAR : 3.3: assign(DROP)\n→ largage de boule
+
+BRG --> SIM : 4: _drain()\n(événements, radio, journal)
+BRG --> SRV : 5: event / telemetry (JSON)\n+ image thermique (binaire)\n[WS /sim]
+SRV --> DB : 5.1: add_event()\n+ add_telemetry()\n8.2: add_command()
+SRV --> ANA : 5.2: image à analyser\n[WS /analyzer]
+ANA --> SRV : 5.3: result (boîtes YOLO)
+SRV --> DSH : 5.4: broadcast(event, telemetry, vision)\n8.4: ack\n[WS /dashboard]
+
+DSH --> OP : 6: alerte + carte du feu\n+ fiches des drones
+OP --> DSH : 7: ordre « Observer » sur ECL-2
+DSH --> SRV : 8: {"type":"command", action}\n[WS /dashboard]
+SRV --> CMD : 8.1: validate(action)
+SRV --> BRG : 8.3: {"type":"command"}\n[WS /sim]
+BRG --> SIM : 9: command(action)
+FLT --> ECL : 9.2: assign(OBSERVE)
+
+note as N1
+  <b>Lecture</b> : les numéros donnent l'ordre des messages ;
+  1.x = traitements déclenchés par le message 1.
+  Les règles (data/sim/rules.json) déclenchées ici :
+  • « Feu confirmé : départ immédiat des pompiers »  (2.x)
+  • « Feu confirmé et naissant : attaque par Largueurs »  (3.x)
+  En mode « décideur », le serveur interroge policy.py / n8n
+  à l'étape 5 et renvoie {"type":"action"} à la simulation.
+end note
+
+@enduml

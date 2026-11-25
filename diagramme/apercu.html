@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagrammes du projet</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#ffffff; --ink:#1d2533; --muted:#5b6575; --line:#d9dee6; --accent:#2f62b0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1c2027; --ink:#e7eaf0; --muted:#9aa3b2; --line:#2e3440; --accent:#7aa7ff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, "Segoe UI", Arial, sans-serif; }
+  header { padding:20px 24px 8px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  header p { margin:0; color:var(--muted); }
+  nav { display:flex; gap:8px; padding:12px 24px; flex-wrap:wrap; }
+  nav button { border:1px solid var(--line); background:var(--card); color:var(--ink); padding:8px 14px; border-radius:8px; cursor:pointer; font:inherit; }
+  nav button[aria-selected="true"] { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .tools { margin-left:auto; display:flex; gap:8px; }
+  section { display:none; margin:0 24px 24px; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  section.on { display:block; }
+  .view { overflow:auto; padding:16px; max-height:calc(100vh - 170px); }
+  .view svg { height:auto; }
+  details { border-top:1px solid var(--line); padding:10px 16px; }
+  summary { cursor:pointer; color:var(--muted); }
+  pre { white-space:pre; overflow:auto; font-size:12px; background:var(--bg); padding:12px; border-radius:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Diagrammes — Orchestrateur de drones</h1>
+  <p>Rendu Mermaid local. Pour les versions UML complètes, coller les fichiers .puml dans planttext.com.</p>
+</header>
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-t="impl">Diagramme d'implémentation</button>
+  <button role="tab" aria-selected="false" data-t="comm">Diagramme de communication</button>
+  <span class="tools">
+    <button id="zout" title="Dézoomer">−</button>
+    <button id="zin" title="Zoomer">+</button>
+    <button id="svg" title="Télécharger le diagramme affiché en SVG">SVG</button>
+  </span>
+</nav>
+<section id="impl" class="on">
+  <div class="view"><pre class="mermaid">%% Diagramme d&#x27;implémentation — Orchestrateur de drones (forêt d&#x27;Ifrane)
+%% À coller dans : https://mermaid.live
+flowchart LR
+  OP([&quot;👤 Opérateur&quot;])
+
+  subgraph NAV_PC[&quot;🖥️ Poste opérateur — navigateur web&quot;]
+    direction TB
+    UI_DASH[&quot;Dashboard /&lt;br/&gt;app.js · map.js (Leaflet)&lt;br/&gt;playback.js · dronecam.js&quot;]
+    UI_3D[&quot;Vue 3D /vue3d&lt;br/&gt;view3d.js (CesiumJS)&quot;]
+    UI_RULES[&quot;Règles /regles&lt;br/&gt;rules.js&quot;]
+    UI_HIST[&quot;Historique /history&lt;br/&gt;Bilan /bilan · Monde /monde&quot;]
+  end
+
+  subgraph PC[&quot;💻 PC du poste de commandement — Windows 11, Python 3&quot;]
+    direction TB
+
+    subgraph SRV[&quot;python -m server — FastAPI + Uvicorn, port 8765&quot;]
+      direction TB
+      S_MAIN[&quot;main.py&lt;br/&gt;WS /sim · /dashboard · /analyzer&lt;br/&gt;REST /api/*&quot;]
+      S_CMD[&quot;commands.py&lt;br/&gt;validation des ordres&quot;]
+      S_POL[&quot;policy.py&lt;br/&gt;mode décideur&quot;]
+      S_VID[&quot;video.py&lt;br/&gt;flux MJPEG&quot;]
+      S_VIS[&quot;vision.py · analysis.py&quot;]
+      S_DB[&quot;db.py · history.py&quot;]
+      S_MAIN --&gt; S_CMD &amp; S_POL &amp; S_VID &amp; S_VIS &amp; S_DB
+    end
+
+    subgraph SIM[&quot;python -m sim — moteur de simulation&quot;]
+      direction TB
+      M_BRG[&quot;bridge.py&lt;br/&gt;pont WebSocket&quot;]
+      M_ENG[&quot;engine.py&lt;br/&gt;Simulation, pas de 0,5 s&quot;]
+      M_ORC[&quot;orchestrator.py&lt;br/&gt;moteur de règles&quot;]
+      M_FLT[&quot;fleet.py&lt;br/&gt;flotte + incidents&quot;]
+      M_DRN[&quot;drones/&lt;br/&gt;drone · physics · sensors&quot;]
+      M_RAD[&quot;comms.py&lt;br/&gt;radio LoRa 868 MHz&quot;]
+      M_GND[&quot;ground.py · civil.py&lt;br/&gt;pompiers, gardes, BAM, civils&quot;]
+      M_WLD[&quot;world/&lt;br/&gt;terrain · fire · weather · roads · risk&quot;]
+      M_REP[&quot;report.py&lt;br/&gt;bilan&quot;]
+      M_MAV[&quot;mavlink_link.py&quot;]
+      M_BRG --&gt; M_ENG
+      M_ENG --&gt; M_ORC &amp; M_FLT &amp; M_GND &amp; M_WLD &amp; M_REP &amp; M_MAV
+      M_ORC --&gt; M_FLT
+      M_FLT --&gt; M_DRN &amp; M_RAD
+    end
+
+    subgraph ANA[&quot;python -m server.analyzer — GPU&quot;]
+      A_YOLO[&quot;analyzer.py&lt;br/&gt;YOLO Ultralytics&quot;]
+    end
+
+    DB[(&quot;SQLite&lt;br/&gt;server/data/simulations.db&quot;)]
+    SDATA[/&quot;server/data/&lt;br/&gt;maps · captures · dataset · models&quot;/]
+    DATA[/&quot;data/&lt;br/&gt;sim/config.json · sim/rules.json&lt;br/&gt;world/ifrane · drones/*.json · bilans&quot;/]
+    TOOLS[&quot;tools/&lt;br/&gt;build_worldpack · implantation&lt;br/&gt;campagne · make_drone_models&quot;]
+  end
+
+  QGC[&quot;📡 QGroundControl /&lt;br/&gt;Mission Planner&quot;]
+  SITL[&quot;ArduPilot SITL&lt;br/&gt;WSL2, optionnel&quot;]
+
+  subgraph DRONE[&quot;🚁 Drone prototype — Éclaireur F450&quot;]
+    direction TB
+    PIX[&quot;Pixhawk 2.4.8&lt;br/&gt;ArduCopter&quot;]
+    RPI[&quot;Raspberry Pi 5&lt;br/&gt;onboard/ : detection · vision&lt;br/&gt;sources · terrain&quot;]
+    MLX[&quot;MLX90640&lt;br/&gt;thermique 32×24&quot;]
+    CAM[&quot;Camera Module 3&lt;br/&gt;+ Hailo-8L&quot;]
+    SIK_P[&quot;Radio SiK&lt;br/&gt;télémétrie MAVLink&quot;]
+    LORA_P[&quot;LoRa SX1276&lt;br/&gt;868 MHz, 2 dBi&quot;]
+  end
+
+  %% ---- Réseau radio de la flotte (LoRa 868 MHz), modélisé par sim/comms.py
+  ST_PC[&quot;📶 Station LoRa du PC&lt;br/&gt;SX1276, 2 dBi, mât de 10 m&quot;]
+
+  subgraph POSTES[&quot;🏠 Postes de Largueurs ×6&quot;]
+    GW_POSTE[&quot;Passerelle LoRa / 4G&quot;]
+  end
+
+  subgraph BAM[&quot;🚙 Base avancée mobile — 4x4&quot;]
+    GW_BAM[&quot;Station LoRa + 4G&quot;]
+  end
+
+  subgraph FLOTTE[&quot;🛩️ Flotte de drones — 17, réseau en étoile, pas de liaison drone à drone&quot;]
+    direction TB
+    F_SEN[&quot;Sentinelles SEN-1..3&lt;br/&gt;aile volante&lt;br/&gt;LoRa SX1276 2 dBi&quot;]
+    F_ECL[&quot;Éclaireurs ECL-1..4&lt;br/&gt;quadricoptère F450&lt;br/&gt;LoRa SX1276 + radio SiK&quot;]
+    F_LAR[&quot;Largueurs LAR-1..8&lt;br/&gt;hexacoptère&lt;br/&gt;LoRa SX1276 + radio SiK&quot;]
+    F_REL[&quot;Relais REL-1..2&lt;br/&gt;quadricoptère F450&lt;br/&gt;LoRa SX1276 5 dBi + ESP32&quot;]
+  end
+
+  NOTE_RADIO[&quot;📝 Bilan de liaison LoRa — sim/comms.py&lt;br/&gt;RSSI = 14 dBm + gains antennes − affaiblissement espace libre − 30 dB − 25 dB si relief&lt;br/&gt;lien si RSSI ≥ −123 dBm, recalculé toutes les ~2 s&lt;br/&gt;portée ≈ 9,8 km en vue directe, ≈ 0,55 km derrière le relief, ≈ 14 km via Relais 5 dBi&lt;br/&gt;seuls les Relais retransmettent ; lien perdu : alertes gardées à bord,&lt;br/&gt;Relais envoyé après 8 s, retour auto après 2 min, 15 min en patrouille&quot;]
+  FLOTTE ~~~ NOTE_RADIO
+
+  subgraph NET[&quot;☁️ Services Internet&quot;]
+    X_GOOG[&quot;Google Map Tiles API&quot;]
+    X_TILES[&quot;Tuiles Esri / OSM&lt;br/&gt;CDN jsdelivr&quot;]
+    X_N8N[&quot;Webhook n8n&lt;br/&gt;optionnel&quot;]
+  end
+
+  OP --&gt; NAV_PC
+  NAV_PC &lt;--&gt;|&quot;WebSocket /dashboard&lt;br/&gt;+ HTTP REST, MJPEG&quot;| SRV
+  NAV_PC --&gt;|HTTPS| NET
+  SIM &lt;--&gt;|&quot;WebSocket /sim&lt;br/&gt;JSON + images JPEG&quot;| SRV
+  ANA &lt;--&gt;|&quot;WebSocket /analyzer&quot;| SRV
+  S_POL -.-&gt;|&quot;HTTPS POST&quot;| X_N8N
+  S_DB --&gt;|SQL| DB
+  S_MAIN --&gt; SDATA
+  A_YOLO -.-&gt;|charge| SDATA
+  SIM --&gt;|&quot;lit config, règles, monde&lt;br/&gt;écrit bilans&quot;| DATA
+  TOOLS --&gt;|génère| DATA
+
+  SIM --&gt;|&quot;UDP 14550 MAVLink 2&quot;| QGC
+  SIM &lt;--&gt;|&quot;UDP 14560 MAVLink 2&quot;| SITL
+  SIM &lt;--&gt;|&quot;radio SiK MAVLink 2&quot;| SIK_P
+  SIM -.-&gt;|&quot;UDP 5600 images MLX0&quot;| RPI
+  RPI &lt;--&gt;|&quot;UART 921600 bauds&lt;br/&gt;MAVLink STATUSTEXT FEU&quot;| PIX
+  PIX &lt;--&gt;|&quot;série&quot;| SIK_P
+  MLX --&gt;|I2C| RPI
+  CAM --&gt;|&quot;CSI / PCIe&quot;| RPI
+
+  %% ---- liaisons radio de la flotte
+  PC --- ST_PC
+  ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&lt;br/&gt;↑ alertes, position ↓ tâches&quot;| F_SEN
+  ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&lt;br/&gt;↑ alertes, carte du feu ↓ tâches&quot;| F_ECL
+  ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&lt;br/&gt;↑ alertes, largages ↓ tâches&quot;| F_LAR
+  ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_REL
+  F_REL &lt;--&gt;|&quot;LoRa relayée&lt;br/&gt;drone masqué par le relief&quot;| F_ECL
+  F_REL &lt;--&gt;|&quot;LoRa relayée&quot;| F_LAR
+  GW_POSTE &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_LAR
+  GW_BAM &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_ECL
+  GW_BAM &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_LAR
+  GW_POSTE -.-&gt;|&quot;4G vers le PC&quot;| PC
+  GW_BAM -.-&gt;|&quot;4G vers le PC&quot;| PC
+  F_ECL -.-&gt;|&quot;radio SiK MAVLink&quot;| QGC
+  F_LAR -.-&gt;|&quot;radio SiK MAVLink&quot;| QGC
+  LORA_P -.-&gt;|&quot;même module&quot;| F_ECL
+  M_RAD -.-&gt;|&quot;modélise les liens&quot;| FLOTTE
+</pre></div>
+  <details><summary>Script Mermaid</summary><pre>%% Diagramme d&#x27;implémentation — Orchestrateur de drones (forêt d&#x27;Ifrane)
+%% À coller dans : https://mermaid.live
+flowchart LR
+  OP([&quot;👤 Opérateur&quot;])
+
+  subgraph NAV_PC[&quot;🖥️ Poste opérateur — navigateur web&quot;]
+    direction TB
+    UI_DASH[&quot;Dashboard /&lt;br/&gt;app.js · map.js (Leaflet)&lt;br/&gt;playback.js · dronecam.js&quot;]
+    UI_3D[&quot;Vue 3D /vue3d&lt;br/&gt;view3d.js (CesiumJS)&quot;]
+    UI_RULES[&quot;Règles /regles&lt;br/&gt;rules.js&quot;]
+    UI_HIST[&quot;Historique /history&lt;br/&gt;Bilan /bilan · Monde /monde&quot;]
+  end
+
+  subgraph PC[&quot;💻 PC du poste de commandement — Windows 11, Python 3&quot;]
+    direction TB
+
+    subgraph SRV[&quot;python -m server — FastAPI + Uvicorn, port 8765&quot;]
+      direction TB
+      S_MAIN[&quot;main.py&lt;br/&gt;WS /sim · /dashboard · /analyzer&lt;br/&gt;REST /api/*&quot;]
+      S_CMD[&quot;commands.py&lt;br/&gt;validation des ordres&quot;]
+      S_POL[&quot;policy.py&lt;br/&gt;mode décideur&quot;]
+      S_VID[&quot;video.py&lt;br/&gt;flux MJPEG&quot;]
+      S_VIS[&quot;vision.py · analysis.py&quot;]
+      S_DB[&quot;db.py · history.py&quot;]
+      S_MAIN --&gt; S_CMD &amp; S_POL &amp; S_VID &amp; S_VIS &amp; S_DB
+    end
+
+    subgraph SIM[&quot;python -m sim — moteur de simulation&quot;]
+      direction TB
+      M_BRG[&quot;bridge.py&lt;br/&gt;pont WebSocket&quot;]
+      M_ENG[&quot;engine.py&lt;br/&gt;Simulation, pas de 0,5 s&quot;]
+      M_ORC[&quot;orchestrator.py&lt;br/&gt;moteur de règles&quot;]
+      M_FLT[&quot;fleet.py&lt;br/&gt;flotte + incidents&quot;]
+      M_DRN[&quot;drones/&lt;br/&gt;drone · physics · sensors&quot;]
+      M_RAD[&quot;comms.py&lt;br/&gt;radio LoRa 868 MHz&quot;]
+      M_GND[&quot;ground.py · civil.py&lt;br/&gt;pompiers, gardes, BAM, civils&quot;]
+      M_WLD[&quot;world/&lt;br/&gt;terrain · fire · weather · roads · risk&quot;]
+      M_REP[&quot;report.py&lt;br/&gt;bilan&quot;]
+      M_MAV[&quot;mavlink_link.py&quot;]
+      M_BRG --&gt; M_ENG
+      M_ENG --&gt; M_ORC &amp; M_FLT &amp; M_GND &amp; M_WLD &amp; M_REP &amp; M_MAV
+      M_ORC --&gt; M_FLT
+      M_FLT --&gt; M_DRN &amp; M_RAD
+    end
+
+    subgraph ANA[&quot;python -m server.analyzer — GPU&quot;]
+      A_YOLO[&quot;analyzer.py&lt;br/&gt;YOLO Ultralytics&quot;]
+    end
+
+    DB[(&quot;SQLite&lt;br/&gt;server/data/simulations.db&quot;)]
+    SDATA[/&quot;server/data/&lt;br/&gt;maps · captures · dataset · models&quot;/]
+    DATA[/&quot;data/&lt;br/&gt;sim/config.json · sim/rules.json&lt;br/&gt;world/ifrane · drones/*.json · bilans&quot;/]
+    TOOLS[&quot;tools/&lt;br/&gt;build_worldpack · implantation&lt;br/&gt;campagne · make_drone_models&quot;]
+  end
+
+  QGC[&quot;📡 QGroundControl /&lt;br/&gt;Mission Planner&quot;]
+  SITL[&quot;ArduPilot SITL&lt;br/&gt;WSL2, optionnel&quot;]
+
+  subgraph DRONE[&quot;🚁 Drone prototype — Éclaireur F450&quot;]
+    direction TB
+    PIX[&quot;Pixhawk 2.4.8&lt;br/&gt;ArduCopter&quot;]
+    RPI[&quot;Raspberry Pi 5&lt;br/&gt;onboard/ : detection · vision&lt;br/&gt;sources · terrain&quot;]
+    MLX[&quot;MLX90640&lt;br/&gt;thermique 32×24&quot;]
+    CAM[&quot;Camera Module 3&lt;br/&gt;+ Hailo-8L&quot;]
+    SIK_P[&quot;Radio SiK&lt;br/&gt;télémétrie MAVLink&quot;]
+    LORA_P[&quot;LoRa SX1276&lt;br/&gt;868 MHz, 2 dBi&quot;]
+  end
+
+  %% ---- Réseau radio de la flotte (LoRa 868 MHz), modélisé par sim/comms.py
+  ST_PC[&quot;📶 Station LoRa du PC&lt;br/&gt;SX1276, 2 dBi, mât de 10 m&quot;]
+
+  subgraph POSTES[&quot;🏠 Postes de Largueurs ×6&quot;]
+    GW_POSTE[&quot;Passerelle LoRa / 4G&quot;]
+  end
+
+  subgraph BAM[&quot;🚙 Base avancée mobile — 4x4&quot;]
+    GW_BAM[&quot;Station LoRa + 4G&quot;]
+  end
+
+  subgraph FLOTTE[&quot;🛩️ Flotte de drones — 17, réseau en étoile, pas de liaison drone à drone&quot;]
+    direction TB
+    F_SEN[&quot;Sentinelles SEN-1..3&lt;br/&gt;aile volante&lt;br/&gt;LoRa SX1276 2 dBi&quot;]
+    F_ECL[&quot;Éclaireurs ECL-1..4&lt;br/&gt;quadricoptère F450&lt;br/&gt;LoRa SX1276 + radio SiK&quot;]
+    F_LAR[&quot;Largueurs LAR-1..8&lt;br/&gt;hexacoptère&lt;br/&gt;LoRa SX1276 + radio SiK&quot;]
+    F_REL[&quot;Relais REL-1..2&lt;br/&gt;quadricoptère F450&lt;br/&gt;LoRa SX1276 5 dBi + ESP32&quot;]
+  end
+
+  NOTE_RADIO[&quot;📝 Bilan de liaison LoRa — sim/comms.py&lt;br/&gt;RSSI = 14 dBm + gains antennes − affaiblissement espace libre − 30 dB − 25 dB si relief&lt;br/&gt;lien si RSSI ≥ −123 dBm, recalculé toutes les ~2 s&lt;br/&gt;portée ≈ 9,8 km en vue directe, ≈ 0,55 km derrière le relief, ≈ 14 km via Relais 5 dBi&lt;br/&gt;seuls les Relais retransmettent ; lien perdu : alertes gardées à bord,&lt;br/&gt;Relais envoyé après 8 s, retour auto après 2 min, 15 min en patrouille&quot;]
+  FLOTTE ~~~ NOTE_RADIO
+
+  subgraph NET[&quot;☁️ Services Internet&quot;]
+    X_GOOG[&quot;Google Map Tiles API&quot;]
+    X_TILES[&quot;Tuiles Esri / OSM&lt;br/&gt;CDN jsdelivr&quot;]
+    X_N8N[&quot;Webhook n8n&lt;br/&gt;optionnel&quot;]
+  end
+
+  OP --&gt; NAV_PC
+  NAV_PC &lt;--&gt;|&quot;WebSocket /dashboard&lt;br/&gt;+ HTTP REST, MJPEG&quot;| SRV
+  NAV_PC --&gt;|HTTPS| NET
+  SIM &lt;--&gt;|&quot;WebSocket /sim&lt;br/&gt;JSON + images JPEG&quot;| SRV
+  ANA &lt;--&gt;|&quot;WebSocket /analyzer&quot;| SRV
+  S_POL -.-&gt;|&quot;HTTPS POST&quot;| X_N8N
+  S_DB --&gt;|SQL| DB
+  S_MAIN --&gt; SDATA
+  A_YOLO -.-&gt;|charge| SDATA
+  SIM --&gt;|&quot;lit config, règles, monde&lt;br/&gt;écrit bilans&quot;| DATA
+  TOOLS --&gt;|génère| DATA
+
+  SIM --&gt;|&quot;UDP 14550 MAVLink 2&quot;| QGC
+  SIM &lt;--&gt;|&quot;UDP 14560 MAVLink 2&quot;| SITL
+  SIM &lt;--&gt;|&quot;radio SiK MAVLink 2&quot;| SIK_P
+  SIM -.-&gt;|&quot;UDP 5600 images MLX0&quot;| RPI
+  RPI &lt;--&gt;|&quot;UART 921600 bauds&lt;br/&gt;MAVLink STATUSTEXT FEU&quot;| PIX
+  PIX &lt;--&gt;|&quot;série&quot;| SIK_P
+  MLX --&gt;|I2C| RPI
+  CAM --&gt;|&quot;CSI / PCIe&quot;| RPI
+
+  %% ---- liaisons radio de la flotte
+  PC --- ST_PC
+  ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&lt;br/&gt;↑ alertes, position ↓ tâches&quot;| F_SEN
+  ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&lt;br/&gt;↑ alertes, carte du feu ↓ tâches&quot;| F_ECL
+  ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&lt;br/&gt;↑ alertes, largages ↓ tâches&quot;| F_LAR
+  ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_REL
+  F_REL &lt;--&gt;|&quot;LoRa relayée&lt;br/&gt;drone masqué par le relief&quot;| F_ECL
+  F_REL &lt;--&gt;|&quot;LoRa relayée&quot;| F_LAR
+  GW_POSTE &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_LAR
+  GW_BAM &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_ECL
+  GW_BAM &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_LAR
+  GW_POSTE -.-&gt;|&quot;4G vers le PC&quot;| PC
+  GW_BAM -.-&gt;|&quot;4G vers le PC&quot;| PC
+  F_ECL -.-&gt;|&quot;radio SiK MAVLink&quot;| QGC
+  F_LAR -.-&gt;|&quot;radio SiK MAVLink&quot;| QGC
+  LORA_P -.-&gt;|&quot;même module&quot;| F_ECL
+  M_RAD -.-&gt;|&quot;modélise les liens&quot;| FLOTTE
+</pre></details>
+</section>
+<section id="comm">
+  <div class="view"><pre class="mermaid">%% Diagramme de communication — Détection d&#x27;un feu et réponse de la flotte
+%% Mermaid n&#x27;a pas de type « communication » natif : objets + liens à messages numérotés.
+%% À coller dans : https://mermaid.live
+flowchart LR
+  OP([&quot;👤 Opérateur&quot;])
+
+  subgraph PSIM[&quot;python -m sim&quot;]
+    SIM[&quot;:Simulation&lt;br/&gt;engine.py&quot;]
+    FLT[&quot;:Fleet&lt;br/&gt;fleet.py&quot;]
+    RAD[&quot;:Radio&lt;br/&gt;comms.py LoRa&quot;]
+    CAM[&quot;cam : ThermalCamera&lt;br/&gt;MLX90640 simulée&quot;]
+    ORC[&quot;:Orchestrator&lt;br/&gt;orchestrator.py&quot;]
+    GND[&quot;:Ground&lt;br/&gt;ground.py&quot;]
+    FPT[&quot;FPT-1 : Vehicle&lt;br/&gt;fourgon&quot;]
+    LAR[&quot;LAR-1 : Drone&lt;br/&gt;Largueur&quot;]
+    ECL[&quot;ECL-2 : Drone&lt;br/&gt;Éclaireur&quot;]
+    BRG[&quot;:Bridge&lt;br/&gt;bridge.py&quot;]
+  end
+
+  subgraph PSRV[&quot;python -m server&quot;]
+    SRV[&quot;:Serveur FastAPI&lt;br/&gt;main.py&quot;]
+    CMD[&quot;:commands&quot;]
+    DB[(&quot;:Database&lt;br/&gt;SQLite&quot;)]
+  end
+
+  ANA[&quot;:Analyseur YOLO&lt;br/&gt;server.analyzer&quot;]
+  DSH[&quot;:Dashboard&lt;br/&gt;app.js / map.js&quot;]
+
+  SIM --&gt;|&quot;1: step(dt)&lt;br/&gt;9.1: command(action)&quot;| FLT
+  FLT --&gt;|&quot;1.1: step(stations, nœuds)&quot;| RAD
+  FLT --&gt;|&quot;1.2: render() + detect()&quot;| CAM
+  FLT --&gt;|&quot;1.3: _on_hotspot(det)&quot;| FLT
+  FLT --&gt;|&quot;1.4: emit(fire_detected)&lt;br/&gt;3: emit(incident_update)&quot;| SIM
+  SIM --&gt;|&quot;2: on_event(fire_detected)&lt;br/&gt;3.1: on_event(incident_update)&quot;| ORC
+  ORC --&gt;|&quot;2.1: ground_command(dispatch_firefighters)&quot;| SIM
+  SIM --&gt;|&quot;2.2: dispatch_firefighters&quot;| GND
+  GND --&gt;|&quot;2.3: plan_attack() + drive()&quot;| FPT
+  ORC --&gt;|&quot;3.2: select(available:largueur) + drop_task()&quot;| FLT
+  ORC --&gt;|&quot;3.3: assign(DROP)&quot;| LAR
+  BRG --&gt;|&quot;4: _drain() événements, radio, journal&quot;| SIM
+  BRG --&gt;|&quot;5: event / telemetry JSON + image [WS /sim]&quot;| SRV
+  SRV --&gt;|&quot;5.1: add_event() + add_telemetry()&lt;br/&gt;8.2: add_command()&quot;| DB
+  SRV --&gt;|&quot;5.2: image [WS /analyzer]&quot;| ANA
+  ANA --&gt;|&quot;5.3: result boîtes YOLO&quot;| SRV
+  SRV --&gt;|&quot;5.4: broadcast event, telemetry, vision&lt;br/&gt;8.4: ack [WS /dashboard]&quot;| DSH
+  DSH --&gt;|&quot;6: alerte + carte du feu&quot;| OP
+  OP --&gt;|&quot;7: ordre Observer sur ECL-2&quot;| DSH
+  DSH --&gt;|&quot;8: command [WS /dashboard]&quot;| SRV
+  SRV --&gt;|&quot;8.1: validate(action)&quot;| CMD
+  SRV --&gt;|&quot;8.3: command [WS /sim]&quot;| BRG
+  BRG --&gt;|&quot;9: command(action)&quot;| SIM
+  FLT --&gt;|&quot;9.2: assign(OBSERVE)&quot;| ECL
+</pre></div>
+  <details><summary>Script Mermaid</summary><pre>%% Diagramme de communication — Détection d&#x27;un feu et réponse de la flotte
+%% Mermaid n&#x27;a pas de type « communication » natif : objets + liens à messages numérotés.
+%% À coller dans : https://mermaid.live
+flowchart LR
+  OP([&quot;👤 Opérateur&quot;])
+
+  subgraph PSIM[&quot;python -m sim&quot;]
+    SIM[&quot;:Simulation&lt;br/&gt;engine.py&quot;]
+    FLT[&quot;:Fleet&lt;br/&gt;fleet.py&quot;]
+    RAD[&quot;:Radio&lt;br/&gt;comms.py LoRa&quot;]
+    CAM[&quot;cam : ThermalCamera&lt;br/&gt;MLX90640 simulée&quot;]
+    ORC[&quot;:Orchestrator&lt;br/&gt;orchestrator.py&quot;]
+    GND[&quot;:Ground&lt;br/&gt;ground.py&quot;]
+    FPT[&quot;FPT-1 : Vehicle&lt;br/&gt;fourgon&quot;]
+    LAR[&quot;LAR-1 : Drone&lt;br/&gt;Largueur&quot;]
+    ECL[&quot;ECL-2 : Drone&lt;br/&gt;Éclaireur&quot;]
+    BRG[&quot;:Bridge&lt;br/&gt;bridge.py&quot;]
+  end
+
+  subgraph PSRV[&quot;python -m server&quot;]
+    SRV[&quot;:Serveur FastAPI&lt;br/&gt;main.py&quot;]
+    CMD[&quot;:commands&quot;]
+    DB[(&quot;:Database&lt;br/&gt;SQLite&quot;)]
+  end
+
+  ANA[&quot;:Analyseur YOLO&lt;br/&gt;server.analyzer&quot;]
+  DSH[&quot;:Dashboard&lt;br/&gt;app.js / map.js&quot;]
+
+  SIM --&gt;|&quot;1: step(dt)&lt;br/&gt;9.1: command(action)&quot;| FLT
+  FLT --&gt;|&quot;1.1: step(stations, nœuds)&quot;| RAD
+  FLT --&gt;|&quot;1.2: render() + detect()&quot;| CAM
+  FLT --&gt;|&quot;1.3: _on_hotspot(det)&quot;| FLT
+  FLT --&gt;|&quot;1.4: emit(fire_detected)&lt;br/&gt;3: emit(incident_update)&quot;| SIM
+  SIM --&gt;|&quot;2: on_event(fire_detected)&lt;br/&gt;3.1: on_event(incident_update)&quot;| ORC
+  ORC --&gt;|&quot;2.1: ground_command(dispatch_firefighters)&quot;| SIM
+  SIM --&gt;|&quot;2.2: dispatch_firefighters&quot;| GND
+  GND --&gt;|&quot;2.3: plan_attack() + drive()&quot;| FPT
+  ORC --&gt;|&quot;3.2: select(available:largueur) + drop_task()&quot;| FLT
+  ORC --&gt;|&quot;3.3: assign(DROP)&quot;| LAR
+  BRG --&gt;|&quot;4: _drain() événements, radio, journal&quot;| SIM
+  BRG --&gt;|&quot;5: event / telemetry JSON + image [WS /sim]&quot;| SRV
+  SRV --&gt;|&quot;5.1: add_event() + add_telemetry()&lt;br/&gt;8.2: add_command()&quot;| DB
+  SRV --&gt;|&quot;5.2: image [WS /analyzer]&quot;| ANA
+  ANA --&gt;|&quot;5.3: result boîtes YOLO&quot;| SRV
+  SRV --&gt;|&quot;5.4: broadcast event, telemetry, vision&lt;br/&gt;8.4: ack [WS /dashboard]&quot;| DSH
+  DSH --&gt;|&quot;6: alerte + carte du feu&quot;| OP
+  OP --&gt;|&quot;7: ordre Observer sur ECL-2&quot;| DSH
+  DSH --&gt;|&quot;8: command [WS /dashboard]&quot;| SRV
+  SRV --&gt;|&quot;8.1: validate(action)&quot;| CMD
+  SRV --&gt;|&quot;8.3: command [WS /sim]&quot;| BRG
+  BRG --&gt;|&quot;9: command(action)&quot;| SIM
+  FLT --&gt;|&quot;9.2: assign(OBSERVE)&quot;| ECL
+</pre></details>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "loose",
+                       flowchart: { htmlLabels: true, curve: "basis", useMaxWidth: false } });
+  let zoom = 1;
+  const current = () => document.querySelector("section.on");
+  const applyZoom = () => document.querySelectorAll(".view svg").forEach((s) => {
+    if (!s.dataset.w) s.dataset.w = s.getBoundingClientRect().width;
+    s.style.width = (s.dataset.w * zoom) + "px"; s.style.maxWidth = "none";
+  });
+  mermaid.run({ querySelector: ".mermaid" }).then(applyZoom);
+  document.querySelectorAll("[role=tab]").forEach((b) => b.onclick = () => {
+    document.querySelectorAll("[role=tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
+    document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", s.id === b.dataset.t));
+    applyZoom();
+  });
+  document.getElementById("zin").onclick = () => { zoom = Math.min(4, zoom * 1.25); applyZoom(); };
+  document.getElementById("zout").onclick = () => { zoom = Math.max(0.25, zoom / 1.25); applyZoom(); };
+  document.getElementById("svg").onclick = () => {
+    const svg = current().querySelector(".view svg"); if (!svg) return;
+    const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "diagramme_" + current().id + ".svg" });
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+</script>
+</body>
+</html>

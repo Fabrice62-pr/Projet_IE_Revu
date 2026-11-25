@@ -1,0 +1,232 @@
+@startuml diagramme_implementation
+' =====================================================================
+'  Diagramme d'implémentation (déploiement + composants)
+'  Orchestrateur de drones — simulation feu de forêt d'Ifrane
+'  À coller dans : https://www.planttext.com  ou  https://www.plantuml.com/plantuml
+' =====================================================================
+
+title Diagramme d'implémentation — Orchestrateur de drones (forêt d'Ifrane)
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 11
+skinparam ArrowColor #444444
+skinparam nodesep 40
+skinparam ranksep 60
+skinparam node {
+  BackgroundColor #F7F9FC
+  BorderColor #5B6B82
+}
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #3D6FB6
+}
+skinparam database {
+  BackgroundColor #FFF8E6
+  BorderColor #B8860B
+}
+skinparam artifact {
+  BackgroundColor #F2F2F2
+  BorderColor #777777
+}
+skinparam cloud {
+  BackgroundColor #EEF7EE
+  BorderColor #4C8C4A
+}
+
+' ---------------------------------------------------------------------
+'  Poste opérateur
+' ---------------------------------------------------------------------
+actor "Opérateur\n(poste de commandement)" as OP
+
+node "Poste opérateur" as NAV_PC <<device>> {
+  node "Navigateur web" as NAV <<execution environment>> {
+    component "Dashboard  /\n(app.js, map.js — Leaflet,\nplayback.js, dronecam.js)" as UI_DASH
+    component "Vue 3D  /vue3d\n(view3d.js — CesiumJS)" as UI_3D
+    component "Règles  /regles\n(rules.js)" as UI_RULES
+    component "Historique /history\nBilan /bilan · Monde /monde" as UI_HIST
+  }
+}
+
+' ---------------------------------------------------------------------
+'  PC du poste de commandement (Windows, Python 3)
+' ---------------------------------------------------------------------
+node "PC du poste de commandement" as PC <<device : Windows 11, Python 3>> {
+
+  node "python -m server\n(FastAPI + Uvicorn, port 8765)" as SRV <<execution environment>> {
+    component "main.py\nWS /sim · WS /dashboard · WS /analyzer\nREST /api/* · pages statiques" as S_MAIN
+    component "commands.py\n(validation des ordres)" as S_CMD
+    component "policy.py\n(mode « décideur »)" as S_POL
+    component "video.py\n(flux MJPEG)" as S_VID
+    component "vision.py · analysis.py\n(boîtes, précision / rappel)" as S_VIS
+    component "history.py · db.py\n(rejeu, statistiques)" as S_DB
+    component "dataset_director.py\ntrain_yolo.py" as S_DS
+  }
+
+  node "python -m sim\n(moteur de simulation géoréférencé)" as SIM <<execution environment>> {
+    component "engine.py\nSimulation (pas fixe 0,5 s)" as M_ENG
+    component "bridge.py\nPont WebSocket" as M_BRG
+    component "orchestrator.py\nMoteur de règles" as M_ORC
+    component "fleet.py\nFlotte + incidents" as M_FLT
+    component "drones/\ndrone · physics · sensors\n(MLX90640 simulée)" as M_DRN
+    component "comms.py\nRadio LoRa 868 MHz" as M_RAD
+    component "ground.py · civil.py\nPompiers, gardes, police,\nBAM, visiteurs, ambulances" as M_GND
+    component "world/\nworldpack · terrain · fire\nweather · roads · risk" as M_WLD
+    component "report.py\nBilan" as M_REP
+    component "mavlink_link.py\nExportateur / véhicule externe" as M_MAV
+  }
+
+  node "python -m server.analyzer\n(processus séparé, GPU)" as ANA <<execution environment>> {
+    component "analyzer.py\nYOLO (Ultralytics)" as A_YOLO
+  }
+
+  database "SQLite\nserver/data/simulations.db" as DB
+  folder "server/data/" as SDATA {
+    artifact "maps/ · captures/\ndataset/" as A_MAPS
+    artifact "models/*.pt\n(YOLO entraîné)" as A_MODEL
+  }
+  folder "data/" as DATA {
+    artifact "sim/config.json\nsim/rules.json" as A_CFG
+    artifact "world/ifrane/\n(relief, combustible, OSM)" as A_WORLD
+    artifact "drones/*.json\n(fiches techniques)" as A_DRONES
+    artifact "bilans/*.json" as A_BILANS
+  }
+
+  node "Outils hors ligne (tools/)" as TOOLS <<execution environment>> {
+    component "build_worldpack.py\nimplantation.py\ncampagne.py\nmake_drone_models.py" as T_TOOLS
+  }
+}
+
+' ---------------------------------------------------------------------
+'  Station sol et prototype
+' ---------------------------------------------------------------------
+node "Station sol MAVLink\n(QGroundControl / Mission Planner)" as QGC <<device>>
+
+node "ArduPilot SITL\n(WSL2 / Ubuntu, optionnel)" as SITL <<execution environment>>
+
+node "Drone prototype (Éclaireur F450)" as DRONE <<device>> {
+  node "Pixhawk 2.4.8\n(ArduCopter)" as PIX <<device>>
+  node "Raspberry Pi 5\n(calculateur de bord)" as RPI <<device>> {
+    component "onboard/\n__main__ · detection\nvision · sources · terrain" as O_MAIN
+  }
+  node "MLX90640\n(thermique 32×24)" as MLX <<device>>
+  node "Camera Module 3\n+ AI Kit Hailo-8L" as CAM <<device>>
+  node "Radio SiK\n(télémétrie MAVLink)" as SIK_P <<device>>
+  node "LoRa SX1276\n868 MHz, 2 dBi" as LORA_P <<device>>
+}
+
+' ---------------------------------------------------------------------
+'  Réseau radio de la flotte (LoRa 868 MHz) — modélisé par sim/comms.py
+' ---------------------------------------------------------------------
+node "Station LoRa du PC\n(SX1276, antenne 2 dBi\nsur mât de 10 m)" as ST_PC <<device>>
+
+node "Postes de Largueurs (×6)\nabri automatique au bord des voies" as POSTES <<device>> {
+  node "Passerelle LoRa / 4G" as GW_POSTE <<device>>
+}
+
+node "Base avancée mobile (4x4)\ntransporte 2 ECL + 2 LAR" as BAM <<device>> {
+  node "Station LoRa + 4G" as GW_BAM <<device>>
+}
+
+node "Flotte de drones (17)" as FLOTTE {
+  node "Sentinelles SEN-1..3\naile volante\nLoRa SX1276 (2 dBi)" as F_SEN <<device>>
+  node "Éclaireurs ECL-1..4\nquadricoptère F450\nLoRa SX1276 + radio SiK" as F_ECL <<device>>
+  node "Largueurs LAR-1..8\nhexacoptère\nLoRa SX1276 + radio SiK" as F_LAR <<device>>
+  node "Relais REL-1..2\nquadricoptère F450\nLoRa SX1276 (5 dBi) + ESP32" as F_REL <<device>>
+}
+
+' ---------------------------------------------------------------------
+'  Services externes
+' ---------------------------------------------------------------------
+cloud "Services Internet" as NET {
+  component "Google Map Tiles API\n(3D photoréaliste)" as X_GOOG
+  component "Tuiles Esri / OSM\nCDN jsdelivr (Cesium)" as X_TILES
+  component "Webhook n8n\n(optionnel)" as X_N8N
+}
+
+' ---------------------------------------------------------------------
+'  Liaisons de communication
+' ---------------------------------------------------------------------
+OP --> NAV : utilise
+
+NAV --> SRV : <<HTTP>>\nREST /api/*, pages,\nMJPEG /video/{drone}
+NAV <--> SRV : <<WebSocket>>\nws://:8765/dashboard\n(flux en direct + ordres)
+NAV --> NET : <<HTTPS>>\ntuiles, Cesium
+
+SIM <--> SRV : <<WebSocket>>\nws://127.0.0.1:8765/sim\nJSON (run_start, map, event,\ntelemetry, radio, log)\n+ images JPEG binaires
+ANA <--> SRV : <<WebSocket>>\nws://:8765/analyzer\n(images → boîtes YOLO)
+S_POL ..> X_N8N : <<HTTPS>>\nPOST événement\n→ actions
+
+S_DB --> DB : <<SQL>>
+S_MAIN --> SDATA : lecture / écriture
+A_YOLO ..> A_MODEL : charge
+SIM --> DATA : lit config, règles,\npaquet monde ; écrit bilans
+TOOLS --> DATA : génère
+
+SIM --> QGC : <<UDP 14550>>\nMAVLink 2 (exportateur)
+SIM <--> SITL : <<UDP 14560>>\nMAVLink 2
+SIM <--> SIK_P : <<radio SiK>>\nMAVLink 2 (véhicule externe)
+SIM ..> RPI : <<UDP 5600>>\nimages thermiques « MLX0 »\n(mode compagnon)
+
+RPI <--> PIX : <<UART TELEM2, 921 600 bauds>>\nMAVLink 2 (STATUSTEXT « FEU lat lon »)
+PIX <--> SIK_P : <<série>>
+MLX --> RPI : <<I2C>>
+CAM --> RPI : <<CSI / PCIe>>
+
+' ---- réseau radio de la flotte : étoile centrée sur le PC, les drones ne se parlent pas entre eux
+PC -- ST_PC : antenne du\nposte de commandement
+ST_PC <--> F_SEN : <<LoRa 868 MHz>>\n↑ alertes fumée / point chaud, position\n↓ tâches (patrouille, observation)
+ST_PC <--> F_ECL : <<LoRa 868 MHz>>\n↑ alertes, position, carte du feu\n↓ tâches
+ST_PC <--> F_LAR : <<LoRa 868 MHz>>\n↑ alertes, largages\n↓ tâches (observation, largage)
+ST_PC <--> F_REL : <<LoRa 868 MHz>>\nliaison directe du Relais
+F_REL <--> F_ECL : <<LoRa 868 MHz relayée>>\ndrone masqué par le relief
+F_REL <--> F_LAR : <<LoRa 868 MHz relayée>>
+GW_POSTE <--> F_LAR : <<LoRa 868 MHz>>\nLargueurs du poste
+GW_BAM <--> F_ECL : <<LoRa 868 MHz>>
+GW_BAM <--> F_LAR : <<LoRa 868 MHz>>
+GW_POSTE ..> PC : <<4G>>\nretour vers le PC
+GW_BAM ..> PC : <<4G>>\nretour vers le PC
+F_ECL ..> QGC : <<radio SiK>>\ntélémétrie MAVLink\n(prototype)
+F_LAR ..> QGC : <<radio SiK>>
+LORA_P ..> F_ECL : même module\nque la flotte
+M_RAD ..> FLOTTE : modélise les liens\n(bilan de liaison, relief)
+
+' ---------------------------------------------------------------------
+'  Dépendances internes (composants)
+' ---------------------------------------------------------------------
+M_BRG --> M_ENG
+M_ENG --> M_ORC
+M_ENG --> M_FLT
+M_ENG --> M_GND
+M_ENG --> M_WLD
+M_ENG --> M_REP
+M_ENG --> M_MAV
+M_FLT --> M_DRN
+M_FLT --> M_RAD
+M_ORC --> M_FLT
+M_DRN ..> O_MAIN : réutilise\nonboard/detection.py
+
+S_MAIN --> S_CMD
+S_MAIN --> S_POL
+S_MAIN --> S_VID
+S_MAIN --> S_VIS
+S_MAIN --> S_DB
+
+note bottom of SIM
+  Les drones exécutent des ordres et publient des événements ;
+  orchestrator.py décide à partir des règles JSON (data/sim/rules.json),
+  rechargées à chaud.
+end note
+
+note bottom of FLOTTE
+  <b>Liaison radio LoRa 868 MHz (sim/comms.py, section « radio » de data/sim/config.json)</b>
+  RSSI = 14 dBm + gains d'antennes − affaiblissement en espace libre(d) − 30 dB − 25 dB si le relief coupe la ligne
+  Lien établi si RSSI ≥ −123 dBm (sensibilité −129 dBm + marge 6 dB) ; recalculé toutes les ~2 s simulées.
+  Portée : ≈ 9,8 km en vue directe, ≈ 0,55 km derrière le relief, ≈ 14 km avec l'antenne 5 dBi d'un Relais.
+  Réseau : recherche en largeur depuis les stations (PC, postes, base avancée) ; seuls les Relais retransmettent.
+  Liaison perdue : alertes gardées à bord puis transmises au retour du lien ; Relais envoyé après 8 s ;
+  retour automatique après 2 min (15 min en patrouille).
+end note
+
+@enduml

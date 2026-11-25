@@ -1,0 +1,134 @@
+%% Diagramme d'implémentation — Orchestrateur de drones (forêt d'Ifrane)
+%% À coller dans : https://mermaid.live
+flowchart LR
+  OP(["👤 Opérateur"])
+
+  subgraph NAV_PC["🖥️ Poste opérateur — navigateur web"]
+    direction TB
+    UI_DASH["Dashboard /<br/>app.js · map.js (Leaflet)<br/>playback.js · dronecam.js"]
+    UI_3D["Vue 3D /vue3d<br/>view3d.js (CesiumJS)"]
+    UI_RULES["Règles /regles<br/>rules.js"]
+    UI_HIST["Historique /history<br/>Bilan /bilan · Monde /monde"]
+  end
+
+  subgraph PC["💻 PC du poste de commandement — Windows 11, Python 3"]
+    direction TB
+
+    subgraph SRV["python -m server — FastAPI + Uvicorn, port 8765"]
+      direction TB
+      S_MAIN["main.py<br/>WS /sim · /dashboard · /analyzer<br/>REST /api/*"]
+      S_CMD["commands.py<br/>validation des ordres"]
+      S_POL["policy.py<br/>mode décideur"]
+      S_VID["video.py<br/>flux MJPEG"]
+      S_VIS["vision.py · analysis.py"]
+      S_DB["db.py · history.py"]
+      S_MAIN --> S_CMD & S_POL & S_VID & S_VIS & S_DB
+    end
+
+    subgraph SIM["python -m sim — moteur de simulation"]
+      direction TB
+      M_BRG["bridge.py<br/>pont WebSocket"]
+      M_ENG["engine.py<br/>Simulation, pas de 0,5 s"]
+      M_ORC["orchestrator.py<br/>moteur de règles"]
+      M_FLT["fleet.py<br/>flotte + incidents"]
+      M_DRN["drones/<br/>drone · physics · sensors"]
+      M_RAD["comms.py<br/>radio LoRa 868 MHz"]
+      M_GND["ground.py · civil.py<br/>pompiers, gardes, BAM, civils"]
+      M_WLD["world/<br/>terrain · fire · weather · roads · risk"]
+      M_REP["report.py<br/>bilan"]
+      M_MAV["mavlink_link.py"]
+      M_BRG --> M_ENG
+      M_ENG --> M_ORC & M_FLT & M_GND & M_WLD & M_REP & M_MAV
+      M_ORC --> M_FLT
+      M_FLT --> M_DRN & M_RAD
+    end
+
+    subgraph ANA["python -m server.analyzer — GPU"]
+      A_YOLO["analyzer.py<br/>YOLO Ultralytics"]
+    end
+
+    DB[("SQLite<br/>server/data/simulations.db")]
+    SDATA[/"server/data/<br/>maps · captures · dataset · models"/]
+    DATA[/"data/<br/>sim/config.json · sim/rules.json<br/>world/ifrane · drones/*.json · bilans"/]
+    TOOLS["tools/<br/>build_worldpack · implantation<br/>campagne · make_drone_models"]
+  end
+
+  QGC["📡 QGroundControl /<br/>Mission Planner"]
+  SITL["ArduPilot SITL<br/>WSL2, optionnel"]
+
+  subgraph DRONE["🚁 Drone prototype — Éclaireur F450"]
+    direction TB
+    PIX["Pixhawk 2.4.8<br/>ArduCopter"]
+    RPI["Raspberry Pi 5<br/>onboard/ : detection · vision<br/>sources · terrain"]
+    MLX["MLX90640<br/>thermique 32×24"]
+    CAM["Camera Module 3<br/>+ Hailo-8L"]
+    SIK_P["Radio SiK<br/>télémétrie MAVLink"]
+    LORA_P["LoRa SX1276<br/>868 MHz, 2 dBi"]
+  end
+
+  %% ---- Réseau radio de la flotte (LoRa 868 MHz), modélisé par sim/comms.py
+  ST_PC["📶 Station LoRa du PC<br/>SX1276, 2 dBi, mât de 10 m"]
+
+  subgraph POSTES["🏠 Postes de Largueurs ×6"]
+    GW_POSTE["Passerelle LoRa / 4G"]
+  end
+
+  subgraph BAM["🚙 Base avancée mobile — 4x4"]
+    GW_BAM["Station LoRa + 4G"]
+  end
+
+  subgraph FLOTTE["🛩️ Flotte de drones — 17, réseau en étoile, pas de liaison drone à drone"]
+    direction TB
+    F_SEN["Sentinelles SEN-1..3<br/>aile volante<br/>LoRa SX1276 2 dBi"]
+    F_ECL["Éclaireurs ECL-1..4<br/>quadricoptère F450<br/>LoRa SX1276 + radio SiK"]
+    F_LAR["Largueurs LAR-1..8<br/>hexacoptère<br/>LoRa SX1276 + radio SiK"]
+    F_REL["Relais REL-1..2<br/>quadricoptère F450<br/>LoRa SX1276 5 dBi + ESP32"]
+  end
+
+  NOTE_RADIO["📝 Bilan de liaison LoRa — sim/comms.py<br/>RSSI = 14 dBm + gains antennes − affaiblissement espace libre − 30 dB − 25 dB si relief<br/>lien si RSSI ≥ −123 dBm, recalculé toutes les ~2 s<br/>portée ≈ 9,8 km en vue directe, ≈ 0,55 km derrière le relief, ≈ 14 km via Relais 5 dBi<br/>seuls les Relais retransmettent ; lien perdu : alertes gardées à bord,<br/>Relais envoyé après 8 s, retour auto après 2 min, 15 min en patrouille"]
+  FLOTTE ~~~ NOTE_RADIO
+
+  subgraph NET["☁️ Services Internet"]
+    X_GOOG["Google Map Tiles API"]
+    X_TILES["Tuiles Esri / OSM<br/>CDN jsdelivr"]
+    X_N8N["Webhook n8n<br/>optionnel"]
+  end
+
+  OP --> NAV_PC
+  NAV_PC <-->|"WebSocket /dashboard<br/>+ HTTP REST, MJPEG"| SRV
+  NAV_PC -->|HTTPS| NET
+  SIM <-->|"WebSocket /sim<br/>JSON + images JPEG"| SRV
+  ANA <-->|"WebSocket /analyzer"| SRV
+  S_POL -.->|"HTTPS POST"| X_N8N
+  S_DB -->|SQL| DB
+  S_MAIN --> SDATA
+  A_YOLO -.->|charge| SDATA
+  SIM -->|"lit config, règles, monde<br/>écrit bilans"| DATA
+  TOOLS -->|génère| DATA
+
+  SIM -->|"UDP 14550 MAVLink 2"| QGC
+  SIM <-->|"UDP 14560 MAVLink 2"| SITL
+  SIM <-->|"radio SiK MAVLink 2"| SIK_P
+  SIM -.->|"UDP 5600 images MLX0"| RPI
+  RPI <-->|"UART 921600 bauds<br/>MAVLink STATUSTEXT FEU"| PIX
+  PIX <-->|"série"| SIK_P
+  MLX -->|I2C| RPI
+  CAM -->|"CSI / PCIe"| RPI
+
+  %% ---- liaisons radio de la flotte
+  PC --- ST_PC
+  ST_PC <-->|"LoRa 868 MHz<br/>↑ alertes, position ↓ tâches"| F_SEN
+  ST_PC <-->|"LoRa 868 MHz<br/>↑ alertes, carte du feu ↓ tâches"| F_ECL
+  ST_PC <-->|"LoRa 868 MHz<br/>↑ alertes, largages ↓ tâches"| F_LAR
+  ST_PC <-->|"LoRa 868 MHz"| F_REL
+  F_REL <-->|"LoRa relayée<br/>drone masqué par le relief"| F_ECL
+  F_REL <-->|"LoRa relayée"| F_LAR
+  GW_POSTE <-->|"LoRa 868 MHz"| F_LAR
+  GW_BAM <-->|"LoRa 868 MHz"| F_ECL
+  GW_BAM <-->|"LoRa 868 MHz"| F_LAR
+  GW_POSTE -.->|"4G vers le PC"| PC
+  GW_BAM -.->|"4G vers le PC"| PC
+  F_ECL -.->|"radio SiK MAVLink"| QGC
+  F_LAR -.->|"radio SiK MAVLink"| QGC
+  LORA_P -.->|"même module"| F_ECL
+  M_RAD -.->|"modélise les liens"| FLOTTE
