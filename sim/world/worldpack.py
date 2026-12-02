@@ -103,7 +103,10 @@ class World:
                     "routes": f"{api}/osm/routes.geojson", "eau": f"{api}/osm/eau.geojson",
                     "batiments": f"{api}/osm/batiments.geojson",
                     "combustible": f"{api}/render/combustible.png", "ombrage": f"{api}/render/ombrage.png",
+                    # rendus du relief (tools/render_relief.py), absents d'un paquet monde plus ancien
+                    **{k: f"{api}/{v}" for k, v in self.meta["fichiers"]["rendus"].items() if k in ("pentes", "courbes", "sommets")},
                 },
+                "relief": self.meta.get("relief"),
                 "attribution": " · ".join(s["attribution"] for s in self.meta["sources"]),
             },
             "fire_grid": {"w": self.cols, "h": self.rows, "cell": self.cell,

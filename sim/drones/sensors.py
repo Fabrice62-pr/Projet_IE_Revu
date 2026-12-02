@@ -19,15 +19,17 @@ import numpy as np
 
 from ..world.fire import BURNING, BURNT
 from ..world.terrain import line_of_sight
-from onboard.detection import find_hotspot          # MÊME code de détection que sur le drone réel
+from onboard.detection import find_hotspot, hotspot_boxes, pixel_regions, region_box   # MÊME code que sur le drone réel
 
 SIGMA = 5.670e-8
 T_FLAME, FLAME_FRACTION, T_SMOLDER, T_BURNT = 1100.0, 0.30, 520.0, 328.0   # K ; brûlé : cendres tièdes
+T_EMBER, EMBER_FRACTION, EMBER_TAU, EMBER_TAU_WET = 560.0, 0.03, 2400.0, 480.0   # braises : refroidissement (s), sec ou arrosé
 
 
-def ground_temperature(world, fire_state, weather, r: np.ndarray, c: np.ndarray, xs=None, zs=None) -> np.ndarray:
+def ground_temperature(world, fire_state, weather, r: np.ndarray, c: np.ndarray, xs=None, zs=None, embers=None) -> np.ndarray:
     """Température de surface (K)⁴ aux points (xs, zs) des cellules (r, c), avant atténuation.
-    Dans une cellule en feu, flammes et braises alternent selon une texture stable de maille 4 m."""
+    Dans une cellule en feu, flammes et braises alternent selon une texture stable de maille 4 m. embers (feu : Fire) :
+    quelques mailles des cellules brûlées restent des braises, qui refroidissent."""
     t_air = weather.temperature + 273.15
     elev = weather.sun_elevation()
     sun = max(0.0, math.sin(math.radians(elev)))
@@ -48,6 +50,12 @@ def ground_temperature(world, fire_state, weather, r: np.ndarray, c: np.ndarray,
         burning4 = FLAME_FRACTION * T_FLAME ** 4 + (1 - FLAME_FRACTION) * T_SMOLDER ** 4
     t4 = np.where(st == BURNING, burning4, t4)
     t4 = np.where(st == BURNT, T_BURNT ** 4, t4)
+    if embers is not None and xs is not None and (st == BURNT).any():
+        n = np.sin(np.floor(xs / 4.0) * 39.3468 + np.floor(zs / 4.0) * 11.135) * 24634.6345
+        hot = (st == BURNT) & (n - np.floor(n) < EMBER_FRACTION) & (embers.burnt_t[r, c] >= 0)
+        tau = np.where(embers.wet_until[r, c] > embers.burnt_t[r, c], EMBER_TAU_WET, EMBER_TAU)
+        age = np.maximum(0.0, embers.t - embers.burnt_t[r, c])
+        t4 = np.where(hot, (T_BURNT + (T_EMBER - T_BURNT) * np.exp(-age / tau)) ** 4, t4)
     return t4                                                          # on renvoie T⁴ (mélange en radiance)
 
 
@@ -66,8 +74,9 @@ class ThermalCamera:
         self._ty = np.tan(v * self.fov_y)[:, None]
         self.sub = sub
 
-    def render(self, world, fire_state, weather, pos, yaw_deg: float, pitch_deg: float | None, rng):
-        """Image (°C, h × w), points au sol des sous-rayons (x, z, valides) et distance médiane."""
+    def render(self, world, fire_state, weather, pos, yaw_deg: float, pitch_deg: float | None, rng, hot=None, embers=None):
+        """Image (°C, h × w), points au sol des sous-rayons (x, z, valides) et distance médiane.
+        hot : sources chaudes ponctuelles [[x, z, surface m², K]] (sim/world/hotspots.py) ; embers : feu, pour les braises."""
         x0, y0, z0 = pos
         yaw, p = math.radians(yaw_deg), math.radians(self.pitch if pitch_deg is None else pitch_deg)
         f = np.array([math.cos(yaw) * math.cos(p), math.sin(p), math.sin(yaw) * math.cos(p)])
@@ -81,7 +90,9 @@ class ThermalCamera:
         c = np.clip(((xs - world.x0) / world.cell).astype(int), 0, world.cols - 1)
         r = np.clip(((zs - world.z0) / world.cell).astype(int), 0, world.rows - 1)
         t_air4 = (weather.temperature + 273.15) ** 4
-        t4 = ground_temperature(world, fire_state, weather, r, c, xs, zs)
+        t4 = ground_temperature(world, fire_state, weather, r, c, xs, zs, embers)
+        if hot is not None and len(hot):
+            self._add_sources(t4, hot, x0, z0, xs, zs, inside, t, d)
         tau = np.exp(-t / 7000.0)
         t4 = np.where(inside, tau * t4 + (1 - tau) * t_air4, (weather.temperature + 253.15) ** 4)   # ciel : froid
         s = self.sub
@@ -90,6 +101,20 @@ class ThermalCamera:
         img = np.clip(img, -40.0, self.t_max_c)
         rng_med = float(np.median(t[inside])) if inside.any() else 0.0
         return img, (xs, zs, inside), rng_med
+
+    def _add_sources(self, t4, hot, x0, z0, xs, zs, inside, t, d) -> None:
+        """Source plus petite que le pixel : mélange de radiances selon la part de l'empreinte au sol qu'elle couvre."""
+        ax, ay = self.fov_x / (self.w * self.sub), self.fov_y / (self.h * self.sub)
+        for x, z, area, temp in hot:
+            if math.hypot(x - x0, z - z0) > 2500.0:
+                continue
+            dist = np.where(inside, np.hypot(xs - x, zs - z), np.inf)
+            k = np.unravel_index(int(np.argmin(dist)), dist.shape)
+            foot = t[k] * ax * t[k] * ay / max(0.05, -d[k][1])          # empreinte du sous-rayon (m²)
+            if dist[k] > 0.9 * math.sqrt(foot) + 1.5:                   # hors champ, ou masquée par le relief
+                continue
+            f = min(1.0, area / foot)
+            t4[k] = (1.0 - f) * t4[k] + f * temp ** 4
 
     STEP, MAX_RANGE = 30.0, 4500.0
 
@@ -116,6 +141,20 @@ class ThermalCamera:
         t = ts[i0] + np.clip(frac, 0.0, 1.0) * self.STEP * (i > 0)
         hit &= down > 0.05
         return np.where(hit, t, self.MAX_RANGE), hit
+
+    @staticmethod
+    def boxes(img) -> list[dict]:
+        """Boîtes des points chauds détectés dans l'image (affichage ; même seuil que « detect »)."""
+        return hotspot_boxes(img)
+
+    def truth(self, world, fire_state, ground) -> list[dict]:
+        """Vérité terrain : boîtes des pixels dont au moins un sous-rayon touche une cellule en feu."""
+        xs, zs, ok = ground
+        c = np.clip(((xs - world.x0) / world.cell).astype(int), 0, world.cols - 1)
+        r = np.clip(((zs - world.z0) / world.cell).astype(int), 0, world.rows - 1)
+        s = self.sub
+        mask = (ok & (fire_state[r, c] == BURNING)).reshape(self.h, s, self.w, s).any(axis=(1, 3))
+        return [{"cls": "feu", "box": region_box(g, self.h, self.w)} for g in pixel_regions(mask)]
 
     def detect(self, img, ground, pos, weather, rng, gps_err: float = 2.0):
         """Point chaud dans l'image : position estimée du pixel le plus chaud, ou None."""

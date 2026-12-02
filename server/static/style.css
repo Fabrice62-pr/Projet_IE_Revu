@@ -380,7 +380,7 @@ body.no-labels .cas-mark .lbl { display: none; }
 
 /* ---------------------------------------------------------------- vidéo */
 .video-box { position: relative; margin-top: 12px; aspect-ratio: 16 / 9; background: #050707; border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; }
-.video-box img.video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.video-box img.video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; }   /* toute l'image du capteur : les boîtes restent alignées */
 .video-wait { position: absolute; inset: 0; display: grid; place-content: center; color: var(--faint); font-size: 12px; }
 .osd { position: absolute; inset: 0; pointer-events: none; font: 600 11px var(--mono); color: #eaf6f2; text-shadow: 0 0 3px #000, 0 0 2px #000; }
 .osd > span { position: absolute; }
@@ -415,7 +415,7 @@ body.no-labels .cas-mark .lbl { display: none; }
 }
 .cam-main .cam-3d .cam-tag { top: 6px; bottom: auto; font-size: 11px; }
 .cam-main .video-box .cam-tag.ir { display: none; }            /* en grand, l'affichage tête haute du capteur suffit */
-.cam-thumb .osd, .cam-thumb canvas.boxes { display: none; }    /* vignette : image seule */
+.cam-thumb .osd { display: none; }                              /* vignette : image et boîtes, sans texte */
 .cam-cross { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); z-index: 3; pointer-events: none;
   background: linear-gradient(rgba(255, 255, 255, .75), rgba(255, 255, 255, .75)) center / 1px 100% no-repeat,
     linear-gradient(rgba(255, 255, 255, .75), rgba(255, 255, 255, .75)) center / 100% 1px no-repeat; }
@@ -441,7 +441,7 @@ body.no-labels .cas-mark .lbl { display: none; }
 .toast a { color: var(--accent); }
 
 /* analyses (vision) */
-.video-box canvas.boxes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.video-box canvas.boxes, .cam-3d canvas.boxes { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .analysis { margin-top: 12px; border: 1px solid var(--line-2); border-radius: var(--radius); padding: 8px 10px; }
 .analysis h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .analysis h4 .src { text-transform: none; letter-spacing: 0; color: var(--faint); font-weight: 400; margin-left: 6px; }
@@ -489,3 +489,62 @@ body:not(.geo) .geo-only { display: none; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .cas-mark.pulse svg .halo, .rec { animation: none; }
 }
+
+/* relief : courbes de niveau cotées, sommets, légende */
+.base-relief .shade-img { display: none; }
+.contour-label span { position: absolute; font: 600 10px/1 Consolas, monospace; color: #ffe9bd; text-shadow: 0 0 3px #1a120a, 0 0 2px #1a120a, 0 0 1px #1a120a; white-space: nowrap; }
+.map-far .contour-label { display: none; }
+.peak-label { pointer-events: none; }
+.peak-label i { position: absolute; transform: translate(-50%, -60%); font: 11px/1 sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.peak-label span { position: absolute; left: 8px; top: -6px; font: 600 11px/1 "Segoe UI", sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; white-space: nowrap; }
+.map-far .peak-label span { display: none; }
+.relief-legend { background: rgba(9, 14, 16, .78); color: #e8e4d8; font: 11px/1.5 "Segoe UI", sans-serif; padding: 6px 9px; border-radius: 8px; pointer-events: none; }
+.relief-legend[hidden] { display: none; }
+.lg-ramp { display: flex; align-items: center; gap: 6px; }
+.lg-ramp i { width: 90px; height: 8px; border-radius: 2px; }
+.lg-line { display: inline-block; width: 16px; height: 0; border-top: 1.5px solid #ffe9bd; vertical-align: middle; margin-right: 6px; }
+.lg-sw { display: inline-block; width: 11px; height: 9px; border-radius: 2px; vertical-align: baseline; margin: 0 3px 0 4px; }
+.lg-sw:first-child { margin-left: 0; }
+.lg-sw.s1 { background: #be96ff80; } .lg-sw.s2 { background: #a05afab0; } .lg-sw.s3 { background: #8228ebd9; }
+.lg-peak { margin-right: 6px; }
+
+/* zones quadrillées */
+.zone-tools { margin-bottom: 6px; }
+li.zone { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 6px 8px; cursor: pointer; font-size: 12px; }
+li.zone > div span { display: block; color: var(--faint); font-size: 11px; }
+li.zone .btn { padding: 2px 8px; font-size: 11px; grid-row: 1; grid-column: 2; }
+.zbar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .12); overflow: hidden; display: block; }
+.zbar > i { display: block; height: 100%; background: #57d98a; transition: width .4s; }
+.leaflet-tooltip.zone-label { font: 600 11px var(--mono); }
+#map.drawing, #map.drawing .leaflet-interactive { cursor: crosshair; }
+/* par-dessus le panneau de détail : la zone dessinée reste visible */
+.zone-form { position: fixed; z-index: 730; right: var(--gap); top: var(--top); width: min(360px, calc(100vw - 24px)); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); padding: 14px 16px; border-radius: 12px; }
+.zone-form[hidden] { display: none; }
+.zone-form h2 { margin: 0 0 8px; font-size: 14px; }
+.zf-row { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; }
+.zf-row select { grid-column: 2 / -1; min-width: 0; font: 12px var(--sans); color: var(--text); background: #141b1e; border: 1px solid var(--glass-line); border-radius: 6px; padding: 5px 6px; }
+.zone-form .hint { margin: 4px 0 10px; }
+.zf-info { margin: 4px 0; font: 600 12px var(--mono); }
+.zf-info.bad { color: var(--bad); }
+/* décision du PC : moyens au sol (avis de YOLO) */
+.yolo-chip { padding: 6px 11px; border-radius: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.yolo-chip.on { color: var(--ok, #7fd18b); }
+.decisions { position: fixed; z-index: 880; top: 120px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: min(430px, calc(100vw - 32px)); pointer-events: none; }
+.decision { pointer-events: auto; display: grid; grid-template-columns: 112px 1fr; gap: 4px 12px; padding: 10px 12px; background: rgba(12, 18, 20, .94);
+  border: 1px solid var(--glass-line); border-left: 4px solid #ff8a3d; border-radius: var(--radius); box-shadow: var(--glass-shadow); }
+.decision.non_confirme, .decision.sans_avis { border-left-color: #ffd24d; }
+.decision.done { border-left-color: var(--faint); }
+.decision img { grid-row: 1 / span 3; width: 112px; height: 72px; object-fit: fill; border-radius: 6px; background: #050707; cursor: pointer; }
+.decision h3 { margin: 0; font-size: 14px; }
+.decision h3 b { color: #ff8a3d; }
+.decision p { margin: 0; font-size: 12px; color: var(--muted); }
+.decision .acts { display: flex; gap: 8px; margin-top: 6px; }
+.decision .btn { padding: 5px 12px; }
+.decision .btn.go { background: #c8431d; border-color: #ff8a3d; color: #fff; font-weight: 600; }
+
+/* entraide entre drones */
+#aid-channel { color: var(--faint); }
+.aid { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; font-size: 12px; border-left: 2px solid #ffd24d; margin-bottom: 4px; }
+.aid.done { border-left-color: var(--faint); opacity: .6; }
+.aid span { display: block; color: var(--faint); font-size: 11px; }
+.aid .btn { padding: 2px 8px; font-size: 11px; }

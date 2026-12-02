@@ -1,7 +1,7 @@
 """Un drone : pilote automatique (interface proche de MAVLink), physique de vol et autonomie embarquée.
 
 Tâches (ordres reçus de l'orchestrateur ou de l'opérateur) — équivalents ArduPilot entre parenthèses :
-    patrol   circuit de points de passage en boucle           (AUTO, mission en boucle)
+    patrol   quadrillage d'une zone (sim/patrol.py) ou circuit de points de passage en boucle   (AUTO)
     goto     aller à un point puis tenir la position            (GUIDED)
     observe  orbiter autour d'un point, caméra vers le centre    (GUIDED + ROI / LOITER)
     hold     stationnaire sur place                             (LOITER / BRAKE)
@@ -75,7 +75,9 @@ class Drone:
         self.cam_pitch: float | None = None   # inclinaison imposée par l'opérateur (None : celle du modèle)
         self.frame = None                     # dernière image thermique (°C)
         self.frame_t = -1.0
+        self.frame_info: dict = {}            # boîtes détectées, vérité terrain et pose de la caméra de cette image
         self.last_known = None                # dernière position connue du poste de commandement
+        self.relieved_by: str | None = None   # drone en route pour le relever (entraide, sim/v2v.py)
         self.drop_phase = ""
 
     # ------------------------------------------------------------- état
@@ -85,7 +87,8 @@ class Drone:
 
     @property
     def available(self) -> bool:
-        """Disponible pour une nouvelle mission (au sol, batterie pleine, ou en patrouille ; avec sa charge utile)."""
+        """Disponible pour les règles du PC : au sol, batterie pleine, avec sa charge utile. L'entraide entre drones
+        accepte aussi les drones en patrouille ou en retour (Mesh.free, sim/v2v.py)."""
         return not self.manual and self.state == "IDLE" and (not self.m.payload or self.payload > 0)
 
     @property
@@ -189,11 +192,7 @@ class Drone:
             return
         # 1) énergie : retour + atterrissage + 10 % de réserve
         d_home = math.hypot(self.x - self.home[0], self.z - self.home[1])
-        rho = air_density(self.y, weather.temperature)
-        gs, va = self._home_speed(rho, weather)
-        p_cruise = self.m.power(self.mass, va, rho)
-        need = p_cruise * (d_home / gs + 90.0) / 3600.0 * 1.2 + 0.10 * self.capacity
-        if self.energy < need:
+        if self.energy < self.rtl_need_wh(weather):
             self._rtl(t, "batterie", f"batterie {self.battery_pct:.0f} % : retour automatique ({d_home / 1000:.1f} km de la base)")
             return
         # 2) vent moyen au-delà de la limite du modèle, ou rafales au-delà de 1,5 fois
@@ -205,6 +204,14 @@ class Drone:
         limit = self._failsafe_patrol_s if self.state == "PATROL" else self._failsafe_s
         if not self.connected and self.lost_since is not None and t - self.lost_since > limit:
             self._rtl(t, "liaison", f"liaison perdue depuis {t - self.lost_since:.0f} s : retour automatique")
+
+    def rtl_need_wh(self, weather) -> float:
+        """Énergie (Wh) sous laquelle le retour automatique se déclenche."""
+        d_home = math.hypot(self.x - self.home[0], self.z - self.home[1])
+        rho = air_density(self.y, weather.temperature)
+        gs, va = self._home_speed(rho, weather)
+        p_cruise = self.m.power(self.mass, va, rho)
+        return p_cruise * (d_home / gs + 90.0) / 3600.0 * 1.2 + 0.10 * self.capacity
 
     _failsafe_s = 120.0
     _failsafe_patrol_s = 900.0
@@ -281,6 +288,11 @@ class Drone:
             return self.home, "land", 0.0, max(agl, 60.0)
         if k == "patrol":
             pts = task["points"]
+            if task.get("zone"):                         # quadrillage : une seule fois (suite : sim/patrol.py)
+                while self.wp < len(pts) and math.hypot(pts[self.wp][0] - self.x, pts[self.wp][1] - self.z) < (
+                        120 if self.m.fixed_wing else 20):
+                    self.wp += 1
+                return pts[min(self.wp, len(pts) - 1)], "pass", 0.0, agl
             p = pts[self.wp % len(pts)]
             if math.hypot(p[0] - self.x, p[1] - self.z) < (120 if self.m.fixed_wing else 30):
                 self.wp += 1

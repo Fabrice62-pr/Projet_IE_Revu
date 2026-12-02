@@ -42,8 +42,10 @@ actor "Opérateur\n(poste de commandement)" as OP
 
 node "Poste opérateur" as NAV_PC <<device>> {
   node "Navigateur web" as NAV <<execution environment>> {
-    component "Dashboard  /\n(app.js, map.js — Leaflet,\nplayback.js, dronecam.js)" as UI_DASH
-    component "Vue 3D  /vue3d\n(view3d.js — CesiumJS)" as UI_3D
+    component "Dashboard  /\n(app.js, map.js — Leaflet : feu, relief,\nentraide, zones quadrillées dessinées ;\nplayback.js)" as UI_DASH
+    component "dronecam.js — CesiumJS\nvues FPV / TPV, drones et moyens au sol" as UI_CAM
+    artifact "models/*.glb\n(drones, véhicules, personnes)" as UI_GLB
+    component "Vue 3D  /vue3d\n(view3d.js — CesiumJS,\nrelief ×1 / ×1,5 / ×2, zones)" as UI_3D
     component "Règles  /regles\n(rules.js)" as UI_RULES
     component "Historique /history\nBilan /bilan · Monde /monde" as UI_HIST
   }
@@ -56,7 +58,7 @@ node "PC du poste de commandement" as PC <<device : Windows 11, Python 3>> {
 
   node "python -m server\n(FastAPI + Uvicorn, port 8765)" as SRV <<execution environment>> {
     component "main.py\nWS /sim · WS /dashboard · WS /analyzer\nREST /api/* · pages statiques" as S_MAIN
-    component "commands.py\n(validation des ordres)" as S_CMD
+    component "commands.py\n(validation des ordres :\ngrid_zone, zone_cancel, v2v_veto…)" as S_CMD
     component "policy.py\n(mode « décideur »)" as S_POL
     component "video.py\n(flux MJPEG)" as S_VID
     component "vision.py · analysis.py\n(boîtes, précision / rappel)" as S_VIS
@@ -68,7 +70,9 @@ node "PC du poste de commandement" as PC <<device : Windows 11, Python 3>> {
     component "engine.py\nSimulation (pas fixe 0,5 s)" as M_ENG
     component "bridge.py\nPont WebSocket" as M_BRG
     component "orchestrator.py\nMoteur de règles" as M_ORC
-    component "fleet.py\nFlotte + incidents" as M_FLT
+    component "fleet.py\nFlotte, incidents, convergence\net freinage des Largueurs" as M_FLT
+    component "patrol.py\nQuadrillage des patrouilles\n(zones auto et dessinées)" as M_PAT
+    component "v2v.py\nEntraide entre drones\n(balises, demandes, veto)" as M_V2V
     component "drones/\ndrone · physics · sensors\n(MLX90640 simulée)" as M_DRN
     component "comms.py\nRadio LoRa 868 MHz" as M_RAD
     component "ground.py · civil.py\nPompiers, gardes, police,\nBAM, visiteurs, ambulances" as M_GND
@@ -88,13 +92,14 @@ node "PC du poste de commandement" as PC <<device : Windows 11, Python 3>> {
   }
   folder "data/" as DATA {
     artifact "sim/config.json\nsim/rules.json" as A_CFG
-    artifact "world/ifrane/\n(relief, combustible, OSM)" as A_WORLD
+    artifact "world/ifrane/\n(relief, combustible, OSM,\nombrage, pentes, courbes, sommets)" as A_WORLD
     artifact "drones/*.json\n(fiches techniques)" as A_DRONES
     artifact "bilans/*.json" as A_BILANS
+    artifact "campagnes/*.json" as A_CAMP
   }
 
   node "Outils hors ligne (tools/)" as TOOLS <<execution environment>> {
-    component "build_worldpack.py\nimplantation.py\ncampagne.py\nmake_drone_models.py" as T_TOOLS
+    component "build_worldpack.py\nrender_relief.py\nimplantation.py\ncampagne.py\nmake_drone_models.py\nmake_ground_models.py" as T_TOOLS
   }
 }
 
@@ -151,10 +156,10 @@ cloud "Services Internet" as NET {
 OP --> NAV : utilise
 
 NAV --> SRV : <<HTTP>>\nREST /api/*, pages,\nMJPEG /video/{drone}
-NAV <--> SRV : <<WebSocket>>\nws://:8765/dashboard\n(flux en direct + ordres)
+NAV <--> SRV : <<WebSocket>>\nws://:8765/dashboard\n(flux en direct + ordres,\nzones dessinées, veto)
 NAV --> NET : <<HTTPS>>\ntuiles, Cesium
 
-SIM <--> SRV : <<WebSocket>>\nws://127.0.0.1:8765/sim\nJSON (run_start, map, event,\ntelemetry, radio, log)\n+ images JPEG binaires
+SIM <--> SRV : <<WebSocket>>\nws://127.0.0.1:8765/sim\nJSON (run_start, map, event,\ntelemetry, radio, log ;\nzones, liaisons entre drones)\n+ images JPEG binaires
 ANA <--> SRV : <<WebSocket>>\nws://:8765/analyzer\n(images → boîtes YOLO)
 S_POL ..> X_N8N : <<HTTPS>>\nPOST événement\n→ actions
 
@@ -163,6 +168,7 @@ S_MAIN --> SDATA : lecture / écriture
 A_YOLO ..> A_MODEL : charge
 SIM --> DATA : lit config, règles,\npaquet monde ; écrit bilans
 TOOLS --> DATA : génère
+TOOLS ..> UI_GLB : génère les modèles 3D
 
 SIM --> QGC : <<UDP 14550>>\nMAVLink 2 (exportateur)
 SIM <--> SITL : <<UDP 14560>>\nMAVLink 2
@@ -174,7 +180,7 @@ PIX <--> SIK_P : <<série>>
 MLX --> RPI : <<I2C>>
 CAM --> RPI : <<CSI / PCIe>>
 
-' ---- réseau radio de la flotte : étoile centrée sur le PC, les drones ne se parlent pas entre eux
+' ---- réseau radio de la flotte : télémétrie en étoile (stations, Relais), messages courts maillés entre drones
 PC -- ST_PC : antenne du\nposte de commandement
 ST_PC <--> F_SEN : <<LoRa 868 MHz>>\n↑ alertes fumée / point chaud, position\n↓ tâches (patrouille, observation)
 ST_PC <--> F_ECL : <<LoRa 868 MHz>>\n↑ alertes, position, carte du feu\n↓ tâches
@@ -182,6 +188,9 @@ ST_PC <--> F_LAR : <<LoRa 868 MHz>>\n↑ alertes, largages\n↓ tâches (observa
 ST_PC <--> F_REL : <<LoRa 868 MHz>>\nliaison directe du Relais
 F_REL <--> F_ECL : <<LoRa 868 MHz relayée>>\ndrone masqué par le relief
 F_REL <--> F_LAR : <<LoRa 868 MHz relayée>>
+F_SEN <..> F_ECL : <<LoRa entre drones>>\nbalises, aide\n« confirmer », « remplacer »
+F_ECL <..> F_LAR : <<LoRa entre drones>>\nbalises, aide « attaquer »
+F_ECL <..> F_REL : <<LoRa entre drones>>\nbalises, aide « relayer »
 GW_POSTE <--> F_LAR : <<LoRa 868 MHz>>\nLargueurs du poste
 GW_BAM <--> F_ECL : <<LoRa 868 MHz>>
 GW_BAM <--> F_LAR : <<LoRa 868 MHz>>
@@ -191,6 +200,7 @@ F_ECL ..> QGC : <<radio SiK>>\ntélémétrie MAVLink\n(prototype)
 F_LAR ..> QGC : <<radio SiK>>
 LORA_P ..> F_ECL : même module\nque la flotte
 M_RAD ..> FLOTTE : modélise les liens\n(bilan de liaison, relief)
+M_V2V ..> FLOTTE : modélise les échanges\nde drone à drone
 
 ' ---------------------------------------------------------------------
 '  Dépendances internes (composants)
@@ -204,7 +214,13 @@ M_ENG --> M_REP
 M_ENG --> M_MAV
 M_FLT --> M_DRN
 M_FLT --> M_RAD
+M_FLT --> M_PAT
+M_FLT --> M_V2V
+M_V2V --> M_RAD
 M_ORC --> M_FLT
+UI_DASH --> UI_CAM
+UI_CAM ..> UI_GLB : charge
+UI_3D ..> UI_GLB : charge
 M_DRN ..> O_MAIN : réutilise\nonboard/detection.py
 
 S_MAIN --> S_CMD
@@ -216,7 +232,8 @@ S_MAIN --> S_DB
 note bottom of SIM
   Les drones exécutent des ordres et publient des événements ;
   orchestrator.py décide à partir des règles JSON (data/sim/rules.json),
-  rechargées à chaud.
+  rechargées à chaud. Les drones s'entraident aussi entre eux
+  (v2v.py) ; le PC garde un droit de veto.
 end note
 
 note bottom of FLOTTE
@@ -224,9 +241,14 @@ note bottom of FLOTTE
   RSSI = 14 dBm + gains d'antennes − affaiblissement en espace libre(d) − 30 dB − 25 dB si le relief coupe la ligne
   Lien établi si RSSI ≥ −123 dBm (sensibilité −129 dBm + marge 6 dB) ; recalculé toutes les ~2 s simulées.
   Portée : ≈ 9,8 km en vue directe, ≈ 0,55 km derrière le relief, ≈ 14 km avec l'antenne 5 dBi d'un Relais.
-  Réseau : recherche en largeur depuis les stations (PC, postes, base avancée) ; seuls les Relais retransmettent.
+  Réseau : recherche en largeur depuis les stations (PC, postes, base avancée) ; seuls les Relais retransmettent la télémétrie.
   Liaison perdue : alertes gardées à bord puis transmises au retour du lien ; Relais envoyé après 8 s ;
   retour automatique après 2 min (15 min en patrouille).
+  <b>Entraide entre drones (sim/v2v.py, section « entraide »)</b>
+  Balise de chaque drone en vol toutes les 10 s (30 octets, SF9), résumé des passerelles toutes les 30 s.
+  Messages courts (24 octets) retransmis par tous les drones, 4 sauts au plus : une alerte sort d'une vallée masquée.
+  Demande au drone libre qui arrive le plus vite (confirmer, attaquer, relayer, remplacer) ; réponse sous 3 s,
+  une répétition, puis le suivant ; liste épuisée : le PC reprend la main. Veto du PC à tout moment.
 end note
 
 @enduml

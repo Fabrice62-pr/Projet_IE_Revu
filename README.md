@@ -196,15 +196,21 @@ Doctrine Largueurs : rayon d'action d'environ 1 km l'été à Ifrane (6,2 kg, ai
   dans un rayon de 1,2 km ; 6 postes couvrent environ 35 % du risque de la zone surveillée, 12 postes environ 51 %.
   `flotte.postes_largueurs` = nombre de postes utilisés (les mieux classés) ; un Largueur par poste, recharge
   en 1 h, boules rechargées à la main par les gardes. Les autres Largueurs restent à la base (base avancée).
-- **Circuits de patrouille des Sentinelles** (`flotte.patrouille` : `risque` par défaut, `secteurs` = ancien
-  éventail autour de la base) : points de passage choisis pour couvrir le plus de risque à moins de 2,5 km,
+- **Circuits de patrouille des Sentinelles** (remplacés par le quadrillage, voir plus bas ; `flotte.patrouille` =
+  `risque` pour les retrouver, `secteurs` = ancien éventail autour de la base) : points de passage choisis pour couvrir le plus de risque à moins de 2,5 km,
   répartis entre les Sentinelles par secteurs de risque égal, boucles ordonnées au plus court et limitées à 40 km
   (autonomie d'été), dans un rayon de 11 km autour de la base. Flotte par défaut : **3 Sentinelles** sur ces
   circuits. Campagnes « Patrouilles » (12 graines, 6 postes) : alerte médiane 9,3 min avec l'ancien plan à
   2 Sentinelles, 4,1 min avec 3 Sentinelles en secteurs, 1,5 min avec 3 Sentinelles sur les circuits du risque
   (1,6 min si les départs de feu sont uniformes) ; 3 feux éteints sur 12 au lieu de 1.
-- **Décollage réflexe** : une alerte non confirmée à portée d'un Largueur le fait décoller aussitôt ; il cherche
-  le foyer en orbites croissantes (caméra thermique verticale) et attaque dès que le feu est confirmé.
+- **Décollage réflexe** : une alerte non confirmée fait décoller aussitôt les deux Largueurs les plus proches capables
+  d'y aller ; ils cherchent le foyer en orbites croissantes (caméra thermique verticale) et attaquent dès que le feu est
+  confirmé.
+- **Convergence des Largueurs** (section « orchestration » de `data/sim/config.json`) : les plus proches capables d'y
+  aller et d'en revenir, deux pour 1 ou 2 cellules en feu, quatre au-delà (`largueurs_par_feu`), six pour un feu établi
+  (`largueurs_feu_etabli`). Feu mineur : extinction. Feu établi (`freinage`) : ils continuent, en visant la tête du feu
+  (cellules jeunes les plus avancées sous le vent) pour la ralentir ; `"freinage": false` les rappelle, comme avant. Ceux
+  de la base et de la base avancée rechargent et repartent ; ceux des postes restent au sol une fois vides.
 - **Visée des Largueurs** (`flotte.visee_largueurs` : `jeune` par défaut, `proche`) : la cellule vue en feu le plus
   récemment (une boule éteint d'autant mieux que le foyer est jeune), à égalité la plus avancée sous le vent (tête
   du feu) ; chaque Largueur d'un même incident vise une cellule différente, et la boule suivante est revisée.
@@ -233,6 +239,113 @@ provisoirement : sur la page `/monde`, les faire glisser au bon endroit, copier 
 Principe : les drones **n'exécutent que des commandes** et **publient des événements**.
 L'orchestrateur écoute les événements et décide via les règles. Changer le comportement
 de la flotte = changer les règles, sans toucher au code.
+
+### Communication entre drones (entraide)
+
+`sim/v2v.py`, réglages : section « entraide » de `data/sim/config.json` (`"actif": false` = le PC décide seul).
+
+- **Positions** : chaque drone en vol diffuse une balise LoRa toutes les 10 s (position, rôle, disponibilité, batterie,
+  boules) et tient la table des voisins qu'il entend ; les passerelles au sol diffusent l'état des drones posés.
+- **Demande d'aide** au drone capable et libre qui arriverait le plus tôt ; refus ou silence : demande au suivant ; liste
+  épuisée : les règles du PC reprennent la main. Pour confirmer un feu, le drone qui l'a vu y va lui-même s'il est le plus
+  rapide. Quatre demandes : `confirmer`, `attaquer`, `relayer` (liaison masquée), `remplacer` (batterie).
+- **Libre** = posé et prêt, en patrouille ou en retour, avec assez de batterie ; jamais en pilotage manuel. Une Sentinelle
+  déroutée laisse sa zone sans surveillance.
+- **PC** : informé dès qu'un message peut l'atteindre, bouton « Veto » dans le panneau Flotte (les drones ne redemandent
+  pas la même aide pour ce feu). Il garde les moyens au sol, la base avancée et le décollage réflexe des Largueurs.
+- Un drone masqué par le relief transmet ses alertes de voisin en voisin, et peut obtenir de l'aide sans le PC.
+- Non modélisé : collisions de paquets (créneaux calés sur l'heure GPS) ; la limite légale de temps d'émission au Maroc
+  (ANRT) reste à vérifier. Pas d'anticollision entre drones.
+
+### Quadrillage des patrouilles
+
+`sim/patrol.py`, réglages : section « quadrillage » de `data/sim/config.json`.
+
+- **Zone automatique** : rectangle de mailles (500 m pour une Sentinelle, 120 m pour un multirotor, 60 m pour un
+  Largueur) parcouru en lignes aller-retour. La zone choisie est celle qui apporte le plus par seconde de vol : risque de
+  départ de feu × temps écoulé depuis le dernier passage. Une maille survolée est vérifiée (verte sur les cartes).
+- **Zone dynamique** : zone entièrement vérifiée, nouvelle zone ; batterie trop basse, retour. Un drone dérouté ou en
+  charge reprend ensuite les mailles restantes.
+- **Pas d'empiètement** : une nouvelle zone est décalée ou réduite si elle touche celle d'un autre drone ; une zone
+  dessinée par l'opérateur est prioritaire, la patrouille automatique dessous lui laisse les mailles communes.
+- **Zone dessinée** (carte 2D : « Dessiner une zone » ou « Rectangle » dans le panneau Flotte, « Quadriller une zone » dans
+  la fiche d'un drone) : aperçu des mailles et de la trajectoire, choix du drone (ou automatique), de la maille et de la
+  mission. `patrouille` : en boucle jusqu'à ce que l'opérateur rende la main ; `intervention` : un passage, tout feu trouvé
+  est attaqué (Largueur) ou observé (autres). Refus motivé si la zone est hors de portée ou trop découpée (400 mailles).
+- **Cartes** (calque « Quadrillage ») : mailles, avancement, trajectoire restante en pointillé blanc ; en 3D, la trajectoire
+  est dessinée à la hauteur de vol.
+- Une maille de 500 m est « survolée », pas vue en entier par la caméra thermique (bande d'environ 180 m) : entre les
+  lignes, la détection repose sur la fumée.
+- Campagne « Quadrillage et convergence » (12 graines, un feu, 90 min ; moyennes) : confirmation 5,4 min au lieu de 7,4 ;
+  surface brûlée 23,9 ha au lieu de 31,7 (29,1 avec le quadrillage seul, 28,9 avec la convergence seule) ; feux éteints
+  42 % au lieu de 33 %. Contrepartie : 10 pertes de liaison par simulation au lieu de 1,4 (les lignes descendent dans les
+  vallées) et 20 boules larguées au lieu de 2. Les écarts entre graines restent grands.
+
+### Vues embarquées (FPV, TPV)
+
+- Drones : la vue FPV suit la visée réelle de la caméra simulée (point observé, inclinaison) ; la vue TPV se place à
+  l'opposé du point observé pour le garder dans l'image. Flammes, fumée et cellules brûlées sont celles du feu réel.
+- Moyens au sol (fourgons, gardes, police, ambulances, base avancée, grumier) : vue du conducteur et poursuite, dans la
+  fiche 2D et en 3D ; quand l'équipe est à pied, les vues la suivent. Modèles : `python tools/make_ground_models.py`.
+- **Boîtes de détection** : sur l'image thermique et reportées sur la vue FPV (la boîte reste ancrée au sol quand le drone
+  bouge). Voir « Détection sur les images thermiques ».
+- Le maillage de Google fond la cime des arbres et les pistes : en forêt dense, un véhicule peut apparaître sur la canopée.
+
+### Détection sur les images thermiques
+
+- **Seuil** (bouton « Seuil » de la fiche) : le détecteur embarqué (`onboard/detection.py`), celui qui déclenche les
+  alertes. Une boîte par groupe de pixels au-dessus de 90 °C, avec température et confiance. **Vérité terrain** : pixels qui
+  touchent vraiment une cellule en feu. Une image avec feu est archivée au plus toutes les 120 s par drone (section
+  « vision » de `data/sim/config.json`).
+- **YOLO** : `python -m server.analyzer` (processus séparé, GPU), bouton « YOLO » ; précision et rappel en direct face à la
+  vérité terrain.
+- **Réentraîner** : `python tools/make_thermal_dataset.py` (scènes tirées au hasard : lieu, heure, météo, âge du feu, scènes
+  sans feu, sources trompeuses), `python tools/make_thermal_dataset.py --vol` (images prises en vol, test), puis
+  `python -m server.train_yolo --data server/data/dataset/thermique --test server/data/dataset/thermique_vol --imgsz 320 --hsv 0`.
+  Modèle : `server/data/models/vision_thermique.pt` (hors dépôt), utilisé d'office par l'analyseur.
+
+### Sources chaudes trompeuses
+
+`sim/world/hotspots.py`, section « sources_chaudes » de `data/sim/config.json` : feux de camp et barbecues sur les sites de
+loisirs selon l'heure, bivouacs en forêt (0,5 par heure), braises des cellules brûlées, qui refroidissent (plus vite une fois
+arrosées). Elles chauffent l'image thermique selon la part du pixel qu'elles couvrent, sans allumer la forêt. Un point chaud
+déjà vérifié depuis moins de 30 min, sans cellule en feu connue, ne relance pas d'alerte. `"actif": false` : images d'avant.
+
+### Avis de YOLO et décision du poste de commandement
+
+`sim/judge.py`, section « vision.yolo » de `data/sim/config.json`.
+
+- **Le seuil décide seul** des alertes et des drones (Éclaireurs, Largueurs, entraide), comme avant.
+- **YOLO donne un score par feu** : moyenne de sa confiance sur les 8 dernières images où le seuil voit le point chaud.
+  Confirmé : au moins 3 images et 60 %. Non confirmé : au moins 6 images et 30 % au plus.
+- **Le PC décide des moyens au sol** (pompiers, garde) : message et fenêtre « Déployer les moyens au sol / Ne pas déployer »,
+  avec score, image thermique et indices (évolution de la surface chaude, site de loisirs, zone brûlée). Un « non » peut
+  devenir « oui ». Rappel toutes les 2 min (3 au plus), jamais de départ sans réponse.
+- **YOLO ne confirme pas, ou sans avis après 2 min** : le PC est prévenu aussi, pour qu'un feu raté par YOLO ne reste pas sans
+  décision ; l'avis se précise quand un observateur arrive.
+- **Analyseur arrêté** : les moyens au sol partent selon les règles, comme avant. Restent toujours automatiques : feu vu par
+  une équipe au sol, évacuations, ambulances, braconniers et base avancée.
+
+### Mesures
+
+- Images prises en vol (2 026 images, 8 simulations avec sources trompeuses, IoU ≥ 0,5) : YOLO précision 97 %, rappel 97 % ;
+  seuil 38 % et 96 %.
+- Feu par feu (`tools/eval_alertes.py`, 12 simulations de 2 h, 2 bivouacs par heure ; `data/bilans_vision/`) : 58 alertes
+  confirmées par le seuil, dont 29 fausses (feux de camp 11, barbecues 11, bivouacs 5, braises 2). YOLO confirme 29 vrais feux
+  sur 29 (en 28 s au plus pour les 24 vus par drone) et aucune des 29 fausses alertes : 15 non confirmées, 6 sans avis, 8
+  closes avant l'avis. Le modèle précédent, entraîné sans sources trompeuses, en confirmait 19.
+- Indices : 21 fausses alertes sur 29 sont près d'un site de loisirs, 1 vrai feu sur 29 ; l'évolution de la surface chaude ne
+  sépare pas les deux (souvent stable dans les deux cas).
+- Limites : images simulées ; un feu naissant y occupe d'emblée une cellule de 30 m, donc plusieurs pixels, alors qu'un feu de
+  camp n'en occupe qu'un. Un vrai départ de feu de 1 m² serait bien plus difficile à distinguer.
+
+### Relief
+
+`python tools/render_relief.py ifrane` régénère les rendus du relief sans réseau (demande `contourpy`) : teintes
+d'altitude, ombrage, fortes pentes, courbes de niveau (50 m, cotées tous les 100 m), sommets. Calques actifs par défaut
+en 2D et en 3D (fonds Satellite, Relief et Photoréaliste). En 3D, exagération verticale ×1,5 d'office (×1 / ×1,5 / ×2) ;
+les altitudes affichées restent réelles et les vues embarquées (FPV, TPV) ne sont pas exagérées. Le modèle de terrain est
+à 30 m : les falaises étroites restent adoucies.
 
 ## Écrire des règles
 

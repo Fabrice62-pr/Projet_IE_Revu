@@ -148,7 +148,7 @@
       ]
     },
     {
-      "name": "Alerte à portée d'un Largueur : décollage réflexe, reconnaissance thermique puis attaque",
+      "name": "Alerte à portée des Largueurs : les plus proches convergent, reconnaissance thermique puis attaque",
       "on": "incident_update",
       "conditions": [
         {
@@ -157,8 +157,8 @@
           "value": false
         },
         {
-          "field": "event.largueurs_engages",
-          "op": "==",
+          "field": "event.largueurs_manquants",
+          "op": ">",
           "value": 0
         },
         {
@@ -171,14 +171,14 @@
         {
           "type": "observe",
           "drone": "available:largueur",
-          "count": 1,
+          "count": "event.largueurs_manquants",
           "reach": true,
           "loiter_s": 240,
           "target": "event.position"
         },
         {
           "type": "radio",
-          "text": "{assigned} décolle vers {incident} sans attendre la confirmation : reconnaissance thermique, attaque dès que le foyer est confirmé.",
+          "text": "{assigned} : décollage vers {incident} sans attendre la confirmation : reconnaissance thermique, attaque dès que le foyer est confirmé.",
           "conditions": [
             {
               "field": "event.assigned_count",
@@ -201,7 +201,7 @@
       ]
     },
     {
-      "name": "Feu confirmé et naissant : attaque par Largueurs",
+      "name": "Feu confirmé : les Largueurs les plus proches convergent (extinction, ou freinage si le feu est établi)",
       "on": "incident_update",
       "conditions": [
         {
@@ -210,18 +210,13 @@
           "value": true
         },
         {
-          "field": "event.status",
-          "op": "!=",
-          "value": "etabli"
-        },
-        {
           "field": "event.cells",
           "op": ">",
           "value": 0
         },
         {
-          "field": "event.droppers",
-          "op": "==",
+          "field": "event.largueurs_manquants",
+          "op": ">",
           "value": 0
         }
       ],
@@ -229,9 +224,9 @@
         {
           "type": "drop",
           "drone": "available:largueur",
-          "count": 2,
+          "count": "event.largueurs_manquants",
           "reach": true,
-          "loiter_s": 150,
+          "loiter_s": 90,
           "target": "event.position",
           "on_none": "attack_impossible"
         },
@@ -258,20 +253,56 @@
           "priority": "haute",
           "text": "{incident} à {distance_km} km de la base : aucun Largueur disponible ou à portée (rayon d'action limité)."
         }
+      ],
+      "conditions": [
+        {
+          "field": "event.largueurs_engages",
+          "op": "==",
+          "value": 0
+        }
       ]
     },
     {
-      "name": "Feu établi : rappel des Largueurs, renfort des pompiers",
+      "name": "Feu établi : freinage de la tête par les Largueurs (ou rappel), renfort des pompiers",
       "on": "fire_established",
       "actions": [
         {
           "type": "return_base",
-          "drone": "incident:{incident}:largueur"
+          "drone": "incident:{incident}:largueur",
+          "conditions": [
+            {
+              "field": "event.freinage",
+              "op": "==",
+              "value": false
+            }
+          ]
+        },
+        {
+          "type": "radio",
+          "priority": "haute",
+          "conditions": [
+            {
+              "field": "event.freinage",
+              "op": "==",
+              "value": true
+            }
+          ],
+          "text": "{incident} ÉTABLI : les Largueurs continuent, freinage de la tête du feu (cellules jeunes sous le vent) en attendant les pompiers."
         },
         {
           "type": "dispatch_firefighters",
           "count": 1,
-          "target": "event.position"
+          "target": "event.position",
+          "conditions": [
+            {
+              "field": "event.sol",
+              "op": "in",
+              "value": [
+                "auto",
+                "oui"
+              ]
+            }
+          ]
         },
         {
           "type": "radio",
@@ -283,6 +314,14 @@
               "field": "event.assigned_count",
               "op": ">",
               "value": 0
+            },
+            {
+              "field": "event.sol",
+              "op": "in",
+              "value": [
+                "auto",
+                "oui"
+              ]
             }
           ]
         },
@@ -301,6 +340,14 @@
               "field": "world.engaged_fire_trucks",
               "op": "==",
               "value": 0
+            },
+            {
+              "field": "event.sol",
+              "op": "in",
+              "value": [
+                "auto",
+                "oui"
+              ]
             }
           ]
         }
@@ -349,6 +396,11 @@
           "field": "event.role",
           "op": "!=",
           "value": "garde"
+        },
+        {
+          "field": "event.sol",
+          "op": "==",
+          "value": "auto"
         }
       ],
       "actions": [
@@ -394,6 +446,65 @@
             }
           ]
         }
+      ],
+      "conditions": [
+        {
+          "field": "event.sol",
+          "op": "==",
+          "value": "auto"
+        }
+      ]
+    },
+    {
+      "name": "Décision du PC : déploiement d'urgence des moyens au sol",
+      "on": "ground_approved",
+      "actions": [
+        {
+          "type": "dispatch_firefighters",
+          "count": 2,
+          "target": "event.position"
+        },
+        {
+          "type": "radio",
+          "priority": "haute",
+          "service": "pompiers",
+          "text": "Déploiement d'urgence décidé par le PC sur {incident} ({latlon}) : {assigned} engagé(s), guidés par les drones.",
+          "conditions": [
+            {
+              "field": "event.assigned_count",
+              "op": ">",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "type": "dispatch_rangers",
+          "count": 1,
+          "target": "event.position"
+        },
+        {
+          "type": "radio",
+          "service": "gardes",
+          "text": "{assigned} : rendez-vous sur {incident} ({latlon}), reconnaissance au sol.",
+          "conditions": [
+            {
+              "field": "event.assigned_count",
+              "op": ">",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Décision du PC : pas de moyens au sol",
+      "on": "ground_refused",
+      "actions": [
+        {
+          "type": "radio",
+          "service": "pompiers",
+          "text": "{incident} : le PC ne déploie pas les moyens au sol ; les drones poursuivent leur mission."
+        }
       ]
     },
     {
@@ -415,6 +526,14 @@
           "field": "world.available_fire_trucks",
           "op": ">",
           "value": 0
+        },
+        {
+          "field": "event.sol",
+          "op": "in",
+          "value": [
+            "auto",
+            "oui"
+          ]
         }
       ],
       "actions": [
@@ -487,6 +606,11 @@
       "on": "attack_impossible",
       "once_per": "event.incident",
       "conditions": [
+        {
+          "field": "event.largueurs_engages",
+          "op": "==",
+          "value": 0
+        },
         {
           "field": "world.forward_base_available",
           "op": ">",

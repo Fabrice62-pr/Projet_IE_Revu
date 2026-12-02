@@ -46,7 +46,7 @@ from pathlib import Path
 from .world.worldpack import ROOT
 
 DEFAULT_RULES = ROOT / "data" / "sim" / "rules.json"
-LOITER = {"observe": 300.0, "drop": 150.0, "relay": 600.0, "patrol": 600.0}
+LOITER = {"observe": 300.0, "drop": 90.0, "relay": 600.0, "patrol": 600.0}
 GODOT_ONLY = {"dispatch", "refill_fire_truck", "report_casualty", "clear_track",
               "set_drone_param", "set_fire_param", "set_time_scale", "set_temperature"}
 
@@ -291,10 +291,13 @@ class Orchestrator:
         if t == "patrol":
             center = self._xz(a["target"], ctx) if "target" in a else None
             ds = self.select(a, ctx, center, operator, LOITER["patrol"])
+            out = []
             for d in ds:
-                pts = fleet.patrol_points(d, center, float(a.get("radius", 1000)))
-                d.assign({"type": "patrol", "points": pts, "agl": d.m.mission_agl}, now)
-            self._assigned(ctx, ds, a, center)
+                task = fleet.patrol_task(d, center, float(a.get("radius", 1000)))
+                if task is not None:
+                    d.assign(task, now)
+                    out.append(d)
+            self._assigned(ctx, out, a, center)
         elif t in ("observe", "orbit"):
             tgt = self._xz(a.get("target", "event.position"), ctx)
             if tgt is None:

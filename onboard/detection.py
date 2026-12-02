@@ -32,6 +32,47 @@ def find_hotspot(img: np.ndarray, margin_k: float = 35.0, min_c: float = 90.0) -
             "background_c": round(bg, 1), "threshold_c": round(thr, 1), "confidence": round(conf, 2)}
 
 
+def pixel_regions(mask: np.ndarray) -> list[tuple[int, int, int, int, list]]:
+    """Groupes de pixels voisins (8 directions) : (ligne min, ligne max, colonne min, colonne max, pixels)."""
+    left = {(int(r), int(c)) for r, c in np.argwhere(mask)}
+    out = []
+    while left:
+        stack = [left.pop()]
+        px = []
+        while stack:
+            r, c = stack.pop()
+            px.append((r, c))
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    n = (r + dr, c + dc)
+                    if n in left:
+                        left.remove(n)
+                        stack.append(n)
+        rs, cs = [p[0] for p in px], [p[1] for p in px]
+        out.append((min(rs), max(rs), min(cs), max(cs), px))
+    return sorted(out, key=lambda g: g[:4])
+
+
+def region_box(g, h: int, w: int) -> list[float]:
+    """Boîte normalisée [x0, y0, x1, y1] (0..1, origine en haut à gauche) d'un groupe de pixels."""
+    return [round(g[2] / w, 4), round(g[0] / h, 4), round((g[3] + 1) / w, 4), round((g[1] + 1) / h, 4)]
+
+
+def hotspot_boxes(img: np.ndarray, min_c: float = 90.0) -> list[dict]:
+    """Boîtes des points chauds, si find_hotspot en voit un : une par groupe de pixels au-dessus de min_c (et non du fond :
+    quand le feu remplit l'image, le fond est le feu), avec température maximale et confiance."""
+    hs = find_hotspot(img, min_c=min_c)
+    if hs is None:
+        return []
+    h, w = img.shape
+    out = []
+    for g in pixel_regions(img > min_c):
+        temp = max(float(img[p]) for p in g[4])
+        conf = min(0.99, 0.6 + (temp - min_c) / 300.0 + 0.05 * len(g[4]))
+        out.append({"cls": "feu", "conf": round(conf, 2), "box": region_box(g, h, w), "temp_c": round(temp)})
+    return out
+
+
 def pixel_direction(col: float, row: float, w: int, h: int, fov_x_deg: float, fov_y_deg: float,
                     heading_deg: float, pitch_deg: float) -> tuple[float, float, float]:
     """Direction (Est, Nord, Haut) du centre d'un pixel. Cap aéronautique (0 = Nord, sens horaire),

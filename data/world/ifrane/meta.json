@@ -95,7 +95,10 @@
       "ombrage": "render/ombrage.png",
       "combustible": "render/combustible.png",
       "dem": "render/dem.bin",
-      "fuel": "render/fuel.bin"
+      "fuel": "render/fuel.bin",
+      "pentes": "render/pentes.png",
+      "courbes": "render/courbes.geojson",
+      "sommets": "render/sommets.geojson"
     }
   },
   "sources": [
@@ -122,5 +125,47 @@
       "attribution": "© contributeurs OpenStreetMap",
       "date_donnees": "2026-11-13T09:14:31Z"
     }
-  ]
+  ],
+  "relief": {
+    "teintes": [
+      [
+        62,
+        104,
+        74
+      ],
+      [
+        112,
+        138,
+        84
+      ],
+      [
+        176,
+        164,
+        104
+      ],
+      [
+        168,
+        122,
+        80
+      ],
+      [
+        150,
+        112,
+        96
+      ],
+      [
+        222,
+        216,
+        208
+      ]
+    ],
+    "altitude_min": 1211,
+    "altitude_max": 2007,
+    "equidistance_m": 50,
+    "pentes_deg": [
+      20,
+      25,
+      30
+    ]
+  }
 }

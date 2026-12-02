@@ -3,6 +3,9 @@
     .venv\\Scripts\\python -m server.train_yolo --data server/data/dataset/synthetique
     .venv\\Scripts\\python -m server.train_yolo --data ... --eval-only    (évaluer sans entraîner)
 
+Images thermiques d'Ifrane (tools/make_thermal_dataset.py) :
+    .venv\\Scripts\\python -m server.train_yolo --data server/data/dataset/thermique --test server/data/dataset/thermique_vol --imgsz 320 --hsv 0
+
 Étapes :
   1. Découpage apprentissage / validation PAR TRANCHES DE TEMPS de la simulation (deux images
      voisines se ressemblent trop : les séparer gonflerait artificiellement les scores).
@@ -159,6 +162,19 @@ def predict(model, images: list[Path], mapping: dict | None, imgsz: int) -> dict
     return out
 
 
+def read_meta(data: Path) -> dict:
+    f = data / "meta.jsonl"
+    lines = f.read_text(encoding="utf-8").splitlines() if f.exists() else []
+    return {m["image"]: m for m in (json.loads(x) for x in lines if x.strip())}
+
+
+def threshold(images: list[Path], meta: dict, gts: dict) -> dict | None:
+    """Scores du détecteur à seuil, si ses boîtes ont été enregistrées avec les images."""
+    if not any("det" in meta.get(p.name, {}) for p in images):
+        return None
+    return evaluate({p.name: [(b["cls"], b["box"], b["conf"]) for b in meta.get(p.name, {}).get("det", [])] for p in images}, gts)
+
+
 def show(title: str, res: dict) -> None:
     print(f"\n{title} — mAP50 {res['mAP50']:.3f}")
     for c in CLASSES:
@@ -188,6 +204,8 @@ def main() -> None:
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--name", default="")
+    ap.add_argument("--hsv", type=float, default=1.0, help="force des variations de couleur (0 : palette thermique inchangée)")
+    ap.add_argument("--test", type=Path, action="append", default=[], help="autre jeu de données, jamais vu à l'entraînement")
     ap.add_argument("--eval-only", action="store_true")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -199,14 +217,9 @@ def main() -> None:
     yaml = split(data)
     val = [Path(p) for p in (data / "val.txt").read_text(encoding="utf-8").split("\n") if p]
     train = [Path(p) for p in (data / "train.txt").read_text(encoding="utf-8").split("\n") if p]
-    meta = {}
-    if (data / "meta.jsonl").exists():
-        for line in (data / "meta.jsonl").read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                m = json.loads(line)
-                meta[m["image"]] = m
+    meta = read_meta(data)
     gts = {p.name: read_labels(p) for p in val}
-    report = {"dataset": str(data), "train_images": len(train), "val_images": len(val),
+    report = {"dataset": data.name, "imgsz": args.imgsz, "train_images": len(train), "val_images": len(val),
               "train_objects": class_counts(train), "val_objects": class_counts(val), "results": {}}
     print("Objets (apprentissage) :", report["train_objects"])
     print("Objets (validation)    :", report["val_objects"])
@@ -216,6 +229,10 @@ def main() -> None:
     r = evaluate(predict(base, val, COCO_MAP, args.imgsz), gts)
     show(f"Référence : {args.model} (COCO, sans adaptation)", r)
     report["results"]["coco_pretrained"] = r
+    r = threshold(val, meta, gts)
+    if r:
+        show("Référence : détecteur à seuil (embarqué)", r)
+        report["results"]["seuil"] = r
     if args.fire_model:
         fm = YOLO(args.fire_model)
         mapping = {n: FIRE_MAP[k] for n in fm.names.values() for k in FIRE_MAP if k in str(n).lower()}
@@ -230,7 +247,7 @@ def main() -> None:
         model = YOLO(args.model)
         model.train(data=str(yaml), epochs=args.epochs, imgsz=args.imgsz, batch=args.batch, device=0, workers=2,
                     project=str(MODELS_DIR / "runs"), name=name, exist_ok=True, patience=15, cos_lr=True,
-                    plots=True, verbose=False)
+                    plots=True, verbose=False, hsv_h=0.015 * args.hsv, hsv_s=0.7 * args.hsv, hsv_v=0.4 * args.hsv)
         trained = MODELS_DIR / "runs" / name / "weights" / "best.pt"
         shutil.copy2(trained, best)
         report["train_minutes"] = round((time.time() - t0) / 60, 1)
@@ -244,6 +261,17 @@ def main() -> None:
         report["results"]["finetuned_by_mode"] = by_mode(preds, gts, meta)
         for mode, rm in report["results"]["finetuned_by_mode"].items():
             show(f"   … images {mode}", rm)
+        for td in args.test:                    # jeux de test indépendants
+            td = td.resolve()
+            imgs = sorted((td / "images").glob("*.jpg"))
+            g = {p.name: read_labels(p) for p in imgs}
+            res = {"images": len(imgs), "finetuned": evaluate(predict(tuned, imgs, None, args.imgsz), g)}
+            show(f"Test « {td.name} » ({len(imgs)} images) : {best.name}", res["finetuned"])
+            s = threshold(imgs, read_meta(td), g)
+            if s:
+                res["seuil"] = s
+                show(f"Test « {td.name} » : détecteur à seuil", s)
+            report["results"].setdefault("test", {})[td.name] = res
     out = MODELS_DIR / f"vision_{name}.json"
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nScores enregistrés : {out}")

@@ -148,6 +148,7 @@ class State:
         self.video = videomod.VideoHub()
         self.vision = visionmod.VisionStore()
         self.analyzer = analysismod.AnalyzerLink()
+        self.yolo_to_sim = False           # vision.yolo : la simulation reçoit les boîtes de YOLO (avis, décision du PC)
         self.events_source = "simulee"     # vision.events_source : simulee | yolo | both
         self.people_period = 2.0           # external_bridge.people_record_s : piétons enregistrés pour le replay
         self.people_last = float("-inf")   # prochain instant (simulé) où enregistrer les piétons
@@ -221,7 +222,7 @@ async def _on_yolo_result(res: dict, frame) -> None:
         if time.time() - state.analyzer.last_metrics >= 2.0:
             state.analyzer.last_metrics = time.time()
             state.hub.broadcast(_dump(state.analyzer.metrics()))
-    if state.events_source in ("yolo", "both") and state.sim_ws is not None:
+    if (state.events_source in ("yolo", "both") or state.yolo_to_sim) and state.sim_ws is not None:
         try:
             await state.sim_ws.send_text(_dump({"type": "vision_result", "drone": head.get("drone"), "t": head.get("t"),
                                                 "det": det, "model": res.get("model")}))
@@ -239,6 +240,17 @@ async def _on_yolo_result(res: dict, frame) -> None:
             state.db.add_image(run_id, t, str(head.get("drone")), f"/captures/run_{run_id}/{name}", "detection", yhead)
 
 
+async def send_analyzer_status() -> None:
+    """Dit à la simulation si un analyseur YOLO est connecté."""
+    if state.sim_ws is None or not state.yolo_to_sim:
+        return
+    try:
+        await state.sim_ws.send_text(_dump({"type": "analyzer_status",
+                                            "model": state.analyzer.model if state.analyzer.ws is not None else None}))
+    except Exception:  # noqa: BLE001 — simulation en cours de déconnexion
+        pass
+
+
 async def analyzer_socket(ws: WebSocket) -> None:
     """Service d'analyse YOLO (python -m server.analyzer) : une image envoyée, un résultat reçu."""
     await ws.accept()
@@ -249,6 +261,7 @@ async def analyzer_socket(ws: WebSocket) -> None:
         link.model = str(hello.get("model"))
         print(f"Service d'analyse connecté (modèle {link.model})")
         state.hub.broadcast(_dump(state.status()))
+        await send_analyzer_status()
         while True:
             frame = await link.next_frame(state.video.focus())
             await ws.send_bytes(analysismod.pack({**frame.head, "seq": frame.seq}, frame.jpeg))
@@ -263,6 +276,7 @@ async def analyzer_socket(ws: WebSocket) -> None:
             link.pending.clear()
             print("Service d'analyse déconnecté")
             state.hub.broadcast(_dump(state.status()))
+            await send_analyzer_status()
 
 
 async def send_video_config() -> None:
@@ -368,6 +382,8 @@ async def sim_socket(ws: WebSocket) -> None:
                 state.live.reset()
                 state.vision.configure(msg.get("config") or {})
                 state.events_source = str(((msg.get("config") or {}).get("vision") or {}).get("events_source", "simulee"))
+                state.yolo_to_sim = bool((((msg.get("config") or {}).get("vision") or {}).get("yolo") or {}).get("actif"))
+                await send_analyzer_status()
                 try:
                     state.people_period = float(((msg.get("config") or {}).get("external_bridge") or {}).get("people_record_s", 2.0))
                 except (TypeError, ValueError):
@@ -516,7 +532,16 @@ def api_config() -> dict:
     return {"google_maps_key": _env_value("GOOGLE_MAPS_API_KEY")}
 
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+class FreshStatic(StaticFiles):
+    """Fichiers statiques toujours revalidés (ETag) : une mise à jour est visible sans vider le cache du navigateur."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/static", FreshStatic(directory=STATIC_DIR), name="static")
 
 
 @app.get("/captures/{folder}/{name}", include_in_schema=False)

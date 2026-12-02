@@ -37,6 +37,11 @@ class Radio:
         los = line_of_sight(self.world, a[0], a[2], a[1], b[0], b[2], b[1], step=self.world.cell * 2)
         return self.p_tx + ga + gb - fspl - self.extra - (0.0 if los else self.obstacle)
 
+    def free_rssi(self, a, b, ga: float, gb: float) -> float:
+        """RSSI en vue directe (sans tester le relief) : écarte à peu de frais les paires hors de portée."""
+        d_km = max(0.001, math.dist((a[0], a[2]), (b[0], b[2])) / 1000.0)
+        return self.p_tx + ga + gb - (32.44 + 20 * math.log10(self.f_mhz) + 20 * math.log10(d_km)) - self.extra
+
     def quality(self, rssi: float) -> float:
         return max(0.0, min(1.0, (rssi - self.sens - self.margin) / 20.0))
 

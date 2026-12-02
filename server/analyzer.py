@@ -21,7 +21,7 @@ from pathlib import Path
 
 import websockets
 
-from .train_yolo import CLASSES, COCO_MAP, MODELS_DIR
+from .train_yolo import CLASSES, COCO_MAP, FIRE_MAP, MODELS_DIR
 from .video import parse_frame
 
 
@@ -29,8 +29,16 @@ def load(model_path: str):
     from ultralytics import YOLO
     model = YOLO(model_path)
     names = [str(n) for n in model.names.values()]
-    mapping = None if set(CLASSES) <= set(names) else COCO_MAP   # modèle COCO : on ramène à nos classes
+    mapping = None if set(CLASSES) <= set(names) else {**COCO_MAP, **FIRE_MAP}   # modèle COCO ou feu/fumée : ramené à nos classes
     return model, mapping
+
+
+def trained_size(model_path: str) -> int:
+    """Taille d'image de l'entraînement (fichier .json voisin du modèle), 640 par défaut."""
+    try:
+        return int(json.loads(Path(model_path).with_suffix(".json").read_text(encoding="utf-8")).get("imgsz", 640))
+    except (OSError, ValueError):
+        return 640
 
 
 async def run(url: str, model_path: str, imgsz: int, conf: float) -> None:
@@ -77,14 +85,15 @@ async def run(url: str, model_path: str, imgsz: int, conf: float) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m server.analyzer")
-    default = MODELS_DIR / "vision_synthetique.pt"
-    ap.add_argument("--model", default=str(default) if default.exists() else "yolo11s.pt")
+    # simulation d'Ifrane : images thermiques ; « vision_synthetique.pt » : ancienne simulation Godot (images visibles)
+    default = next((p for p in (MODELS_DIR / "vision_thermique.pt", MODELS_DIR / "vision_synthetique.pt") if p.exists()), "yolo11s.pt")
+    ap.add_argument("--model", default=str(default))
     ap.add_argument("--url", default="ws://127.0.0.1:8765/analyzer")
-    ap.add_argument("--imgsz", type=int, default=640)
+    ap.add_argument("--imgsz", type=int, default=0, help="0 : taille utilisée à l'entraînement")
     ap.add_argument("--conf", type=float, default=0.25)
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    asyncio.run(run(args.url, args.model, args.imgsz, args.conf))
+    asyncio.run(run(args.url, args.model, args.imgsz or trained_size(args.model), args.conf))
 
 
 if __name__ == "__main__":

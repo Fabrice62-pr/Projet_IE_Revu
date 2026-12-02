@@ -1,0 +1,64 @@
+{
+  "nom": "Quadrillage et convergence",
+  "description": "Patrouilles : anciens circuits au-dessus des zones à risque, ou zones quadrillées dynamiques (sim/patrol.py). Lutte : un Largueur à l'alerte, deux à la confirmation et rappel quand le feu est établi, ou convergence des plus proches (2 à l'alerte, jusqu'à 4, jusqu'à 6 en freinage). Même scénario et mêmes graines que les campagnes précédentes.",
+  "duree_min": 90,
+  "graines": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "scenario": [
+    {
+      "t": 600,
+      "action": {
+        "type": "ignite",
+        "position": "random"
+      }
+    }
+  ],
+  "commun": {
+    "civils.braconniers.actifs": false
+  },
+  "variantes": [
+    {
+      "nom": "Circuits, rappel",
+      "description": "Doctrine précédente",
+      "modifs": {
+        "flotte.patrouille": "risque",
+        "orchestration.largueurs_alerte": 1,
+        "orchestration.largueurs_par_feu": 2,
+        "orchestration.freinage": false
+      }
+    },
+    {
+      "nom": "Quadrillage, rappel",
+      "description": "Zones quadrillées, lutte inchangée",
+      "modifs": {
+        "orchestration.largueurs_alerte": 1,
+        "orchestration.largueurs_par_feu": 2,
+        "orchestration.freinage": false
+      }
+    },
+    {
+      "nom": "Circuits, convergence",
+      "description": "Anciens circuits, convergence et freinage",
+      "modifs": {
+        "flotte.patrouille": "risque"
+      }
+    },
+    {
+      "nom": "Quadrillage, convergence",
+      "description": "Réglage par défaut",
+      "modifs": {}
+    }
+  ]
+}

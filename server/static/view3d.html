@@ -42,16 +42,24 @@
       <label><input type="checkbox" data-layer="smoke" checked>Fumée</label>
       <label><input type="checkbox" data-layer="trails" checked>Trajectoires</label>
       <label title="Paroi translucide entre la trajectoire et le sol : se lit comme le profil d'altitude du vol"><input type="checkbox" data-layer="curtain">Rideau d'altitude</label>
-      <label><input type="checkbox" data-layer="radio">Radio</label>
+      <label title="Ombrage du relief : versants éclairés et à l'ombre, crêtes et vallées"><input type="checkbox" data-layer="shade" checked>Ombrage</label>
+      <label title="Courbes de niveau tous les 50 m, plus marquées tous les 100 m"><input type="checkbox" data-layer="contours" checked>Courbes</label>
+      <label title="Fortes pentes : 20°, 25°, 30° et plus (violet clair à foncé)"><input type="checkbox" data-layer="slopes" checked>Pentes</label>
+      <label title="Principaux sommets, altitude réelle"><input type="checkbox" data-layer="peaks" checked>Sommets</label>
+      <label title="Zones de patrouille : mailles (vertes une fois vérifiées) et trajectoire prévue"><input type="checkbox" data-layer="zones" checked>Quadrillage</label>
+      <label title="Liaisons LoRa (vert), entre drones (bleu) et demandes d'aide (jaune)"><input type="checkbox" data-layer="radio">Radio</label>
       <label><input type="checkbox" data-layer="incidents" checked>Alertes</label>
       <label><input type="checkbox" data-layer="fuel">Combustible</label>
       <label><input type="checkbox" data-layer="names" checked>Noms</label>
       <label><input type="checkbox" data-layer="roads" checked>Routes</label>
       <label title="Éclairage par le soleil à l'heure simulée (nuit sombre) ; décoché : plein jour, comme Google Earth"><input type="checkbox" data-layer="light">Soleil réel</label>
     </div>
+    <div class="seg" id="exag" role="group" aria-label="Exagération verticale du relief" title="Exagération verticale du relief. Les altitudes affichées restent réelles ; les vues embarquées (FPV, TPV) ne sont pas exagérées.">
+      <button type="button" data-k="1">Relief ×1</button><button type="button" data-k="1.5">×1,5</button><button type="button" data-k="2">×2</button>
+    </div>
     <button type="button" class="btn" id="overview">Vue d'ensemble</button>
     <button type="button" class="btn" id="orbit" title="Rotation lente autour du drone suivi ou du point au centre de l'écran (s'arrête au premier clic)">Orbite</button>
-    <button type="button" class="btn" id="pip-open" title="Vue 3D du drone sélectionné, en incrustation : poursuite ou caméra embarquée">Vue drone</button>
+    <button type="button" class="btn" id="pip-open" title="Vues 3D de l'unité sélectionnée (drone ou moyen au sol), en incrustation : poursuite et vue embarquée">Vues embarquées</button>
     <div class="seg" id="zoom" role="group" aria-label="Zoom">
       <button type="button" data-z="in" title="Zoom avant (+)" aria-label="Zoom avant">+</button>
       <button type="button" data-z="out" title="Zoom arrière (-)" aria-label="Zoom arrière">−</button>
@@ -61,6 +69,8 @@
   <aside class="panel" id="panel">
     <h2>Flotte</h2>
     <ul id="fleet"></ul>
+    <h2>Moyens au sol</h2>
+    <ul id="ground"></ul>
     <div id="card" class="card" hidden></div>
   </aside>
 
@@ -75,14 +85,15 @@
       <figure class="dc-pane" title="Molette : distance de poursuite">
         <div class="dc-view" id="dc-tpv"></div>
         <figcaption class="dc-tag">TPV · poursuite</figcaption>
-        <div class="dc-bl">
+        <div class="dc-bl dc-ground"><div class="dc-small"><span id="dc-gwater"></span></div><div class="dc-big"><b id="dc-gspeed">0</b><i>km/h</i></div></div>
+        <div class="dc-bl dc-air">
           <div class="dc-small"><span id="dc-vs"></span><span id="dc-v"></span></div>
           <div class="dc-big"><span>H</span><b id="dc-h">--</b><i>m</i><span>D</span><b id="dc-d">--</b><i id="dc-du">m</i></div>
         </div>
       </figure>
       <figure class="dc-pane fpv">
         <div class="dc-view" id="dc-fpv"></div>
-        <figcaption class="dc-tag"><i class="rec"></i>FPV · caméra du drone <span id="dc-gimbal"></span></figcaption>
+        <figcaption class="dc-tag"><i class="rec"></i><em id="dc-fpv-tag">FPV · caméra du drone</em> <span id="dc-gimbal"></span></figcaption>
         <span class="dc-cross" aria-hidden="true"></span>
         <span class="dc-cap" id="dc-cap"></span>
         <div class="dc-tr">

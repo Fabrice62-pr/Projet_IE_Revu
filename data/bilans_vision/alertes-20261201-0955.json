@@ -1,0 +1,2466 @@
+{
+ "reglages": {
+  "simulations": 12,
+  "minutes": 120.0,
+  "bivouacs_par_heure": 2.0,
+  "modeles": [
+   "vision_thermique_v1",
+   "vision_thermique"
+  ]
+ },
+ "synthese": {
+  "vrais_feux": 29,
+  "fausses_alertes": 29,
+  "causes": {
+   "barbecue": 11,
+   "bivouac": 5,
+   "feu_de_camp": 11,
+   "braises": 2
+  },
+  "modeles": {
+   "vision_thermique_v1": {
+    "vrais": {
+     "confirme": 29,
+     "non_confirme": 0,
+     "sans_avis": 0,
+     "sans": 0
+    },
+    "faux": {
+     "confirme": 19,
+     "non_confirme": 2,
+     "sans_avis": 5,
+     "sans": 3
+    }
+   },
+   "vision_thermique": {
+    "vrais": {
+     "confirme": 29,
+     "non_confirme": 0,
+     "sans_avis": 0,
+     "sans": 0
+    },
+    "faux": {
+     "confirme": 0,
+     "non_confirme": 15,
+     "sans_avis": 6,
+     "sans": 8
+    }
+   }
+  }
+ },
+ "feux": [
+  {
+   "graine": 201,
+   "incident": "F1",
+   "t": 786.0,
+   "vrai_feu": true,
+   "source": "SEN-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 1141,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.9145952908658626,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 1141,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.9145952908658626,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 61,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 4
+  },
+  {
+   "graine": 201,
+   "incident": "F3",
+   "t": 1488.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "sans_avis",
+     "score": 60,
+     "images": 1,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 60,
+     "images_verdict": 1,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "sans_avis",
+     "score": 0,
+     "images": 1,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 0,
+     "images_verdict": 1,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 4
+  },
+  {
+   "graine": 201,
+   "incident": "F4",
+   "t": 1920.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 64,
+     "images": 3,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 486,
+     "score_verdict": 64,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "sans_avis",
+     "score": 0,
+     "images": 3,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 0,
+     "images_verdict": 1,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 4
+  },
+  {
+   "graine": 201,
+   "incident": "F5",
+   "t": 3098.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "bivouac",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 89,
+     "images": 47,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.879717093597752,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 88,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 47,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.879717093597752,
+     "premier": "non_confirme",
+     "delai_s": 10,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 4
+  },
+  {
+   "graine": 201,
+   "incident": "F6",
+   "t": 3620.0,
+   "vrai_feu": true,
+   "source": "SEN-3",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 57,
+     "images": 364,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.03723957757457569,
+     "premier": "confirme",
+     "delai_s": 20,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 364,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.03723957757457569,
+     "premier": "confirme",
+     "delai_s": 20,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 4
+  },
+  {
+   "graine": 201,
+   "incident": "F7",
+   "t": 5494.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "bivouac",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 92,
+     "images": 47,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.8769511736943769,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 90,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 47,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.8769511736943769,
+     "premier": "non_confirme",
+     "delai_s": 10,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 4
+  },
+  {
+   "graine": 202,
+   "incident": "F1",
+   "t": 708.0,
+   "vrai_feu": true,
+   "source": "SEN-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 96,
+     "images": 5526,
+     "indices": [
+      "surface chaude en baisse"
+     ],
+     "croissance": 0.12630613954292663,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 96,
+     "images": 5526,
+     "indices": [
+      "surface chaude en baisse"
+     ],
+     "croissance": 0.12630613954292663,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 63,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 202,
+   "incident": "F4",
+   "t": 3750.0,
+   "vrai_feu": true,
+   "source": "SEN-3",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 97,
+     "images": 1080,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.9525176513888947,
+     "premier": "confirme",
+     "delai_s": 10,
+     "score_verdict": 93,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 1080,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.9525176513888947,
+     "premier": "confirme",
+     "delai_s": 10,
+     "score_verdict": 70,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 202,
+   "incident": "F6",
+   "t": 4292.0,
+   "vrai_feu": true,
+   "source": "GAR-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 1690,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 11.197683665486059,
+     "premier": "sans_avis",
+     "delai_s": 864,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 1690,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 11.197683665486059,
+     "premier": "sans_avis",
+     "delai_s": 864,
+     "score_verdict": 96,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 202,
+   "incident": "F9",
+   "t": 5188.0,
+   "vrai_feu": true,
+   "source": "GAR-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 96,
+     "images": 1295,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 1.3002673828434117,
+     "premier": "sans_avis",
+     "delai_s": 194,
+     "score_verdict": 96,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 97,
+     "images": 1295,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 1.3002673828434117,
+     "premier": "sans_avis",
+     "delai_s": 194,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 202,
+   "incident": "F10",
+   "t": 5520.0,
+   "vrai_feu": true,
+   "source": "GAR-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 608,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 3.3937474485983365,
+     "premier": "sans_avis",
+     "delai_s": 1076,
+     "score_verdict": 68,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 608,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 3.3937474485983365,
+     "premier": "sans_avis",
+     "delai_s": 1078,
+     "score_verdict": 64,
+     "images_verdict": 4,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 203,
+   "incident": "F1",
+   "t": 820.0,
+   "vrai_feu": true,
+   "source": "témoin (Parc)",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 92,
+     "images": 1023,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.2705633146608913,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 92,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 1023,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.2705633146608913,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 63,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 2
+  },
+  {
+   "graine": 203,
+   "incident": "F2",
+   "t": 1876.5,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 91,
+     "images": 34,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 0.9626265981897809,
+     "premier": "sans_avis",
+     "delai_s": 888,
+     "score_verdict": 88,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 34,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 0.9626265981897809,
+     "premier": "sans_avis",
+     "delai_s": 894,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 2
+  },
+  {
+   "graine": 203,
+   "incident": "F3",
+   "t": 3950.0,
+   "vrai_feu": true,
+   "source": "SEN-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 12,
+     "images": 2111,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.18338978477747045,
+     "premier": "confirme",
+     "delai_s": 6,
+     "score_verdict": 83,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 2111,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.18338978477747045,
+     "premier": "confirme",
+     "delai_s": 6,
+     "score_verdict": 80,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 2
+  },
+  {
+   "graine": 203,
+   "incident": "F4",
+   "t": 4390.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 92,
+     "images": 5,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 6,
+     "score_verdict": 93,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 17,
+     "images": 5,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "non_confirme",
+     "delai_s": 120,
+     "score_verdict": 17,
+     "images_verdict": 5,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 2
+  },
+  {
+   "graine": 204,
+   "incident": "F1",
+   "t": 858.0,
+   "vrai_feu": true,
+   "source": "SEN-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 33,
+     "images": 372,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.03610442642561248,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 372,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.03610442642561248,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 92,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 1
+  },
+  {
+   "graine": 204,
+   "incident": "F3",
+   "t": 2914.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": null,
+     "score": 65,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    },
+    "vision_thermique": {
+     "verdict": null,
+     "score": 0,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    }
+   },
+   "fausses_alertes_bilan": 1
+  },
+  {
+   "graine": 204,
+   "incident": "F4",
+   "t": 4320.0,
+   "vrai_feu": true,
+   "source": "SEN-3",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 97,
+     "images": 1673,
+     "indices": [
+      "surface chaude en baisse"
+     ],
+     "croissance": 0.2855053490925654,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 94,
+     "images": 1673,
+     "indices": [
+      "surface chaude en baisse"
+     ],
+     "croissance": 0.2855053490925654,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 72,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 1
+  },
+  {
+   "graine": 205,
+   "incident": "F1",
+   "t": 782.0,
+   "vrai_feu": true,
+   "source": "SEN-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 72,
+     "images": 337,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.34324514065903194,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 337,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.34324514065903194,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 93,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 205,
+   "incident": "F2",
+   "t": 1708.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "sans_avis",
+     "score": 69,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 69,
+     "images_verdict": 2,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "sans_avis",
+     "score": 0,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 0,
+     "images_verdict": 2,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 205,
+   "incident": "F3",
+   "t": 1960.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "braises",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "non_confirme",
+     "score": 25,
+     "images": 6,
+     "indices": [
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": null,
+     "premier": "non_confirme",
+     "delai_s": 12,
+     "score_verdict": 25,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "zone déjà brûlée (braises possibles)"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 6,
+     "indices": [
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": null,
+     "premier": "non_confirme",
+     "delai_s": 12,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "zone déjà brûlée (braises possibles)"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 205,
+   "incident": "F4",
+   "t": 3696.0,
+   "vrai_feu": true,
+   "source": "SEN-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 50,
+     "images": 185,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.2085892914810936,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 93,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 185,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.2085892914810936,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 92,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 205,
+   "incident": "F6",
+   "t": 6212.0,
+   "vrai_feu": false,
+   "source": "SEN-2",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 66,
+     "images": 5,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 6,
+     "score_verdict": 60,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": null,
+     "score": 0,
+     "images": 5,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 206,
+   "incident": "F1",
+   "t": 822.0,
+   "vrai_feu": true,
+   "source": "SEN-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 97,
+     "images": 4226,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 4.759302242361293,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 97,
+     "images": 4226,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 4.759302242361293,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 1
+  },
+  {
+   "graine": 206,
+   "incident": "F3",
+   "t": 4072.0,
+   "vrai_feu": true,
+   "source": "SEN-3",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 97,
+     "images": 1531,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 1.007780729894333,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 96,
+     "images": 1531,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 1.007780729894333,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 1
+  },
+  {
+   "graine": 206,
+   "incident": "F4",
+   "t": 7146.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 90,
+     "images": 4,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 91,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": null,
+     "score": 0,
+     "images": 4,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    }
+   },
+   "fausses_alertes_bilan": 1
+  },
+  {
+   "graine": 207,
+   "incident": "F1",
+   "t": 832.0,
+   "vrai_feu": true,
+   "source": "SEN-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 28,
+     "images": 201,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 1.0597106708620498,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 97,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 201,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 1.0597106708620498,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 96,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 7
+  },
+  {
+   "graine": 207,
+   "incident": "F2",
+   "t": 1372.0,
+   "vrai_feu": false,
+   "source": "SEN-2",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 93,
+     "images": 47,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 0.971182708958671,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 91,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 47,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 0.971182708958671,
+     "premier": "non_confirme",
+     "delai_s": 10,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 7
+  },
+  {
+   "graine": 207,
+   "incident": "F3",
+   "t": 1630.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "sans_avis",
+     "score": 89,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 89,
+     "images_verdict": 2,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "sans_avis",
+     "score": 0,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 0,
+     "images_verdict": 2,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 7
+  },
+  {
+   "graine": 207,
+   "incident": "F4",
+   "t": 2054.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "bivouac",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 92,
+     "images": 41,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.9645326879879168,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 93,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 41,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.9645326879879168,
+     "premier": "non_confirme",
+     "delai_s": 120,
+     "score_verdict": 0,
+     "images_verdict": 4,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 7
+  },
+  {
+   "graine": 207,
+   "incident": "F5",
+   "t": 4398.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "sans_avis",
+     "score": 93,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 93,
+     "images_verdict": 2,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "sans_avis",
+     "score": 0,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 0,
+     "images_verdict": 2,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 7
+  },
+  {
+   "graine": 207,
+   "incident": "F6",
+   "t": 5462.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "bivouac",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 91,
+     "images": 47,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 1.0500975454801156,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 91,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 47,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 1.0500975454801156,
+     "premier": "non_confirme",
+     "delai_s": 10,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 7
+  },
+  {
+   "graine": 207,
+   "incident": "F7",
+   "t": 6862.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 91,
+     "images": 6,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 90,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 6,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "non_confirme",
+     "delai_s": 10,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 7
+  },
+  {
+   "graine": 207,
+   "incident": "F8",
+   "t": 7106.0,
+   "vrai_feu": false,
+   "source": "SEN-2",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": null,
+     "score": 78,
+     "images": 1,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    },
+    "vision_thermique": {
+     "verdict": null,
+     "score": 0,
+     "images": 1,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    }
+   },
+   "fausses_alertes_bilan": 7
+  },
+  {
+   "graine": 208,
+   "incident": "F1",
+   "t": 672.0,
+   "vrai_feu": true,
+   "source": "SEN-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 84,
+     "images": 233,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.9901388912742085,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 96,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 233,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.9901388912742085,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 96,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 208,
+   "incident": "F2",
+   "t": 2290.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "bivouac",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 92,
+     "images": 13,
+     "indices": [
+      "surface chaude en baisse"
+     ],
+     "croissance": 0.40148144619415327,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 90,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 13,
+     "indices": [
+      "surface chaude en baisse"
+     ],
+     "croissance": 0.40148144619415327,
+     "premier": "non_confirme",
+     "delai_s": 120,
+     "score_verdict": 0,
+     "images_verdict": 4,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 208,
+   "incident": "F3",
+   "t": 3358.0,
+   "vrai_feu": false,
+   "source": "SEN-2",
+   "cause": "braises",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "non_confirme",
+     "score": 13,
+     "images": 33,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.6021808769805048,
+     "premier": "non_confirme",
+     "delai_s": 12,
+     "score_verdict": 14,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "zone déjà brûlée (braises possibles)"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 33,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.6021808769805048,
+     "premier": "non_confirme",
+     "delai_s": 12,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "zone déjà brûlée (braises possibles)"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 208,
+   "incident": "F4",
+   "t": 4118.0,
+   "vrai_feu": true,
+   "source": "SEN-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 93,
+     "images": 1576,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.25741220569950185,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 1576,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.25741220569950185,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 63,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 208,
+   "incident": "F8",
+   "t": 6758.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 67,
+     "images": 4,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 8,
+     "score_verdict": 64,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": null,
+     "score": 0,
+     "images": 4,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 209,
+   "incident": "F1",
+   "t": 796.0,
+   "vrai_feu": true,
+   "source": "SEN-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 96,
+     "images": 4292,
+     "indices": [],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 96,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 96,
+     "images": 4292,
+     "indices": [],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 209,
+   "incident": "F4",
+   "t": 3588.0,
+   "vrai_feu": true,
+   "source": "GAR-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 96,
+     "images": 2275,
+     "indices": [
+      "surface chaude en baisse"
+     ],
+     "croissance": 0.3842729727836918,
+     "premier": "confirme",
+     "delai_s": 28,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 96,
+     "images": 2275,
+     "indices": [
+      "surface chaude en baisse"
+     ],
+     "croissance": 0.3842729727836918,
+     "premier": "confirme",
+     "delai_s": 28,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 209,
+   "incident": "F7",
+   "t": 4076.0,
+   "vrai_feu": true,
+   "source": "GAR-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 2184,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.6873136933689534,
+     "premier": "confirme",
+     "delai_s": 86,
+     "score_verdict": 99,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 2184,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.6873136933689534,
+     "premier": "confirme",
+     "delai_s": 86,
+     "score_verdict": 99,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 209,
+   "incident": "F5",
+   "t": 4084.0,
+   "vrai_feu": true,
+   "source": "ECL-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 95,
+     "images": 838,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.922543347469671,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 81,
+     "images": 838,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.922543347469671,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 209,
+   "incident": "F9",
+   "t": 6608.0,
+   "vrai_feu": true,
+   "source": "GAR-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 99,
+     "images": 58,
+     "indices": [],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 548,
+     "score_verdict": 97,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 99,
+     "images": 58,
+     "indices": [],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 548,
+     "score_verdict": 96,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 0
+  },
+  {
+   "graine": 210,
+   "incident": "F1",
+   "t": 1118.0,
+   "vrai_feu": true,
+   "source": "SEN-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 4144,
+     "indices": [],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 76,
+     "images": 4144,
+     "indices": [],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 64,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 210,
+   "incident": "F5",
+   "t": 3702.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 92,
+     "images": 5,
+     "indices": [],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 92,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 5,
+     "indices": [],
+     "croissance": null,
+     "premier": "non_confirme",
+     "delai_s": 120,
+     "score_verdict": 0,
+     "images_verdict": 4,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 210,
+   "incident": "F4",
+   "t": 3778.0,
+   "vrai_feu": true,
+   "source": "SEN-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 95,
+     "images": 1380,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.8164164421560907,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 85,
+     "images": 1380,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 0.8164164421560907,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 210,
+   "incident": "F7",
+   "t": 5424.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 92,
+     "images": 47,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 0.8766077857769443,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 90,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 47,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 0.8766077857769443,
+     "premier": "non_confirme",
+     "delai_s": 10,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 210,
+   "incident": "F8",
+   "t": 5832.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 92,
+     "images": 47,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 0.8480051175029757,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 89,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 47,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 0.8480051175029757,
+     "premier": "non_confirme",
+     "delai_s": 10,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 211,
+   "incident": "F1",
+   "t": 672.0,
+   "vrai_feu": true,
+   "source": "SEN-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 70,
+     "images": 95,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.41768385487228754,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 95,
+     "indices": [
+      "surface chaude en baisse",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.41768385487228754,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 94,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 2
+  },
+  {
+   "graine": 211,
+   "incident": "F2",
+   "t": 1662.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 89,
+     "images": 5,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 87,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": null,
+     "score": 0,
+     "images": 5,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    }
+   },
+   "fausses_alertes_bilan": 2
+  },
+  {
+   "graine": 211,
+   "incident": "F3",
+   "t": 4010.0,
+   "vrai_feu": true,
+   "source": "SEN-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 1868,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 6.968160211942317,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 91,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 98,
+     "images": 1868,
+     "indices": [
+      "surface chaude en hausse"
+     ],
+     "croissance": 6.968160211942317,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 87,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 2
+  },
+  {
+   "graine": 211,
+   "incident": "F4",
+   "t": 4174.0,
+   "vrai_feu": false,
+   "source": "SEN-3",
+   "cause": "feu_de_camp",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "sans_avis",
+     "score": 93,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 93,
+     "images_verdict": 2,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "sans_avis",
+     "score": 0,
+     "images": 2,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "sans_avis",
+     "delai_s": 120,
+     "score_verdict": 0,
+     "images_verdict": 2,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 2
+  },
+  {
+   "graine": 212,
+   "incident": "F1",
+   "t": 698.0,
+   "vrai_feu": true,
+   "source": "SEN-2",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 93,
+     "images": 3171,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.9081923379714598,
+     "premier": "confirme",
+     "delai_s": 6,
+     "score_verdict": 90,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 0,
+     "images": 3171,
+     "indices": [
+      "surface chaude stable",
+      "zone déjà brûlée (braises possibles)"
+     ],
+     "croissance": 0.9081923379714598,
+     "premier": "confirme",
+     "delai_s": 12,
+     "score_verdict": 62,
+     "images_verdict": 6,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 212,
+   "incident": "F3",
+   "t": 3824.0,
+   "vrai_feu": true,
+   "source": "SEN-1",
+   "cause": "feu",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 95,
+     "images": 1568,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 1.174081999936015,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 96,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    },
+    "vision_thermique": {
+     "verdict": "confirme",
+     "score": 96,
+     "images": 1568,
+     "indices": [
+      "surface chaude stable"
+     ],
+     "croissance": 1.174081999936015,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 95,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": []
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 212,
+   "incident": "F6",
+   "t": 4454.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 91,
+     "images": 10,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 1.1039610470719232,
+     "premier": "sans_avis",
+     "delai_s": 1240,
+     "score_verdict": 87,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": "non_confirme",
+     "score": 0,
+     "images": 10,
+     "indices": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": 1.1039610470719232,
+     "premier": "sans_avis",
+     "delai_s": 1246,
+     "score_verdict": 0,
+     "images_verdict": 6,
+     "croissance_verdict": 1.1653613762180441,
+     "indices_verdict": [
+      "surface chaude stable",
+      "site de loisirs à moins de 150 m"
+     ]
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 212,
+   "incident": "F8",
+   "t": 6592.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": "confirme",
+     "score": 90,
+     "images": 3,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null,
+     "premier": "confirme",
+     "delai_s": 4,
+     "score_verdict": 90,
+     "images_verdict": 3,
+     "croissance_verdict": null,
+     "indices_verdict": [
+      "site de loisirs à moins de 150 m"
+     ]
+    },
+    "vision_thermique": {
+     "verdict": null,
+     "score": 0,
+     "images": 3,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    }
+   },
+   "fausses_alertes_bilan": 3
+  },
+  {
+   "graine": 212,
+   "incident": "F9",
+   "t": 6700.0,
+   "vrai_feu": false,
+   "source": "SEN-1",
+   "cause": "barbecue",
+   "avis": {
+    "vision_thermique_v1": {
+     "verdict": null,
+     "score": 33,
+     "images": 4,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    },
+    "vision_thermique": {
+     "verdict": null,
+     "score": 0,
+     "images": 4,
+     "indices": [
+      "site de loisirs à moins de 150 m"
+     ],
+     "croissance": null
+    }
+   },
+   "fausses_alertes_bilan": 3
+  }
+ ]
+}

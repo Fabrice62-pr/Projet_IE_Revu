@@ -17,6 +17,9 @@ LIMIT = 15000.0   # carte Godot : 1200 m de côté ; carte réelle (sim/, Ifrane
 
 DRONE_ID = re.compile(r"^[A-Z]{2,5}-\d{1,2}$")
 VICTIM_ID = re.compile(r"^(VICT-\d{1,4}|auto)$")
+REQUEST_ID = re.compile(r"^D\d{1,5}$")
+INCIDENT_ID = re.compile(r"^F\d{1,5}$")
+ZONE_ID = re.compile(r"^Z\d{1,6}$")
 UNIT_ID = re.compile(r"^([A-Z]{2,5}-\d{1,2}|all)$")
 
 # action -> paramètres requis (en plus de "drone")
@@ -77,6 +80,44 @@ def validate(raw) -> tuple[dict, str]:
                 raise CommandError("mode de caméra inconnu")
             a["mode"] = raw["mode"]
         return a, "camera"
+
+    if kind == "v2v_veto":     # annule une aide décidée entre drones (sim/v2v.py)
+        req = raw.get("request")
+        if not isinstance(req, str) or not REQUEST_ID.match(req):
+            raise CommandError("identifiant de demande invalide")
+        return {"type": kind, "request": req}, "drone"
+
+    if kind == "ground_decision":   # moyens au sol : réponse du PC à l'avis de YOLO (sim/judge.py)
+        inc = raw.get("incident")
+        if not isinstance(inc, str) or not INCIDENT_ID.match(inc):
+            raise CommandError("identifiant d'incident invalide")
+        if not isinstance(raw.get("deploy"), bool):
+            raise CommandError("décision attendue : oui ou non")
+        return {"type": kind, "incident": inc, "deploy": raw["deploy"]}, "service"
+
+    if kind == "grid_zone":    # zone dessinée sur la carte, quadrillée par un drone (sim/patrol.py)
+        drone = raw.get("drone", "auto")
+        if drone != "auto" and (not isinstance(drone, str) or not DRONE_ID.match(drone)):
+            raise CommandError("identifiant de drone invalide")
+        if raw.get("mission") not in ("patrouille", "intervention"):
+            raise CommandError("mission inconnue (patrouille ou intervention)")
+        pts = raw.get("polygon")
+        if not isinstance(pts, (list, tuple)) or not 3 <= len(pts) <= 40:
+            raise CommandError("la zone doit avoir de 3 à 40 sommets")
+        poly = [_point(p, "polygon") for p in pts]
+        area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1]))) / 2
+        if not 400.0 <= area <= 1.0e8:
+            raise CommandError("surface de la zone hors limites (0,04 ha à 100 km²)")
+        a = {"type": kind, "drone": drone, "mission": raw["mission"], "polygon": poly}
+        if raw.get("step") is not None:
+            a["step"] = _num(raw["step"], 30, 1000, "step")
+        return a, "drone"
+
+    if kind == "zone_cancel":
+        zone = raw.get("zone")
+        if not isinstance(zone, str) or not ZONE_ID.match(zone):
+            raise CommandError("identifiant de zone invalide")
+        return {"type": kind, "zone": zone}, "drone"
 
     if kind in DRONE_ACTIONS:
         drone = raw.get("drone")

@@ -53,7 +53,9 @@ const OVERLAY_KEY = "pc.calques2d";
 const LABELS = "Noms des lieux";
 const ESRI_ROADS = "Routes et noms de rues";
 // photo satellite nue par défaut, comme DJI Fly (noms et routes Esri au choix dans le sélecteur de calques)
-const OVERLAY_DEFAULT = { [LABELS]: false, [ESRI_ROADS]: false };
+// relief bien visible par défaut : ombrage, courbes de niveau, sommets, fortes pentes
+const SHADE = "Relief ombré", CONTOURS = "Courbes de niveau", PEAKS = "Sommets", SLOPES = "Fortes pentes";
+const OVERLAY_DEFAULT = { [LABELS]: false, [ESRI_ROADS]: false, [SHADE]: true, [CONTOURS]: true, [PEAKS]: true, [SLOPES]: true };
 const PARKED_STATES = new Set(["IDLE", "CHARGING", "STARTING", "SWAP", "TRANSPORT", "RELAY_LANDED"]);
 const TRAIL_MAX = 400;          // points gardés par trace (≈ 4 km à 10 m d'écart)
 const ROAD_STYLE = {
@@ -141,6 +143,78 @@ const saveOverlay = (name, on) => {
   try { localStorage.setItem(OVERLAY_KEY, JSON.stringify({ ...readOverlays(), [name]: on })); } catch { /* stockage indisponible */ }
 };
 
+// ------------------------------------------------------------------ quadrillage (même découpage que sim/patrol.py)
+export function polyArea(poly) {
+  return Math.abs(poly.reduce((s, [x, z], i) => { const [x2, z2] = poly[(i + 1) % poly.length]; return s + x * z2 - x2 * z; }, 0)) / 2;
+}
+function insidePoly(poly, x, z) {
+  let hit = false;
+  for (let i = 0; i < poly.length; i++) {
+    const [xa, za] = poly[i], [xb, zb] = poly[(i + 1) % poly.length];
+    if ((za > z) !== (zb > z) && x < ((xb - xa) * (z - za)) / (zb - za) + xa) hit = !hit;
+  }
+  return hit;
+}
+export function gridAngle(poly) {
+  let best = -1, ang = 0;
+  poly.forEach(([xa, za], i) => {
+    const [xb, zb] = poly[(i + 1) % poly.length], d = Math.hypot(xb - xa, zb - za);
+    if (d > best + 1e-6) { best = d; ang = Math.atan2(zb - za, xb - xa); }
+  });
+  return ang;
+}
+// mailles [x, z, ligne, colonne] (au plus `max` : au-delà, null)
+export function gridCells(poly, step, angle, max = 4000) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const us = poly.map(([x, z]) => x * ca + z * sa), vs = poly.map(([x, z]) => -x * sa + z * ca);
+  const u1 = Math.max(...us), u0 = Math.min(...us), v1 = Math.max(...vs), v0 = Math.min(...vs);
+  const nu = Math.max(1, Math.ceil((u1 - u0) / step - 1e-6)), nv = Math.max(1, Math.ceil((v1 - v0) / step - 1e-6));
+  if (nu * nv > max * 4) return null;
+  const ou = (u0 + u1) / 2 - (nu * step) / 2, ov = (v0 + v1) / 2 - (nv * step) / 2;
+  const out = [];
+  for (let r = 0; r < nv; r++) {
+    for (let c = 0; c < nu; c++) {
+      const u = ou + (c + 0.5) * step, v = ov + (r + 0.5) * step;
+      const x = u * ca - v * sa, z = u * sa + v * ca;
+      if (insidePoly(poly, x, z)) out.push([x, z, r, c]);
+    }
+  }
+  if (!out.length) out.push([poly.reduce((s, p) => s + p[0], 0) / poly.length, poly.reduce((s, p) => s + p[1], 0) / poly.length, 0, 0]);
+  return out.length > max ? null : out;
+}
+export const pathLength = (pts) => pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+// trajectoire en lignes aller-retour : le sens (parmi quatre) qui raccourcit le trajet depuis `start`
+export function gridSweep(cells, start) {
+  const rows = new Map();
+  for (const c of cells) { if (!rows.has(c[2])) rows.set(c[2], []); rows.get(c[2]).push(c); }
+  let best = [], bl = Infinity;
+  for (const desc of [false, true]) {
+    for (const flip of [false, true]) {
+      const pts = [];
+      let rev = flip;
+      for (const r of [...rows.keys()].sort((a, b) => (desc ? b - a : a - b))) {
+        const row = [...rows.get(r)].sort((a, b) => (rev ? b[3] - a[3] : a[3] - b[3]));
+        let run = [row[0]];
+        for (const c of [...row.slice(1), null]) {
+          if (c && Math.abs(c[3] - run[run.length - 1][3]) === 1) { run.push(c); continue; }
+          pts.push(run[0].slice(0, 2));
+          if (run.length > 1) pts.push(run[run.length - 1].slice(0, 2));
+          run = [c];
+        }
+        rev = !rev;
+      }
+      const len = pathLength(start ? [start, ...pts] : pts);
+      if (len < bl) { bl = len; best = pts; }
+    }
+  }
+  return best;
+}
+export function cellCorners([x, z], step, angle, k = 0.97) {
+  const h = (step / 2) * k, ca = Math.cos(angle) * h, sa = Math.sin(angle) * h;
+  return [[x - ca + sa, z - sa - ca], [x + ca + sa, z + sa - ca], [x + ca - sa, z + sa + ca], [x - ca - sa, z - sa + ca]];
+}
+const ZONE_DONE = "#57d98a";
+
 export class MapView {
   constructor(el, { onSelect, onPick, onMove }) {
     this.el = el;
@@ -178,6 +252,8 @@ export class MapView {
     else L.control.scale({ imperial: false, position: "bottomleft" }).addTo(this.map);
     // fond hors ligne au-dessus des tuiles, puis calques fixes, feu, calques mobiles, marqueurs
     this.map.createPane("relief").style.zIndex = 250;
+    this.map.createPane("shade").style.zIndex = 300;    // ombrage et pentes : sur la photo, sous tout le reste
+    this.map.getPane("shade").style.pointerEvents = "none";
     this.map.createPane("statics").style.zIndex = 390;
     this.map.createPane("fire").style.zIndex = 450;
     this.map.getPane("fire").style.pointerEvents = "none";
@@ -191,16 +267,21 @@ export class MapView {
     this.goals = L.layerGroup().addTo(this.map);
     this.people = L.layerGroup().addTo(this.map);
     this.casualties = L.layerGroup().addTo(this.map);
+    this.zones = L.layerGroup().addTo(this.map);       // quadrillage des patrouilles
+    this.drawGroup = L.layerGroup().addTo(this.map);   // zone en cours de dessin
+    this.draw = null;
     this.units = L.layerGroup().addTo(this.map);
     this.layersControl = null;
     this.geoLayers = [];
     this._resetDynamic();
-    this.map.on("click", (e) => { if (this.picking) this.onPick(...toXZ(e.latlng)); });
-    this.map.on("mousemove", (e) => this.onMove(...toXZ(e.latlng), e.latlng));
+    this.map.on("click", (e) => { if (this.draw) this._drawClick(e.latlng); else if (this.picking) this.onPick(...toXZ(e.latlng)); });
+    this.map.on("dblclick", () => { if (this.draw) this.closeDraw(); });
+    this.map.on("mousemove", (e) => { this.onMove(...toXZ(e.latlng), e.latlng); if (this.draw) this._drawMove(e.latlng); });
     // fond retenu seulement quand l'opérateur le choisit dans le sélecteur (Leaflet signale aussi les ajouts du code)
     this.map.on("baselayerchange", (e) => { if (this.layersControl?._handlingClick) { this.geoBaseName = e.name; saveBase(e.name); } });
     this.map.on("overlayadd", (e) => saveOverlay(e.name, true));
     this.map.on("overlayremove", (e) => saveOverlay(e.name, false));
+    this.map.on("layeradd layerremove", (e) => { if (this.reliefWatch?.has(e.layer)) this._reliefChanged(); });
     this.map.on("zoomend", () => this._declutter());
     this.map.on("moveend", () => this._googleCopyright());
     for (const [name, on] of Object.entries(this.layerOn || {})) if (!on) this.setLayer(name, false);
@@ -214,6 +295,7 @@ export class MapView {
     this.incMarks = new Map();                          // id incident -> {circle, tip, key, label}
     this.trails = new Map();                            // id drone -> {pts: [{t, x, z}], line, under}
     this.peoplePool = [];
+    this.zoneMarks = new Map();                         // id zone -> {cells, path, left, outline, tip, key, dkey}
   }
 
   // Marges occupées par les panneaux flottants (px) : cadrages et recentrages dans la zone libre.
@@ -250,6 +332,69 @@ export class MapView {
   _declutter() {
     const far = this.geo && this.map.getZoom() < FAR_ZOOM;
     this.el.classList.toggle("map-far", far);
+    if (this.minorContours) {                          // vue éloignée : courbes maîtresses seulement
+      const on = this.contours.hasLayer(this.minorContours);
+      if (far && on) this.contours.removeLayer(this.minorContours);
+      else if (!far && !on) this.contours.addLayer(this.minorContours);
+    }
+  }
+
+  // Fond « Relief » déjà ombré : le calque d'ombrage est masqué dessous ; légende des calques affichés.
+  _reliefChanged() {
+    const on = (l) => !!l && this.map.hasLayer(l);
+    const R = this.reliefLayers || {};
+    this.el.classList.toggle("base-relief", on(R.base));
+    if (!this.legend) return;
+    const rows = [];
+    if (on(R.base) && R.meta?.teintes) {
+      const t = R.meta.teintes.map((c) => `rgb(${c})`).join(",");
+      rows.push(`<div class="lg-ramp"><span>${R.meta.altitude_min} m</span><i style="background:linear-gradient(90deg,${t})"></i><span>${R.meta.altitude_max} m</span></div>`);
+    }
+    if (on(R.contours)) rows.push('<div><i class="lg-line"></i>Courbes 50 m, cotées tous les 100 m</div>');
+    if (on(R.slopes)) rows.push('<div><i class="lg-sw s1"></i>20° <i class="lg-sw s2"></i>25° <i class="lg-sw s3"></i>30° et plus</div>');
+    if (on(R.peaks)) rows.push('<div><b class="lg-peak">▲</b>Sommet, altitude</div>');
+    this.legend.innerHTML = rows.join("");
+    this.legend.hidden = !rows.length;
+  }
+
+  // Courbes de niveau (lignes) et altitude des courbes maîtresses, posée le long de la ligne.
+  _loadContours(url) {
+    fetch(url).then((r) => r.json()).then((gj) => {
+      const style = (maitre) => ({ renderer: this.staticVector, interactive: false, color: "#ffe9bd",
+        weight: maitre ? 1.3 : 0.7, opacity: maitre ? 0.7 : 0.4 });
+      const pick = (m) => ({ type: "FeatureCollection", features: gj.features.filter((f) => f.properties.maitre === m) });
+      L.geoJSON(pick(true), { style: style(true), interactive: false }).addTo(this.contours);
+      this.minorContours = L.geoJSON(pick(false), { style: style(false), interactive: false });
+      this.minorContours.addTo(this.contours);
+      const k = PROJ, labels = L.layerGroup();
+      for (const f of pick(true).features) {
+        const pts = f.geometry.coordinates.map(([lon, lat]) => [lon * k.mlon, lat * k.mlat]);
+        let run = 0, next = 1200;                        // une cote à 1,2 km du début, puis tous les 5 km
+        for (let i = 1; i < pts.length; i++) {
+          const dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
+          run += Math.hypot(dx, dy);
+          if (run < next) continue;
+          next = run + 5000;
+          let a = -Math.atan2(dy, dx) * 180 / Math.PI;
+          if (a > 90) a -= 180; else if (a < -90) a += 180;
+          const [lon, lat] = f.geometry.coordinates[i];
+          L.marker([lat, lon], { interactive: false, keyboard: false, pane: "statics", icon: L.divIcon({ className: "contour-label",
+            iconSize: [0, 0], html: `<span style="transform:translate(-50%,-50%) rotate(${a.toFixed(0)}deg)">${f.properties.alt}</span>` }) }).addTo(labels);
+        }
+      }
+      labels.addTo(this.contours);
+      this._declutter();
+    }).catch((err) => console.warn("courbes de niveau", err));
+  }
+
+  _loadPeaks(url, group) {
+    fetch(url).then((r) => r.json()).then((gj) => {
+      for (const f of gj.features) {
+        const [lon, lat] = f.geometry.coordinates, { alt, nom } = f.properties;
+        L.marker([lat, lon], { interactive: false, keyboard: false, zIndexOffset: -2000, icon: L.divIcon({ className: "peak-label",
+          iconSize: [0, 0], html: `<i>▲</i><span>${nom ? `${nom.replace(/[&<>"]/g, "")} · ` : ""}${alt} m</span>` }) }).addTo(group);
+      }
+    }).catch((err) => console.warn("sommets", err));
   }
 
   get geo() { return this.mode === "geo"; }
@@ -261,7 +406,7 @@ export class MapView {
     const mode = gm ? "geo" : "plan";
     document.body.classList.toggle("geo", !!gm);
     if (mode !== this.mode) this._createMap(mode);
-    for (const g of [this.base, this.goals, this.units, this.people, this.casualties, this.trailsGroup]) g.clearLayers();
+    for (const g of [this.base, this.goals, this.units, this.people, this.casualties, this.trailsGroup, this.zones, this.drawGroup]) g.clearLayers();
     this._resetDynamic();
     // le sélecteur de calques d'abord : retirer ensuite les calques n'efface pas les choix enregistrés
     if (this.layersControl) { this.layersControl.remove(); this.layersControl = null; }
@@ -351,7 +496,22 @@ export class MapView {
       { maxNativeZoom: 19, maxZoom: 21, pane: "labels", attribution: "Noms © Esri" });
     overlays[ESRI_ROADS] = L.tileLayer(`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`,
       { maxNativeZoom: 19, maxZoom: 21, pane: "labels", opacity: 0.85, attribution: "Routes © Esri" });
-    if (c.ombrage) overlays["Ombrage du relief"] = L.imageOverlay(c.ombrage, bounds, { opacity: 0.5, interactive: false });
+    const shade = (url, opacity, className) => L.imageOverlay(url, bounds, { opacity, pane: "shade", className, interactive: false });
+    this.contours = L.layerGroup();
+    this.minorContours = null;
+    const peaks = L.layerGroup();
+    if (c.ombrage) overlays[SHADE] = shade(c.ombrage, 0.85, "shade-img");
+    if (c.pentes) overlays[SLOPES] = shade(c.pentes, 0.8, "slope-img");
+    if (c.courbes) { overlays[CONTOURS] = this.contours; this._loadContours(c.courbes); }
+    if (c.sommets) { overlays[PEAKS] = peaks; this._loadPeaks(c.sommets, peaks); }
+    this.reliefLayers = { base: bases[RELIEF_BASE], contours: this.contours, slopes: overlays[SLOPES], peaks, meta: g.relief };
+    this.reliefWatch = new Set([bases[RELIEF_BASE], this.contours, overlays[SLOPES], peaks]);
+    if (!this.legendCtl) {
+      this.legendCtl = L.control({ position: "bottomright" });
+      this.legendCtl.onAdd = () => { this.legend = L.DomUtil.create("div", "relief-legend"); this.legend.hidden = true; return this.legend; };
+    }
+    this.legendCtl.remove();
+    this.legendCtl.addTo(this.map);
     if (c.combustible) overlays["Combustible"] = L.imageOverlay(c.combustible, bounds, { opacity: 0.45, interactive: false });
     const roads = L.layerGroup();
     const water = L.layerGroup();
@@ -374,6 +534,7 @@ export class MapView {
 
     this.geoLayers = [...Object.values(bases), ...Object.values(overlays)];
     this.layersControl = L.control.layers(bases, overlays, { position: "topright", collapsed: true }).addTo(this.map);
+    this._reliefChanged();
   }
 
   // Tuiles satellite Google ; la mention des fournisseurs d'imagerie (obligatoire) suit la vue affichée.
@@ -493,7 +654,7 @@ export class MapView {
   // ------------------------------------------------------------- couches
   setLayer(name, on) {
     this.layerOn = { ...(this.layerOn || {}), [name]: on };
-    const group = { units: this.units, people: this.people, goals: this.goals, fire: this.fireLayer, casualties: this.casualties, trails: this.trailsGroup }[name];
+    const group = { units: this.units, people: this.people, goals: this.goals, fire: this.fireLayer, casualties: this.casualties, trails: this.trailsGroup, zones: this.zones }[name];
     if (name === "labels") document.body.classList.toggle("no-labels", !on);
     if (!group) return;
     if (on) group.addTo(this.map); else group.remove();
@@ -551,7 +712,8 @@ export class MapView {
         });
         marker.on("click", (e) => {
           L.DomEvent.stopPropagation(e);
-          if (this.picking) this.onPick(...toXZ(marker.getLatLng()));
+          if (this.draw) this._drawClick(marker.getLatLng());
+          else if (this.picking) this.onPick(...toXZ(marker.getLatLng()));
           else this.onSelect(u.id);
         });
         marker.addTo(this.units);
@@ -584,6 +746,7 @@ export class MapView {
     this._drawGoals(tele, truth);
     this._drawRadio(tele);
     this._drawIncidents(tele);
+    this._drawZones(tele);
     this._drawPeople(tele.people || [], truth);
     if (tele.parks) this.setParks(tele.parks);
     this._updateCasualties(tele.casualties || [], truth);
@@ -722,7 +885,8 @@ export class MapView {
     }
   }
 
-  // Liaisons radio LoRa actives (simulation sim/) : station sol -> drones, relais -> drones.
+  // Liaisons radio LoRa actives (simulation sim/) : station sol -> drones, relais -> drones ; entre drones voisins
+  // (bleu) ; demandes d'aide en cours (jaune : demandeur vers le drone interrogé ou parti l'aider).
   _drawRadio(tele) {
     const r = tele.radio;
     const seen = new Set();
@@ -733,25 +897,169 @@ export class MapView {
         const u = units.get(id);
         return u ? [u.x, u.z] : null;
       };
-      for (const [a, b, q] of r.links) {
+      const draw = (kind, a, b, op, style) => {
         const pa = pos(a), pb = pos(b);
-        if (!pa || !pb) continue;
-        const key = `${a}|${b}`;
+        if (!pa || !pb) return;
+        const key = `${kind}${a}|${b}`;
         seen.add(key);
         const pts = [ll(...pa), ll(...pb)];
-        const op = Math.round((0.25 + 0.5 * q) * 20) / 20;
         const line = this.radioLines.get(key);
         if (!line) {
-          this.radioLines.set(key, L.polyline(pts, {
-            renderer: this.vector, color: "#7fd18b", weight: 1, opacity: op, dashArray: "1 5", interactive: false,
-          }).addTo(this.goals));
+          this.radioLines.set(key, L.polyline(pts, { renderer: this.vector, opacity: op, interactive: false, ...style }).addTo(this.goals));
         } else {
           line.setLatLngs(pts);
           if (line.options.opacity !== op) line.setStyle({ opacity: op });
         }
+      };
+      for (const [a, b, q] of r.links) draw("", a, b, Math.round((0.25 + 0.5 * q) * 20) / 20, { color: "#7fd18b", weight: 1, dashArray: "1 5" });
+      const mesh = r.mesh || {};
+      for (const [a, b] of mesh.links || []) {
+        draw("m", a, b, this.selected === a || this.selected === b ? 0.85 : 0.3, { color: "#6fd3ff", weight: 1, dashArray: "2 7" });
+      }
+      for (const q of mesh.requests || []) {
+        if (q.status !== "negociation" && q.status !== "acceptee") continue;
+        for (const h of q.asking ? [...q.helpers, q.asking] : q.helpers) draw("d", q.by, h, 0.9, { color: "#ffd24d", weight: 2, dashArray: "7 6" });
       }
     }
     for (const [k, line] of this.radioLines) if (!seen.has(k)) { this.goals.removeLayer(line); this.radioLines.delete(k); }
+  }
+
+  // Quadrillage des patrouilles : mailles (vérifiées en vert), trajectoire prévue (parcourue : atténuée), nom et avancement.
+  _drawZones(tele) {
+    const seen = new Set();
+    for (const z of tele.patrols || []) {
+      seen.add(z.id);
+      const role = (tele.units || []).find((u) => u.id === z.drone)?.role;
+      const color = COLORS[role] || COLORS.action;
+      let m = this.zoneMarks.get(z.id);
+      const key = `${z.cells.length}|${z.path.length}|${z.path[0] || ""}|${z.path[z.path.length - 1] || ""}|${z.status}`;
+      if (!m || m.key !== key) {
+        this._dropZone(z.id);
+        const g = L.layerGroup().addTo(this.zones);
+        const r = { renderer: this.staticVector, interactive: false };
+        const off = z.status !== "en cours";
+        m = { g, key, dkey: "", lkey: "", tkey: "", text: "", cells: [] };
+        if (z.poly.length) {
+          L.polygon(z.poly.map((p) => ll(...p)), { ...r, color, weight: z.kind === "manuel" ? 2.4 : 1.6, opacity: off ? 0.45 : 0.9,
+            dashArray: z.kind === "manuel" ? null : "7 5", fill: false }).addTo(g);
+        }
+        for (const c of z.cells) {
+          m.cells.push(L.polygon(cellCorners(c, z.step, z.angle).map((p) => ll(...p)), { ...r, color, weight: 0.7, opacity: off ? 0.2 : 0.5,
+            fillColor: color, fillOpacity: 0.04 }).addTo(g));
+        }
+        m.flown = L.polyline([], { renderer: this.vector, interactive: false, color, weight: 1.5, opacity: 0.28 }).addTo(g);
+        m.left = L.polyline([], { renderer: this.vector, interactive: false, color: "#fff", weight: 1.7, opacity: off ? 0.3 : 0.85, dashArray: "8 6" }).addTo(g);
+        const cx = z.cells.length ? Math.min(...z.cells.map((c) => c[0])) : z.path[0]?.[0], cz = z.cells.length ? Math.min(...z.cells.map((c) => c[1])) : z.path[0]?.[1];
+        m.tip = L.tooltip({ permanent: true, direction: "right", className: "place-label zone-label", interactive: false, offset: [2, -4] })
+          .setLatLng(ll(cx - z.step / 2, cz - z.step / 2)).setContent("").addTo(g);
+        this.zoneMarks.set(z.id, m);
+      }
+      if (m.dkey !== z.done) {
+        m.cells.forEach((c, i) => {
+          const d = z.done[i] === "1";
+          if (c.done === d) return;
+          c.done = d;
+          c.setStyle({ fillColor: d ? ZONE_DONE : color, fillOpacity: d ? 0.2 : 0.04, color: d ? ZONE_DONE : color });
+        });
+        m.dkey = z.done;
+      }
+      const u = (tele.units || []).find((x) => x.id === z.drone);
+      const lkey = `${z.wp}|${z.status === "en cours" && u ? `${Math.round(u.x / 15)},${Math.round(u.z / 15)}` : ""}`;
+      if (m.lkey !== lkey) {
+        m.lkey = lkey;
+        const pts = z.path.map((p) => ll(...p));
+        m.flown.setLatLngs(pts.slice(0, z.wp + 1));
+        m.left.setLatLngs(u && z.status === "en cours" && z.phase === "balayage" ? [ll(u.x, u.z), ...pts.slice(z.wp)] : pts.slice(z.wp));
+      }
+      const n = z.done.split("1").length - 1;
+      const text = z.cells.length
+        ? `${z.id} · ${z.drone}${z.mission === "intervention" ? " · intervention" : ""} · ${Math.round((100 * n) / z.cells.length)} %${z.status === "suspendue" ? " (en pause)" : ""}`
+        : `${z.drone} · circuit`;
+      if (m.text !== text) { m.tip.setContent(text); m.text = text; }
+    }
+    for (const id of [...this.zoneMarks.keys()]) if (!seen.has(id)) this._dropZone(id);
+  }
+
+  _dropZone(id) {
+    const m = this.zoneMarks.get(id);
+    if (!m) return;
+    this.zones.removeLayer(m.g);
+    this.zoneMarks.delete(id);
+  }
+
+  // Dessin d'une zone : clics = sommets (ou deux coins opposés d'un rectangle), double-clic ou clic sur le premier
+  // sommet = fermer. onDone(polygone [[x, z]…]).
+  startDraw(shape, onDone) {
+    this.stopDraw();
+    this.draw = { shape, pts: [], onDone };
+    this.map.doubleClickZoom.disable();
+    this.el.classList.add("drawing");
+  }
+
+  stopDraw() {
+    if (this.draw) { this.map.doubleClickZoom.enable(); this.el.classList.remove("drawing"); }
+    this.draw = null;
+    this.drawGroup.clearLayers();
+    this.preview = null;
+  }
+
+  undoDraw() {
+    if (!this.draw?.pts.length) return;
+    this.draw.pts.pop();
+    this._drawMove(null);
+  }
+
+  _drawClick(latlng) {
+    const d = this.draw, p = toXZ(latlng);
+    const last = d.pts[d.pts.length - 1];
+    const px = (a, b) => this.map.latLngToContainerPoint(ll(...a)).distanceTo(this.map.latLngToContainerPoint(ll(...b)));
+    if (last && px(last, p) < 5) return;                         // second clic d'un double-clic
+    if (d.pts.length >= 3 && px(d.pts[0], p) < 12) { this.closeDraw(); return; }
+    if (d.pts.length >= 40) return;
+    d.pts.push(p);
+    if (d.shape === "rect" && d.pts.length === 2) this.closeDraw();
+    else this._drawMove(null);
+  }
+
+  _shape(extra) {
+    const { shape, pts } = this.draw;
+    const all = extra ? [...pts, extra] : pts;
+    if (shape !== "rect" || all.length < 2) return all;
+    const [a, b] = [all[0], all[all.length - 1]];
+    return [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
+  }
+
+  _drawMove(latlng) {
+    const pts = this._shape(latlng ? toXZ(latlng) : null).map((p) => ll(...p));
+    this.drawGroup.clearLayers();
+    const r = { renderer: this.vector, interactive: false };
+    if (pts.length > 1) L.polygon(pts, { ...r, color: "#ffd24d", weight: 2, dashArray: "6 5", fillColor: "#ffd24d", fillOpacity: 0.08 }).addTo(this.drawGroup);
+    for (const p of this.draw.pts) L.circleMarker(ll(...p), { ...r, radius: 4, color: "#ffd24d", weight: 2, fillColor: "#0b1214", fillOpacity: 1 }).addTo(this.drawGroup);
+  }
+
+  closeDraw() {
+    const d = this.draw;
+    if (!d) return;
+    const poly = this._shape(null);
+    if (poly.length < 3 || polyArea(poly) < 400) return;
+    this.map.doubleClickZoom.enable();
+    this.el.classList.remove("drawing");
+    this.draw = null;
+    d.onDone(poly.map(([x, z]) => [Math.round(x * 10) / 10, Math.round(z * 10) / 10]));
+  }
+
+  // Aperçu de la zone dessinée : mailles et trajectoire, avant l'envoi.
+  showPreview(poly, step, angle, cells, path) {
+    this.drawGroup.clearLayers();
+    const r = { renderer: this.vector, interactive: false };
+    L.polygon(poly.map((p) => ll(...p)), { ...r, color: "#ffd24d", weight: 2.4, fillOpacity: 0.05, fillColor: "#ffd24d" }).addTo(this.drawGroup);
+    for (const c of cells || []) {
+      L.polygon(cellCorners(c, step, angle).map((p) => ll(...p)), { ...r, color: "#ffd24d", weight: 0.6, opacity: 0.5, fill: false }).addTo(this.drawGroup);
+    }
+    if (path?.length) {
+      L.polyline(path.map((p) => ll(...p)), { ...r, color: "#fff", weight: 1.8, opacity: 0.9, dashArray: "8 6" }).addTo(this.drawGroup);
+      L.circleMarker(ll(...path[0]), { ...r, radius: 5, color: "#fff", weight: 2, fillColor: "#57d98a", fillOpacity: 1 }).addTo(this.drawGroup);
+    }
   }
 
   // Alertes feu (simulation sim/) : cercle d'imprécision de la position, plein une fois confirmées.

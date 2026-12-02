@@ -47,10 +47,15 @@ flowchart LR
 
   subgraph NAV_PC[&quot;🖥️ Poste opérateur — navigateur web&quot;]
     direction TB
-    UI_DASH[&quot;Dashboard /&lt;br/&gt;app.js · map.js (Leaflet)&lt;br/&gt;playback.js · dronecam.js&quot;]
-    UI_3D[&quot;Vue 3D /vue3d&lt;br/&gt;view3d.js (CesiumJS)&quot;]
+    UI_DASH[&quot;Dashboard /&lt;br/&gt;app.js · map.js (Leaflet) · playback.js&lt;br/&gt;feu, relief, entraide, zones quadrillées&quot;]
+    UI_CAM[&quot;dronecam.js (CesiumJS)&lt;br/&gt;vues FPV / TPV, drones et moyens au sol&quot;]
+    UI_3D[&quot;Vue 3D /vue3d&lt;br/&gt;view3d.js (CesiumJS)&lt;br/&gt;relief ×1 / ×1,5 / ×2, zones&quot;]
+    UI_GLB[/&quot;models/*.glb&lt;br/&gt;drones, véhicules, personnes&quot;/]
     UI_RULES[&quot;Règles /regles&lt;br/&gt;rules.js&quot;]
     UI_HIST[&quot;Historique /history&lt;br/&gt;Bilan /bilan · Monde /monde&quot;]
+    UI_DASH --&gt; UI_CAM
+    UI_CAM -.-&gt; UI_GLB
+    UI_3D -.-&gt; UI_GLB
   end
 
   subgraph PC[&quot;💻 PC du poste de commandement — Windows 11, Python 3&quot;]
@@ -59,11 +64,12 @@ flowchart LR
     subgraph SRV[&quot;python -m server — FastAPI + Uvicorn, port 8765&quot;]
       direction TB
       S_MAIN[&quot;main.py&lt;br/&gt;WS /sim · /dashboard · /analyzer&lt;br/&gt;REST /api/*&quot;]
-      S_CMD[&quot;commands.py&lt;br/&gt;validation des ordres&quot;]
+      S_CMD[&quot;commands.py&lt;br/&gt;validation des ordres&lt;br/&gt;grid_zone · zone_cancel · v2v_veto…&quot;]
       S_POL[&quot;policy.py&lt;br/&gt;mode décideur&quot;]
       S_VID[&quot;video.py&lt;br/&gt;flux MJPEG&quot;]
       S_VIS[&quot;vision.py · analysis.py&quot;]
       S_DB[&quot;db.py · history.py&quot;]
+      S_DS[&quot;dataset_director.py&lt;br/&gt;train_yolo.py&quot;]
       S_MAIN --&gt; S_CMD &amp; S_POL &amp; S_VID &amp; S_VIS &amp; S_DB
     end
 
@@ -72,7 +78,9 @@ flowchart LR
       M_BRG[&quot;bridge.py&lt;br/&gt;pont WebSocket&quot;]
       M_ENG[&quot;engine.py&lt;br/&gt;Simulation, pas de 0,5 s&quot;]
       M_ORC[&quot;orchestrator.py&lt;br/&gt;moteur de règles&quot;]
-      M_FLT[&quot;fleet.py&lt;br/&gt;flotte + incidents&quot;]
+      M_FLT[&quot;fleet.py&lt;br/&gt;flotte, incidents, convergence&lt;br/&gt;et freinage des Largueurs&quot;]
+      M_PAT[&quot;patrol.py&lt;br/&gt;quadrillage des patrouilles&lt;br/&gt;zones auto et dessinées&quot;]
+      M_V2V[&quot;v2v.py&lt;br/&gt;entraide entre drones&lt;br/&gt;balises, demandes, veto&quot;]
       M_DRN[&quot;drones/&lt;br/&gt;drone · physics · sensors&quot;]
       M_RAD[&quot;comms.py&lt;br/&gt;radio LoRa 868 MHz&quot;]
       M_GND[&quot;ground.py · civil.py&lt;br/&gt;pompiers, gardes, BAM, civils&quot;]
@@ -82,7 +90,8 @@ flowchart LR
       M_BRG --&gt; M_ENG
       M_ENG --&gt; M_ORC &amp; M_FLT &amp; M_GND &amp; M_WLD &amp; M_REP &amp; M_MAV
       M_ORC --&gt; M_FLT
-      M_FLT --&gt; M_DRN &amp; M_RAD
+      M_FLT --&gt; M_DRN &amp; M_RAD &amp; M_PAT &amp; M_V2V
+      M_V2V --&gt; M_RAD
     end
 
     subgraph ANA[&quot;python -m server.analyzer — GPU&quot;]
@@ -91,8 +100,8 @@ flowchart LR
 
     DB[(&quot;SQLite&lt;br/&gt;server/data/simulations.db&quot;)]
     SDATA[/&quot;server/data/&lt;br/&gt;maps · captures · dataset · models&quot;/]
-    DATA[/&quot;data/&lt;br/&gt;sim/config.json · sim/rules.json&lt;br/&gt;world/ifrane · drones/*.json · bilans&quot;/]
-    TOOLS[&quot;tools/&lt;br/&gt;build_worldpack · implantation&lt;br/&gt;campagne · make_drone_models&quot;]
+    DATA[/&quot;data/&lt;br/&gt;sim/config.json · sim/rules.json&lt;br/&gt;world/ifrane (relief, courbes, pentes)&lt;br/&gt;drones/*.json · campagnes · bilans&quot;/]
+    TOOLS[&quot;tools/&lt;br/&gt;build_worldpack · render_relief&lt;br/&gt;implantation · campagne&lt;br/&gt;make_drone_models · make_ground_models&quot;]
   end
 
   QGC[&quot;📡 QGroundControl /&lt;br/&gt;Mission Planner&quot;]
@@ -119,7 +128,7 @@ flowchart LR
     GW_BAM[&quot;Station LoRa + 4G&quot;]
   end
 
-  subgraph FLOTTE[&quot;🛩️ Flotte de drones — 17, réseau en étoile, pas de liaison drone à drone&quot;]
+  subgraph FLOTTE[&quot;🛩️ Flotte de drones — 17, télémétrie en étoile, messages courts de drone à drone&quot;]
     direction TB
     F_SEN[&quot;Sentinelles SEN-1..3&lt;br/&gt;aile volante&lt;br/&gt;LoRa SX1276 2 dBi&quot;]
     F_ECL[&quot;Éclaireurs ECL-1..4&lt;br/&gt;quadricoptère F450&lt;br/&gt;LoRa SX1276 + radio SiK&quot;]
@@ -127,8 +136,10 @@ flowchart LR
     F_REL[&quot;Relais REL-1..2&lt;br/&gt;quadricoptère F450&lt;br/&gt;LoRa SX1276 5 dBi + ESP32&quot;]
   end
 
-  NOTE_RADIO[&quot;📝 Bilan de liaison LoRa — sim/comms.py&lt;br/&gt;RSSI = 14 dBm + gains antennes − affaiblissement espace libre − 30 dB − 25 dB si relief&lt;br/&gt;lien si RSSI ≥ −123 dBm, recalculé toutes les ~2 s&lt;br/&gt;portée ≈ 9,8 km en vue directe, ≈ 0,55 km derrière le relief, ≈ 14 km via Relais 5 dBi&lt;br/&gt;seuls les Relais retransmettent ; lien perdu : alertes gardées à bord,&lt;br/&gt;Relais envoyé après 8 s, retour auto après 2 min, 15 min en patrouille&quot;]
+  NOTE_RADIO[&quot;📝 Bilan de liaison LoRa — sim/comms.py&lt;br/&gt;RSSI = 14 dBm + gains antennes − affaiblissement espace libre − 30 dB − 25 dB si relief&lt;br/&gt;lien si RSSI ≥ −123 dBm, recalculé toutes les ~2 s&lt;br/&gt;portée ≈ 9,8 km en vue directe, ≈ 0,55 km derrière le relief, ≈ 14 km via Relais 5 dBi&lt;br/&gt;seuls les Relais retransmettent la télémétrie ; lien perdu : alertes gardées à bord,&lt;br/&gt;Relais envoyé après 8 s, retour auto après 2 min, 15 min en patrouille&quot;]
+  NOTE_V2V[&quot;📝 Entraide entre drones — sim/v2v.py&lt;br/&gt;balise de chaque drone en vol toutes les 10 s, résumé des passerelles toutes les 30 s (LoRa SF9)&lt;br/&gt;messages courts retransmis par tous les drones, 4 sauts au plus&lt;br/&gt;demande au drone libre qui arrive le plus vite : confirmer, attaquer, relayer, remplacer&lt;br/&gt;réponse sous 3 s, une répétition, puis le suivant ; liste épuisée : le PC reprend la main ; veto du PC&quot;]
   FLOTTE ~~~ NOTE_RADIO
+  FLOTTE ~~~ NOTE_V2V
 
   subgraph NET[&quot;☁️ Services Internet&quot;]
     X_GOOG[&quot;Google Map Tiles API&quot;]
@@ -137,9 +148,9 @@ flowchart LR
   end
 
   OP --&gt; NAV_PC
-  NAV_PC &lt;--&gt;|&quot;WebSocket /dashboard&lt;br/&gt;+ HTTP REST, MJPEG&quot;| SRV
+  NAV_PC &lt;--&gt;|&quot;WebSocket /dashboard : direct, ordres,&lt;br/&gt;zones dessinées, veto&lt;br/&gt;+ HTTP REST, MJPEG&quot;| SRV
   NAV_PC --&gt;|HTTPS| NET
-  SIM &lt;--&gt;|&quot;WebSocket /sim&lt;br/&gt;JSON + images JPEG&quot;| SRV
+  SIM &lt;--&gt;|&quot;WebSocket /sim&lt;br/&gt;JSON (télémétrie, zones, entraide)&lt;br/&gt;+ images JPEG&quot;| SRV
   ANA &lt;--&gt;|&quot;WebSocket /analyzer&quot;| SRV
   S_POL -.-&gt;|&quot;HTTPS POST&quot;| X_N8N
   S_DB --&gt;|SQL| DB
@@ -147,6 +158,7 @@ flowchart LR
   A_YOLO -.-&gt;|charge| SDATA
   SIM --&gt;|&quot;lit config, règles, monde&lt;br/&gt;écrit bilans&quot;| DATA
   TOOLS --&gt;|génère| DATA
+  TOOLS -.-&gt;|&quot;génère les modèles 3D&quot;| UI_GLB
 
   SIM --&gt;|&quot;UDP 14550 MAVLink 2&quot;| QGC
   SIM &lt;--&gt;|&quot;UDP 14560 MAVLink 2&quot;| SITL
@@ -165,6 +177,9 @@ flowchart LR
   ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_REL
   F_REL &lt;--&gt;|&quot;LoRa relayée&lt;br/&gt;drone masqué par le relief&quot;| F_ECL
   F_REL &lt;--&gt;|&quot;LoRa relayée&quot;| F_LAR
+  F_SEN &lt;-.-&gt;|&quot;LoRa entre drones : balises,&lt;br/&gt;aide confirmer, remplacer&quot;| F_ECL
+  F_ECL &lt;-.-&gt;|&quot;LoRa entre drones : balises,&lt;br/&gt;aide attaquer&quot;| F_LAR
+  F_ECL &lt;-.-&gt;|&quot;LoRa entre drones : balises,&lt;br/&gt;aide relayer&quot;| F_REL
   GW_POSTE &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_LAR
   GW_BAM &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_ECL
   GW_BAM &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_LAR
@@ -174,6 +189,7 @@ flowchart LR
   F_LAR -.-&gt;|&quot;radio SiK MAVLink&quot;| QGC
   LORA_P -.-&gt;|&quot;même module&quot;| F_ECL
   M_RAD -.-&gt;|&quot;modélise les liens&quot;| FLOTTE
+  M_V2V -.-&gt;|&quot;modélise les échanges&lt;br/&gt;de drone à drone&quot;| FLOTTE
 </pre></div>
   <details><summary>Script Mermaid</summary><pre>%% Diagramme d&#x27;implémentation — Orchestrateur de drones (forêt d&#x27;Ifrane)
 %% À coller dans : https://mermaid.live
@@ -182,10 +198,15 @@ flowchart LR
 
   subgraph NAV_PC[&quot;🖥️ Poste opérateur — navigateur web&quot;]
     direction TB
-    UI_DASH[&quot;Dashboard /&lt;br/&gt;app.js · map.js (Leaflet)&lt;br/&gt;playback.js · dronecam.js&quot;]
-    UI_3D[&quot;Vue 3D /vue3d&lt;br/&gt;view3d.js (CesiumJS)&quot;]
+    UI_DASH[&quot;Dashboard /&lt;br/&gt;app.js · map.js (Leaflet) · playback.js&lt;br/&gt;feu, relief, entraide, zones quadrillées&quot;]
+    UI_CAM[&quot;dronecam.js (CesiumJS)&lt;br/&gt;vues FPV / TPV, drones et moyens au sol&quot;]
+    UI_3D[&quot;Vue 3D /vue3d&lt;br/&gt;view3d.js (CesiumJS)&lt;br/&gt;relief ×1 / ×1,5 / ×2, zones&quot;]
+    UI_GLB[/&quot;models/*.glb&lt;br/&gt;drones, véhicules, personnes&quot;/]
     UI_RULES[&quot;Règles /regles&lt;br/&gt;rules.js&quot;]
     UI_HIST[&quot;Historique /history&lt;br/&gt;Bilan /bilan · Monde /monde&quot;]
+    UI_DASH --&gt; UI_CAM
+    UI_CAM -.-&gt; UI_GLB
+    UI_3D -.-&gt; UI_GLB
   end
 
   subgraph PC[&quot;💻 PC du poste de commandement — Windows 11, Python 3&quot;]
@@ -194,11 +215,12 @@ flowchart LR
     subgraph SRV[&quot;python -m server — FastAPI + Uvicorn, port 8765&quot;]
       direction TB
       S_MAIN[&quot;main.py&lt;br/&gt;WS /sim · /dashboard · /analyzer&lt;br/&gt;REST /api/*&quot;]
-      S_CMD[&quot;commands.py&lt;br/&gt;validation des ordres&quot;]
+      S_CMD[&quot;commands.py&lt;br/&gt;validation des ordres&lt;br/&gt;grid_zone · zone_cancel · v2v_veto…&quot;]
       S_POL[&quot;policy.py&lt;br/&gt;mode décideur&quot;]
       S_VID[&quot;video.py&lt;br/&gt;flux MJPEG&quot;]
       S_VIS[&quot;vision.py · analysis.py&quot;]
       S_DB[&quot;db.py · history.py&quot;]
+      S_DS[&quot;dataset_director.py&lt;br/&gt;train_yolo.py&quot;]
       S_MAIN --&gt; S_CMD &amp; S_POL &amp; S_VID &amp; S_VIS &amp; S_DB
     end
 
@@ -207,7 +229,9 @@ flowchart LR
       M_BRG[&quot;bridge.py&lt;br/&gt;pont WebSocket&quot;]
       M_ENG[&quot;engine.py&lt;br/&gt;Simulation, pas de 0,5 s&quot;]
       M_ORC[&quot;orchestrator.py&lt;br/&gt;moteur de règles&quot;]
-      M_FLT[&quot;fleet.py&lt;br/&gt;flotte + incidents&quot;]
+      M_FLT[&quot;fleet.py&lt;br/&gt;flotte, incidents, convergence&lt;br/&gt;et freinage des Largueurs&quot;]
+      M_PAT[&quot;patrol.py&lt;br/&gt;quadrillage des patrouilles&lt;br/&gt;zones auto et dessinées&quot;]
+      M_V2V[&quot;v2v.py&lt;br/&gt;entraide entre drones&lt;br/&gt;balises, demandes, veto&quot;]
       M_DRN[&quot;drones/&lt;br/&gt;drone · physics · sensors&quot;]
       M_RAD[&quot;comms.py&lt;br/&gt;radio LoRa 868 MHz&quot;]
       M_GND[&quot;ground.py · civil.py&lt;br/&gt;pompiers, gardes, BAM, civils&quot;]
@@ -217,7 +241,8 @@ flowchart LR
       M_BRG --&gt; M_ENG
       M_ENG --&gt; M_ORC &amp; M_FLT &amp; M_GND &amp; M_WLD &amp; M_REP &amp; M_MAV
       M_ORC --&gt; M_FLT
-      M_FLT --&gt; M_DRN &amp; M_RAD
+      M_FLT --&gt; M_DRN &amp; M_RAD &amp; M_PAT &amp; M_V2V
+      M_V2V --&gt; M_RAD
     end
 
     subgraph ANA[&quot;python -m server.analyzer — GPU&quot;]
@@ -226,8 +251,8 @@ flowchart LR
 
     DB[(&quot;SQLite&lt;br/&gt;server/data/simulations.db&quot;)]
     SDATA[/&quot;server/data/&lt;br/&gt;maps · captures · dataset · models&quot;/]
-    DATA[/&quot;data/&lt;br/&gt;sim/config.json · sim/rules.json&lt;br/&gt;world/ifrane · drones/*.json · bilans&quot;/]
-    TOOLS[&quot;tools/&lt;br/&gt;build_worldpack · implantation&lt;br/&gt;campagne · make_drone_models&quot;]
+    DATA[/&quot;data/&lt;br/&gt;sim/config.json · sim/rules.json&lt;br/&gt;world/ifrane (relief, courbes, pentes)&lt;br/&gt;drones/*.json · campagnes · bilans&quot;/]
+    TOOLS[&quot;tools/&lt;br/&gt;build_worldpack · render_relief&lt;br/&gt;implantation · campagne&lt;br/&gt;make_drone_models · make_ground_models&quot;]
   end
 
   QGC[&quot;📡 QGroundControl /&lt;br/&gt;Mission Planner&quot;]
@@ -254,7 +279,7 @@ flowchart LR
     GW_BAM[&quot;Station LoRa + 4G&quot;]
   end
 
-  subgraph FLOTTE[&quot;🛩️ Flotte de drones — 17, réseau en étoile, pas de liaison drone à drone&quot;]
+  subgraph FLOTTE[&quot;🛩️ Flotte de drones — 17, télémétrie en étoile, messages courts de drone à drone&quot;]
     direction TB
     F_SEN[&quot;Sentinelles SEN-1..3&lt;br/&gt;aile volante&lt;br/&gt;LoRa SX1276 2 dBi&quot;]
     F_ECL[&quot;Éclaireurs ECL-1..4&lt;br/&gt;quadricoptère F450&lt;br/&gt;LoRa SX1276 + radio SiK&quot;]
@@ -262,8 +287,10 @@ flowchart LR
     F_REL[&quot;Relais REL-1..2&lt;br/&gt;quadricoptère F450&lt;br/&gt;LoRa SX1276 5 dBi + ESP32&quot;]
   end
 
-  NOTE_RADIO[&quot;📝 Bilan de liaison LoRa — sim/comms.py&lt;br/&gt;RSSI = 14 dBm + gains antennes − affaiblissement espace libre − 30 dB − 25 dB si relief&lt;br/&gt;lien si RSSI ≥ −123 dBm, recalculé toutes les ~2 s&lt;br/&gt;portée ≈ 9,8 km en vue directe, ≈ 0,55 km derrière le relief, ≈ 14 km via Relais 5 dBi&lt;br/&gt;seuls les Relais retransmettent ; lien perdu : alertes gardées à bord,&lt;br/&gt;Relais envoyé après 8 s, retour auto après 2 min, 15 min en patrouille&quot;]
+  NOTE_RADIO[&quot;📝 Bilan de liaison LoRa — sim/comms.py&lt;br/&gt;RSSI = 14 dBm + gains antennes − affaiblissement espace libre − 30 dB − 25 dB si relief&lt;br/&gt;lien si RSSI ≥ −123 dBm, recalculé toutes les ~2 s&lt;br/&gt;portée ≈ 9,8 km en vue directe, ≈ 0,55 km derrière le relief, ≈ 14 km via Relais 5 dBi&lt;br/&gt;seuls les Relais retransmettent la télémétrie ; lien perdu : alertes gardées à bord,&lt;br/&gt;Relais envoyé après 8 s, retour auto après 2 min, 15 min en patrouille&quot;]
+  NOTE_V2V[&quot;📝 Entraide entre drones — sim/v2v.py&lt;br/&gt;balise de chaque drone en vol toutes les 10 s, résumé des passerelles toutes les 30 s (LoRa SF9)&lt;br/&gt;messages courts retransmis par tous les drones, 4 sauts au plus&lt;br/&gt;demande au drone libre qui arrive le plus vite : confirmer, attaquer, relayer, remplacer&lt;br/&gt;réponse sous 3 s, une répétition, puis le suivant ; liste épuisée : le PC reprend la main ; veto du PC&quot;]
   FLOTTE ~~~ NOTE_RADIO
+  FLOTTE ~~~ NOTE_V2V
 
   subgraph NET[&quot;☁️ Services Internet&quot;]
     X_GOOG[&quot;Google Map Tiles API&quot;]
@@ -272,9 +299,9 @@ flowchart LR
   end
 
   OP --&gt; NAV_PC
-  NAV_PC &lt;--&gt;|&quot;WebSocket /dashboard&lt;br/&gt;+ HTTP REST, MJPEG&quot;| SRV
+  NAV_PC &lt;--&gt;|&quot;WebSocket /dashboard : direct, ordres,&lt;br/&gt;zones dessinées, veto&lt;br/&gt;+ HTTP REST, MJPEG&quot;| SRV
   NAV_PC --&gt;|HTTPS| NET
-  SIM &lt;--&gt;|&quot;WebSocket /sim&lt;br/&gt;JSON + images JPEG&quot;| SRV
+  SIM &lt;--&gt;|&quot;WebSocket /sim&lt;br/&gt;JSON (télémétrie, zones, entraide)&lt;br/&gt;+ images JPEG&quot;| SRV
   ANA &lt;--&gt;|&quot;WebSocket /analyzer&quot;| SRV
   S_POL -.-&gt;|&quot;HTTPS POST&quot;| X_N8N
   S_DB --&gt;|SQL| DB
@@ -282,6 +309,7 @@ flowchart LR
   A_YOLO -.-&gt;|charge| SDATA
   SIM --&gt;|&quot;lit config, règles, monde&lt;br/&gt;écrit bilans&quot;| DATA
   TOOLS --&gt;|génère| DATA
+  TOOLS -.-&gt;|&quot;génère les modèles 3D&quot;| UI_GLB
 
   SIM --&gt;|&quot;UDP 14550 MAVLink 2&quot;| QGC
   SIM &lt;--&gt;|&quot;UDP 14560 MAVLink 2&quot;| SITL
@@ -300,6 +328,9 @@ flowchart LR
   ST_PC &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_REL
   F_REL &lt;--&gt;|&quot;LoRa relayée&lt;br/&gt;drone masqué par le relief&quot;| F_ECL
   F_REL &lt;--&gt;|&quot;LoRa relayée&quot;| F_LAR
+  F_SEN &lt;-.-&gt;|&quot;LoRa entre drones : balises,&lt;br/&gt;aide confirmer, remplacer&quot;| F_ECL
+  F_ECL &lt;-.-&gt;|&quot;LoRa entre drones : balises,&lt;br/&gt;aide attaquer&quot;| F_LAR
+  F_ECL &lt;-.-&gt;|&quot;LoRa entre drones : balises,&lt;br/&gt;aide relayer&quot;| F_REL
   GW_POSTE &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_LAR
   GW_BAM &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_ECL
   GW_BAM &lt;--&gt;|&quot;LoRa 868 MHz&quot;| F_LAR
@@ -309,10 +340,11 @@ flowchart LR
   F_LAR -.-&gt;|&quot;radio SiK MAVLink&quot;| QGC
   LORA_P -.-&gt;|&quot;même module&quot;| F_ECL
   M_RAD -.-&gt;|&quot;modélise les liens&quot;| FLOTTE
+  M_V2V -.-&gt;|&quot;modélise les échanges&lt;br/&gt;de drone à drone&quot;| FLOTTE
 </pre></details>
 </section>
 <section id="comm">
-  <div class="view"><pre class="mermaid">%% Diagramme de communication — Détection d&#x27;un feu et réponse de la flotte
+  <div class="view"><pre class="mermaid">%% Diagramme de communication — Détection d&#x27;un feu, entraide des drones et réponse de la flotte
 %% Mermaid n&#x27;a pas de type « communication » natif : objets + liens à messages numérotés.
 %% À coller dans : https://mermaid.live
 flowchart LR
@@ -322,12 +354,17 @@ flowchart LR
     SIM[&quot;:Simulation&lt;br/&gt;engine.py&quot;]
     FLT[&quot;:Fleet&lt;br/&gt;fleet.py&quot;]
     RAD[&quot;:Radio&lt;br/&gt;comms.py LoRa&quot;]
-    CAM[&quot;cam : ThermalCamera&lt;br/&gt;MLX90640 simulée&quot;]
+    PAT[&quot;:Patrols&lt;br/&gt;patrol.py quadrillage&quot;]
+    MSH[&quot;:Mesh&lt;br/&gt;v2v.py entraide&quot;]
+    CAM[&quot;capteurs&lt;br/&gt;SmokeCamera · ThermalCamera&quot;]
     ORC[&quot;:Orchestrator&lt;br/&gt;orchestrator.py&quot;]
     GND[&quot;:Ground&lt;br/&gt;ground.py&quot;]
     FPT[&quot;FPT-1 : Vehicle&lt;br/&gt;fourgon&quot;]
-    LAR[&quot;LAR-1 : Drone&lt;br/&gt;Largueur&quot;]
-    ECL[&quot;ECL-2 : Drone&lt;br/&gt;Éclaireur&quot;]
+    SEN[&quot;SEN-1 : Drone&lt;br/&gt;Sentinelle, zone Z1&quot;]
+    ECL2[&quot;ECL-2 : Drone&lt;br/&gt;Éclaireur&quot;]
+    LAR12[&quot;LAR-1, LAR-2 : Drone&lt;br/&gt;Largueurs les plus proches&quot;]
+    LAR3[&quot;LAR-3 : Drone&lt;br/&gt;Largueur&quot;]
+    ECL3[&quot;ECL-3 : Drone&lt;br/&gt;Éclaireur&quot;]
     BRG[&quot;:Bridge&lt;br/&gt;bridge.py&quot;]
   end
 
@@ -338,34 +375,53 @@ flowchart LR
   end
 
   ANA[&quot;:Analyseur YOLO&lt;br/&gt;server.analyzer&quot;]
-  DSH[&quot;:Dashboard&lt;br/&gt;app.js / map.js&quot;]
+  DSH[&quot;:Dashboard&lt;br/&gt;app.js · map.js · dronecam.js&quot;]
 
-  SIM --&gt;|&quot;1: step(dt)&lt;br/&gt;9.1: command(action)&quot;| FLT
+  SIM --&gt;|&quot;1: step(dt)&lt;br/&gt;11.1: command(grid_zone)&quot;| FLT
   FLT --&gt;|&quot;1.1: step(stations, nœuds)&quot;| RAD
-  FLT --&gt;|&quot;1.2: render() + detect()&quot;| CAM
-  FLT --&gt;|&quot;1.3: _on_hotspot(det)&quot;| FLT
-  FLT --&gt;|&quot;1.4: emit(fire_detected)&lt;br/&gt;3: emit(incident_update)&quot;| SIM
-  SIM --&gt;|&quot;2: on_event(fire_detected)&lt;br/&gt;3.1: on_event(incident_update)&quot;| ORC
-  ORC --&gt;|&quot;2.1: ground_command(dispatch_firefighters)&quot;| SIM
-  SIM --&gt;|&quot;2.2: dispatch_firefighters&quot;| GND
-  GND --&gt;|&quot;2.3: plan_attack() + drive()&quot;| FPT
-  ORC --&gt;|&quot;3.2: select(available:largueur) + drop_task()&quot;| FLT
-  ORC --&gt;|&quot;3.3: assign(DROP)&quot;| LAR
-  BRG --&gt;|&quot;4: _drain() événements, radio, journal&quot;| SIM
-  BRG --&gt;|&quot;5: event / telemetry JSON + image [WS /sim]&quot;| SRV
-  SRV --&gt;|&quot;5.1: add_event() + add_telemetry()&lt;br/&gt;8.2: add_command()&quot;| DB
-  SRV --&gt;|&quot;5.2: image [WS /analyzer]&quot;| ANA
-  ANA --&gt;|&quot;5.3: result boîtes YOLO&quot;| SRV
-  SRV --&gt;|&quot;5.4: broadcast event, telemetry, vision&lt;br/&gt;8.4: ack [WS /dashboard]&quot;| DSH
-  DSH --&gt;|&quot;6: alerte + carte du feu&quot;| OP
-  OP --&gt;|&quot;7: ordre Observer sur ECL-2&quot;| DSH
-  DSH --&gt;|&quot;8: command [WS /dashboard]&quot;| SRV
-  SRV --&gt;|&quot;8.1: validate(action)&quot;| CMD
-  SRV --&gt;|&quot;8.3: command [WS /sim]&quot;| BRG
-  BRG --&gt;|&quot;9: command(action)&quot;| SIM
-  FLT --&gt;|&quot;9.2: assign(OBSERVE)&quot;| ECL
+  FLT --&gt;|&quot;1.2: step() mailles vérifiées&lt;br/&gt;11.2: operator_zone(polygone)&quot;| PAT
+  PAT --&gt;|&quot;1.2.1: assign(PATROL, Z1)&lt;br/&gt;11.4: _replan() si Z8 touche Z1&quot;| SEN
+  FLT --&gt;|&quot;1.3: step() balises, voisins&lt;br/&gt;2: on_detection(SEN-1, F1)&lt;br/&gt;5: on_detection(ECL-2, F1)&quot;| MSH
+  FLT --&gt;|&quot;1.4: SEN-1 : fumée&lt;br/&gt;4: ECL-2 : point chaud&quot;| CAM
+  FLT --&gt;|&quot;1.5: _on_smoke() alerte F1&lt;br/&gt;4.1: _on_hotspot() F1 confirmé&quot;| FLT
+  FLT --&gt;|&quot;1.6: emit(vision_smoke)&lt;br/&gt;3: emit(incident_update)&lt;br/&gt;4.2: emit(fire_detected)&quot;| SIM
+
+  MSH --&gt;|&quot;2.1: demande D1 confirmer F1 [LoRa]&quot;| ECL2
+  ECL2 --&gt;|&quot;2.2: libre, batterie : assign(OBSERVE)&quot;| ECL2
+  ECL2 --&gt;|&quot;2.3: accepte&quot;| MSH
+  MSH --&gt;|&quot;2.4: emit(help_accepted, D1)&lt;br/&gt;5.4: emit(help_accepted, D2)&quot;| SIM
+
+  SIM --&gt;|&quot;3.1: on_event(incident_update)&lt;br/&gt;4.3: on_event(fire_detected)&quot;| ORC
+  ORC --&gt;|&quot;3.2: select(available:largueur) + observe_task()&quot;| FLT
+  ORC --&gt;|&quot;3.3: assign(OBSERVE) reconnaissance&quot;| LAR12
+  ORC --&gt;|&quot;4.4: ground_command(dispatch_firefighters)&quot;| SIM
+  SIM --&gt;|&quot;4.5: dispatch(pompiers)&quot;| GND
+  GND --&gt;|&quot;4.6: plan_attack() + drive()&quot;| FPT
+
+  MSH --&gt;|&quot;5.1: demande D2 attaquer F1 [LoRa]&quot;| LAR3
+  LAR3 --&gt;|&quot;5.2: libre, boules : assign(DROP)&quot;| LAR3
+  LAR3 --&gt;|&quot;5.3: accepte&quot;| MSH
+  FLT --&gt;|&quot;6: foyer confirmé : assign(DROP)&quot;| LAR12
+
+  BRG --&gt;|&quot;7: _drain() événements, radio, journal&lt;br/&gt;11: command(action)&quot;| SIM
+  BRG --&gt;|&quot;7.1: event / telemetry JSON (drones, feu,&lt;br/&gt;zones, entraide) + image [WS /sim]&quot;| SRV
+  SRV --&gt;|&quot;7.2: add_event() + add_telemetry()&lt;br/&gt;10.2: add_command()&quot;| DB
+  SRV --&gt;|&quot;7.3: image [WS /analyzer]&quot;| ANA
+  ANA --&gt;|&quot;7.4: result boîtes YOLO&quot;| SRV
+  SRV --&gt;|&quot;7.5: broadcast event, telemetry, vision&lt;br/&gt;10.4: ack [WS /dashboard]&quot;| DSH
+  DSH --&gt;|&quot;8: alerte, carte du feu, zones, vues FPV / TPV&quot;| OP
+  OP --&gt;|&quot;9: dessine une zone (ECL-3, patrouille)&quot;| DSH
+  DSH --&gt;|&quot;9.1: aperçu mailles + trajectoire&quot;| DSH
+  DSH --&gt;|&quot;10: command grid_zone [WS /dashboard]&quot;| SRV
+  SRV --&gt;|&quot;10.1: validate(action)&quot;| CMD
+  SRV --&gt;|&quot;10.3: command [WS /sim]&quot;| BRG
+  PAT --&gt;|&quot;11.3: assign(PATROL, zone Z8)&quot;| ECL3
+  PAT --&gt;|&quot;11.5: emit(zone_assigned)&quot;| SIM
+
+  NOTE[&quot;📝 Entraide : les drones décident entre eux. SEN-1 va confirmer elle-même si elle est plus rapide.&lt;br/&gt;Refus ou silence (3 s, une répétition) : drone suivant ; liste épuisée : help_failed, le PC reprend la main.&lt;br/&gt;Largueurs : 2 sur une alerte et jusqu&#x27;à 2 cellules en feu, 4 au-delà, 6 sur un feu établi (freinage).&lt;br/&gt;Ici F1 a plus de 2 cellules : D2 demande du renfort.&lt;br/&gt;Veto du PC : v2v_veto D2 suit le chemin 10 → 11.1 puis Mesh.veto(), le drone qui aidait est libéré.&quot;]
+  PSIM ~~~ NOTE
 </pre></div>
-  <details><summary>Script Mermaid</summary><pre>%% Diagramme de communication — Détection d&#x27;un feu et réponse de la flotte
+  <details><summary>Script Mermaid</summary><pre>%% Diagramme de communication — Détection d&#x27;un feu, entraide des drones et réponse de la flotte
 %% Mermaid n&#x27;a pas de type « communication » natif : objets + liens à messages numérotés.
 %% À coller dans : https://mermaid.live
 flowchart LR
@@ -375,12 +431,17 @@ flowchart LR
     SIM[&quot;:Simulation&lt;br/&gt;engine.py&quot;]
     FLT[&quot;:Fleet&lt;br/&gt;fleet.py&quot;]
     RAD[&quot;:Radio&lt;br/&gt;comms.py LoRa&quot;]
-    CAM[&quot;cam : ThermalCamera&lt;br/&gt;MLX90640 simulée&quot;]
+    PAT[&quot;:Patrols&lt;br/&gt;patrol.py quadrillage&quot;]
+    MSH[&quot;:Mesh&lt;br/&gt;v2v.py entraide&quot;]
+    CAM[&quot;capteurs&lt;br/&gt;SmokeCamera · ThermalCamera&quot;]
     ORC[&quot;:Orchestrator&lt;br/&gt;orchestrator.py&quot;]
     GND[&quot;:Ground&lt;br/&gt;ground.py&quot;]
     FPT[&quot;FPT-1 : Vehicle&lt;br/&gt;fourgon&quot;]
-    LAR[&quot;LAR-1 : Drone&lt;br/&gt;Largueur&quot;]
-    ECL[&quot;ECL-2 : Drone&lt;br/&gt;Éclaireur&quot;]
+    SEN[&quot;SEN-1 : Drone&lt;br/&gt;Sentinelle, zone Z1&quot;]
+    ECL2[&quot;ECL-2 : Drone&lt;br/&gt;Éclaireur&quot;]
+    LAR12[&quot;LAR-1, LAR-2 : Drone&lt;br/&gt;Largueurs les plus proches&quot;]
+    LAR3[&quot;LAR-3 : Drone&lt;br/&gt;Largueur&quot;]
+    ECL3[&quot;ECL-3 : Drone&lt;br/&gt;Éclaireur&quot;]
     BRG[&quot;:Bridge&lt;br/&gt;bridge.py&quot;]
   end
 
@@ -391,32 +452,51 @@ flowchart LR
   end
 
   ANA[&quot;:Analyseur YOLO&lt;br/&gt;server.analyzer&quot;]
-  DSH[&quot;:Dashboard&lt;br/&gt;app.js / map.js&quot;]
+  DSH[&quot;:Dashboard&lt;br/&gt;app.js · map.js · dronecam.js&quot;]
 
-  SIM --&gt;|&quot;1: step(dt)&lt;br/&gt;9.1: command(action)&quot;| FLT
+  SIM --&gt;|&quot;1: step(dt)&lt;br/&gt;11.1: command(grid_zone)&quot;| FLT
   FLT --&gt;|&quot;1.1: step(stations, nœuds)&quot;| RAD
-  FLT --&gt;|&quot;1.2: render() + detect()&quot;| CAM
-  FLT --&gt;|&quot;1.3: _on_hotspot(det)&quot;| FLT
-  FLT --&gt;|&quot;1.4: emit(fire_detected)&lt;br/&gt;3: emit(incident_update)&quot;| SIM
-  SIM --&gt;|&quot;2: on_event(fire_detected)&lt;br/&gt;3.1: on_event(incident_update)&quot;| ORC
-  ORC --&gt;|&quot;2.1: ground_command(dispatch_firefighters)&quot;| SIM
-  SIM --&gt;|&quot;2.2: dispatch_firefighters&quot;| GND
-  GND --&gt;|&quot;2.3: plan_attack() + drive()&quot;| FPT
-  ORC --&gt;|&quot;3.2: select(available:largueur) + drop_task()&quot;| FLT
-  ORC --&gt;|&quot;3.3: assign(DROP)&quot;| LAR
-  BRG --&gt;|&quot;4: _drain() événements, radio, journal&quot;| SIM
-  BRG --&gt;|&quot;5: event / telemetry JSON + image [WS /sim]&quot;| SRV
-  SRV --&gt;|&quot;5.1: add_event() + add_telemetry()&lt;br/&gt;8.2: add_command()&quot;| DB
-  SRV --&gt;|&quot;5.2: image [WS /analyzer]&quot;| ANA
-  ANA --&gt;|&quot;5.3: result boîtes YOLO&quot;| SRV
-  SRV --&gt;|&quot;5.4: broadcast event, telemetry, vision&lt;br/&gt;8.4: ack [WS /dashboard]&quot;| DSH
-  DSH --&gt;|&quot;6: alerte + carte du feu&quot;| OP
-  OP --&gt;|&quot;7: ordre Observer sur ECL-2&quot;| DSH
-  DSH --&gt;|&quot;8: command [WS /dashboard]&quot;| SRV
-  SRV --&gt;|&quot;8.1: validate(action)&quot;| CMD
-  SRV --&gt;|&quot;8.3: command [WS /sim]&quot;| BRG
-  BRG --&gt;|&quot;9: command(action)&quot;| SIM
-  FLT --&gt;|&quot;9.2: assign(OBSERVE)&quot;| ECL
+  FLT --&gt;|&quot;1.2: step() mailles vérifiées&lt;br/&gt;11.2: operator_zone(polygone)&quot;| PAT
+  PAT --&gt;|&quot;1.2.1: assign(PATROL, Z1)&lt;br/&gt;11.4: _replan() si Z8 touche Z1&quot;| SEN
+  FLT --&gt;|&quot;1.3: step() balises, voisins&lt;br/&gt;2: on_detection(SEN-1, F1)&lt;br/&gt;5: on_detection(ECL-2, F1)&quot;| MSH
+  FLT --&gt;|&quot;1.4: SEN-1 : fumée&lt;br/&gt;4: ECL-2 : point chaud&quot;| CAM
+  FLT --&gt;|&quot;1.5: _on_smoke() alerte F1&lt;br/&gt;4.1: _on_hotspot() F1 confirmé&quot;| FLT
+  FLT --&gt;|&quot;1.6: emit(vision_smoke)&lt;br/&gt;3: emit(incident_update)&lt;br/&gt;4.2: emit(fire_detected)&quot;| SIM
+
+  MSH --&gt;|&quot;2.1: demande D1 confirmer F1 [LoRa]&quot;| ECL2
+  ECL2 --&gt;|&quot;2.2: libre, batterie : assign(OBSERVE)&quot;| ECL2
+  ECL2 --&gt;|&quot;2.3: accepte&quot;| MSH
+  MSH --&gt;|&quot;2.4: emit(help_accepted, D1)&lt;br/&gt;5.4: emit(help_accepted, D2)&quot;| SIM
+
+  SIM --&gt;|&quot;3.1: on_event(incident_update)&lt;br/&gt;4.3: on_event(fire_detected)&quot;| ORC
+  ORC --&gt;|&quot;3.2: select(available:largueur) + observe_task()&quot;| FLT
+  ORC --&gt;|&quot;3.3: assign(OBSERVE) reconnaissance&quot;| LAR12
+  ORC --&gt;|&quot;4.4: ground_command(dispatch_firefighters)&quot;| SIM
+  SIM --&gt;|&quot;4.5: dispatch(pompiers)&quot;| GND
+  GND --&gt;|&quot;4.6: plan_attack() + drive()&quot;| FPT
+
+  MSH --&gt;|&quot;5.1: demande D2 attaquer F1 [LoRa]&quot;| LAR3
+  LAR3 --&gt;|&quot;5.2: libre, boules : assign(DROP)&quot;| LAR3
+  LAR3 --&gt;|&quot;5.3: accepte&quot;| MSH
+  FLT --&gt;|&quot;6: foyer confirmé : assign(DROP)&quot;| LAR12
+
+  BRG --&gt;|&quot;7: _drain() événements, radio, journal&lt;br/&gt;11: command(action)&quot;| SIM
+  BRG --&gt;|&quot;7.1: event / telemetry JSON (drones, feu,&lt;br/&gt;zones, entraide) + image [WS /sim]&quot;| SRV
+  SRV --&gt;|&quot;7.2: add_event() + add_telemetry()&lt;br/&gt;10.2: add_command()&quot;| DB
+  SRV --&gt;|&quot;7.3: image [WS /analyzer]&quot;| ANA
+  ANA --&gt;|&quot;7.4: result boîtes YOLO&quot;| SRV
+  SRV --&gt;|&quot;7.5: broadcast event, telemetry, vision&lt;br/&gt;10.4: ack [WS /dashboard]&quot;| DSH
+  DSH --&gt;|&quot;8: alerte, carte du feu, zones, vues FPV / TPV&quot;| OP
+  OP --&gt;|&quot;9: dessine une zone (ECL-3, patrouille)&quot;| DSH
+  DSH --&gt;|&quot;9.1: aperçu mailles + trajectoire&quot;| DSH
+  DSH --&gt;|&quot;10: command grid_zone [WS /dashboard]&quot;| SRV
+  SRV --&gt;|&quot;10.1: validate(action)&quot;| CMD
+  SRV --&gt;|&quot;10.3: command [WS /sim]&quot;| BRG
+  PAT --&gt;|&quot;11.3: assign(PATROL, zone Z8)&quot;| ECL3
+  PAT --&gt;|&quot;11.5: emit(zone_assigned)&quot;| SIM
+
+  NOTE[&quot;📝 Entraide : les drones décident entre eux. SEN-1 va confirmer elle-même si elle est plus rapide.&lt;br/&gt;Refus ou silence (3 s, une répétition) : drone suivant ; liste épuisée : help_failed, le PC reprend la main.&lt;br/&gt;Largueurs : 2 sur une alerte et jusqu&#x27;à 2 cellules en feu, 4 au-delà, 6 sur un feu établi (freinage).&lt;br/&gt;Ici F1 a plus de 2 cellules : D2 demande du renfort.&lt;br/&gt;Veto du PC : v2v_veto D2 suit le chemin 10 → 11.1 puis Mesh.veto(), le drone qui aidait est libéré.&quot;]
+  PSIM ~~~ NOTE
 </pre></details>
 </section>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
@@ -430,7 +510,10 @@ flowchart LR
     if (!s.dataset.w) s.dataset.w = s.getBoundingClientRect().width;
     s.style.width = (s.dataset.w * zoom) + "px"; s.style.maxWidth = "none";
   });
-  mermaid.run({ querySelector: ".mermaid" }).then(applyZoom);
+  // Mermaid ne sait pas mesurer un onglet masqué : tous visibles le temps du rendu
+  const all = document.querySelectorAll("section");
+  all.forEach((s) => { s.style.display = "block"; });
+  mermaid.run({ querySelector: ".mermaid" }).then(applyZoom).finally(() => all.forEach((s) => { s.style.display = ""; }));
   document.querySelectorAll("[role=tab]").forEach((b) => b.onclick = () => {
     document.querySelectorAll("[role=tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
     document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", s.id === b.dataset.t));
