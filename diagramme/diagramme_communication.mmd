@@ -1,4 +1,4 @@
-%% Diagramme de communication — Détection d'un feu et réponse de la flotte
+%% Diagramme de communication — Détection d'un feu, entraide des drones et réponse de la flotte
 %% Mermaid n'a pas de type « communication » natif : objets + liens à messages numérotés.
 %% À coller dans : https://mermaid.live
 flowchart LR
@@ -8,12 +8,17 @@ flowchart LR
     SIM[":Simulation<br/>engine.py"]
     FLT[":Fleet<br/>fleet.py"]
     RAD[":Radio<br/>comms.py LoRa"]
-    CAM["cam : ThermalCamera<br/>MLX90640 simulée"]
+    PAT[":Patrols<br/>patrol.py quadrillage"]
+    MSH[":Mesh<br/>v2v.py entraide"]
+    CAM["capteurs<br/>SmokeCamera · ThermalCamera"]
     ORC[":Orchestrator<br/>orchestrator.py"]
     GND[":Ground<br/>ground.py"]
     FPT["FPT-1 : Vehicle<br/>fourgon"]
-    LAR["LAR-1 : Drone<br/>Largueur"]
-    ECL["ECL-2 : Drone<br/>Éclaireur"]
+    SEN["SEN-1 : Drone<br/>Sentinelle, zone Z1"]
+    ECL2["ECL-2 : Drone<br/>Éclaireur"]
+    LAR12["LAR-1, LAR-2 : Drone<br/>Largueurs les plus proches"]
+    LAR3["LAR-3 : Drone<br/>Largueur"]
+    ECL3["ECL-3 : Drone<br/>Éclaireur"]
     BRG[":Bridge<br/>bridge.py"]
   end
 
@@ -24,29 +29,48 @@ flowchart LR
   end
 
   ANA[":Analyseur YOLO<br/>server.analyzer"]
-  DSH[":Dashboard<br/>app.js / map.js"]
+  DSH[":Dashboard<br/>app.js · map.js · dronecam.js"]
 
-  SIM -->|"1: step(dt)<br/>9.1: command(action)"| FLT
+  SIM -->|"1: step(dt)<br/>11.1: command(grid_zone)"| FLT
   FLT -->|"1.1: step(stations, nœuds)"| RAD
-  FLT -->|"1.2: render() + detect()"| CAM
-  FLT -->|"1.3: _on_hotspot(det)"| FLT
-  FLT -->|"1.4: emit(fire_detected)<br/>3: emit(incident_update)"| SIM
-  SIM -->|"2: on_event(fire_detected)<br/>3.1: on_event(incident_update)"| ORC
-  ORC -->|"2.1: ground_command(dispatch_firefighters)"| SIM
-  SIM -->|"2.2: dispatch_firefighters"| GND
-  GND -->|"2.3: plan_attack() + drive()"| FPT
-  ORC -->|"3.2: select(available:largueur) + drop_task()"| FLT
-  ORC -->|"3.3: assign(DROP)"| LAR
-  BRG -->|"4: _drain() événements, radio, journal"| SIM
-  BRG -->|"5: event / telemetry JSON + image [WS /sim]"| SRV
-  SRV -->|"5.1: add_event() + add_telemetry()<br/>8.2: add_command()"| DB
-  SRV -->|"5.2: image [WS /analyzer]"| ANA
-  ANA -->|"5.3: result boîtes YOLO"| SRV
-  SRV -->|"5.4: broadcast event, telemetry, vision<br/>8.4: ack [WS /dashboard]"| DSH
-  DSH -->|"6: alerte + carte du feu"| OP
-  OP -->|"7: ordre Observer sur ECL-2"| DSH
-  DSH -->|"8: command [WS /dashboard]"| SRV
-  SRV -->|"8.1: validate(action)"| CMD
-  SRV -->|"8.3: command [WS /sim]"| BRG
-  BRG -->|"9: command(action)"| SIM
-  FLT -->|"9.2: assign(OBSERVE)"| ECL
+  FLT -->|"1.2: step() mailles vérifiées<br/>11.2: operator_zone(polygone)"| PAT
+  PAT -->|"1.2.1: assign(PATROL, Z1)<br/>11.4: _replan() si Z8 touche Z1"| SEN
+  FLT -->|"1.3: step() balises, voisins<br/>2: on_detection(SEN-1, F1)<br/>5: on_detection(ECL-2, F1)"| MSH
+  FLT -->|"1.4: SEN-1 : fumée<br/>4: ECL-2 : point chaud"| CAM
+  FLT -->|"1.5: _on_smoke() alerte F1<br/>4.1: _on_hotspot() F1 confirmé"| FLT
+  FLT -->|"1.6: emit(vision_smoke)<br/>3: emit(incident_update)<br/>4.2: emit(fire_detected)"| SIM
+
+  MSH -->|"2.1: demande D1 confirmer F1 [LoRa]"| ECL2
+  ECL2 -->|"2.2: libre, batterie : assign(OBSERVE)"| ECL2
+  ECL2 -->|"2.3: accepte"| MSH
+  MSH -->|"2.4: emit(help_accepted, D1)<br/>5.4: emit(help_accepted, D2)"| SIM
+
+  SIM -->|"3.1: on_event(incident_update)<br/>4.3: on_event(fire_detected)"| ORC
+  ORC -->|"3.2: select(available:largueur) + observe_task()"| FLT
+  ORC -->|"3.3: assign(OBSERVE) reconnaissance"| LAR12
+  ORC -->|"4.4: ground_command(dispatch_firefighters)"| SIM
+  SIM -->|"4.5: dispatch(pompiers)"| GND
+  GND -->|"4.6: plan_attack() + drive()"| FPT
+
+  MSH -->|"5.1: demande D2 attaquer F1 [LoRa]"| LAR3
+  LAR3 -->|"5.2: libre, boules : assign(DROP)"| LAR3
+  LAR3 -->|"5.3: accepte"| MSH
+  FLT -->|"6: foyer confirmé : assign(DROP)"| LAR12
+
+  BRG -->|"7: _drain() événements, radio, journal<br/>11: command(action)"| SIM
+  BRG -->|"7.1: event / telemetry JSON (drones, feu,<br/>zones, entraide) + image [WS /sim]"| SRV
+  SRV -->|"7.2: add_event() + add_telemetry()<br/>10.2: add_command()"| DB
+  SRV -->|"7.3: image [WS /analyzer]"| ANA
+  ANA -->|"7.4: result boîtes YOLO"| SRV
+  SRV -->|"7.5: broadcast event, telemetry, vision<br/>10.4: ack [WS /dashboard]"| DSH
+  DSH -->|"8: alerte, carte du feu, zones, vues FPV / TPV"| OP
+  OP -->|"9: dessine une zone (ECL-3, patrouille)"| DSH
+  DSH -->|"9.1: aperçu mailles + trajectoire"| DSH
+  DSH -->|"10: command grid_zone [WS /dashboard]"| SRV
+  SRV -->|"10.1: validate(action)"| CMD
+  SRV -->|"10.3: command [WS /sim]"| BRG
+  PAT -->|"11.3: assign(PATROL, zone Z8)"| ECL3
+  PAT -->|"11.5: emit(zone_assigned)"| SIM
+
+  NOTE["📝 Entraide : les drones décident entre eux. SEN-1 va confirmer elle-même si elle est plus rapide.<br/>Refus ou silence (3 s, une répétition) : drone suivant ; liste épuisée : help_failed, le PC reprend la main.<br/>Largueurs : 2 sur une alerte et jusqu'à 2 cellules en feu, 4 au-delà, 6 sur un feu établi (freinage).<br/>Ici F1 a plus de 2 cellules : D2 demande du renfort.<br/>Veto du PC : v2v_veto D2 suit le chemin 10 → 11.1 puis Mesh.veto(), le drone qui aidait est libéré."]
+  PSIM ~~~ NOTE

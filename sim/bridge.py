@@ -23,6 +23,13 @@ from .engine import Simulation
 MAX_QUEUE = 300
 
 
+def thermal_jpeg(frame: np.ndarray) -> bytes:
+    """Image envoyée au poste de commandement (320 × 240, gain automatique) ; même rendu pour le jeu de données YOLO."""
+    buf = io.BytesIO()
+    Image.fromarray(thermal_rgb(frame), "RGB").resize((320, 240), Image.BICUBIC).save(buf, "JPEG", quality=80)
+    return buf.getvalue()
+
+
 class Bridge:
     def __init__(self, sim: Simulation, url: str, telemetry_hz: float = 1.0, live_hz: float = 5.0, retry_s: float = 5.0):
         self.sim = sim
@@ -80,8 +87,8 @@ class Bridge:
                 "units": sim.fleet.units() + sim.ground.units() + sim.civil.units(),
                 "people": sim.ground.people() + sim.civil.people(),
                 "fire": self._fire_changes(), "casualties": sim.civil.casualties_telemetry(sim.t),
-                "radio": sim.fleet.radio_state(), "incidents": sim.fleet.incidents_state(),
-                "video": self._video_state(), "world": sim.world_state()}
+                "radio": sim.fleet.radio_state(), "incidents": sim.fleet.incidents_state(), "patrols": sim.fleet.patrols.state(),
+                "video": self._video_state(), "yolo": {"model": sim.judge.model, "on": sim.judge.enabled}, "world": sim.world_state()}
 
     # ------------------------------------------------------------- vidéo thermique
     def _video_state(self) -> dict:
@@ -101,16 +108,12 @@ class Bridge:
         return {"enabled": True, "engine": "sim", "cams": cams}
 
     def _frame_bytes(self, d) -> bytes:
-        rgb = thermal_rgb(d.frame)
-        img = Image.fromarray(rgb, "RGB").resize((320, 240), Image.BICUBIC)
-        buf = io.BytesIO()
-        img.save(buf, "JPEG", quality=80)
         head = {"drone": d.id, "t": round(d.frame_t, 2), "mode": "thermique", "w": 320, "h": 240,
                 "x": round(d.x, 1), "z": round(d.z, 1), "alt": round(d.agl(), 1),
                 "tmin": round(float(d.frame.min()), 1), "tmax": round(float(d.frame.max()), 1),
-                "capteur": self.sim.fleet.thermal[d.id].model}
+                "capteur": self.sim.fleet.thermal[d.id].model, **d.frame_info}
         h = json.dumps(head).encode("utf-8")
-        return struct.pack(">I", len(h)) + h + buf.getvalue()
+        return struct.pack(">I", len(h)) + h + thermal_jpeg(d.frame)
 
     async def _send_frames(self, ws) -> None:
         """Images thermiques : drones regardés (à chaque nouvelle image), vignettes toutes les 3 s."""
@@ -119,7 +122,9 @@ class Bridge:
         for d in self.sim.fleet.drones:
             if d.frame is None or not d.flying or self._sent_frame.get(d.id) == d.frame_t:
                 continue
-            if d.id not in focus and not (self.background and now - self._sent_real.get(d.id, 0) > 3.0):
+            wait = now - self._sent_real.get(d.id, 0)        # YOLO note les images où le seuil voit un point chaud
+            hot = self.sim.judge.active and bool(d.frame_info.get("det")) and wait > 0.5
+            if d.id not in focus and not hot and not (self.background and wait > 3.0):
                 continue
             await ws.send(self._frame_bytes(d))
             self._sent_frame[d.id] = d.frame_t
@@ -147,6 +152,7 @@ class Bridge:
                 pass
             if self.connected:
                 self.connected = False
+                self.sim.judge.set_model(None)
                 self.sim.log("Poste de commandement déconnecté", "warn")
             else:
                 # hors connexion : on garde événements et radio (pas le journal)
@@ -195,6 +201,10 @@ class Bridge:
             kind = d.get("type")
             if kind == "command" and isinstance(d.get("action"), dict):
                 self.sim.command(d["action"])
+            elif kind == "vision_result":               # boîtes de YOLO sur une image envoyée
+                self.sim.judge.on_result(str(d.get("drone")), d.get("t"), d.get("det") or [])
+            elif kind == "analyzer_status":
+                self.sim.judge.set_model(d.get("model") or None)
             elif kind == "radio":
                 self.sim.log(f"Message du PC à « {d.get('service', 'pc')} » : {d.get('text', '')}", "cmd")
             elif kind == "video_config":

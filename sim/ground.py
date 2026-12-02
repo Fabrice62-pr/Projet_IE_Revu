@@ -745,8 +745,22 @@ class Ground:
                 u["drones"] = getattr(v, "loaded", [])
             if v.path:
                 u["goal"] = [round(v.path[-1][0], 1), round(v.path[-1][1], 1)]
+            if v.foot is not None:                           # équipe à pied (les vues embarquées la suivent)
+                u["foot"] = [round(v.foot[0], 1), round(v.foot[1], 1)]
+            look = self._looking_at(v)
+            if look is not None:
+                u["look"] = [round(look[0], 1), round(look[1], 1)]
             out.append(u)
         return out
+
+    def _looking_at(self, v: Vehicle):
+        """Point regardé par l'équipage à l'arrêt ou à pied : cellule attaquée, feu connu le plus proche, objectif."""
+        if v.path or not v.task:
+            return None
+        if v.work:
+            return self.world.cell_center(*next(iter(v.work)))
+        x, z = v.foot or (v.x, v.z)
+        return self._nearest_burning(x, z, 800) or v.task.get("target")
 
     def people(self) -> list[list]:
         kinds = {"pompiers": "pompier", "garde": "garde", "police": "policier", "base_avancee": "pompier"}

@@ -15,6 +15,8 @@ INDICATEURS = {
     "delai_alerte_min": ("Délai départ de feu → première alerte", "min", "bas", "Détection"),
     "delai_confirmation_min": ("Délai départ de feu → feu confirmé", "min", "bas", "Détection"),
     "feux_detectes_pct": ("Départs de feu détectés", "%", "haut", "Détection"),
+    "fausses_alertes": ("Fausses alertes confirmées (feu de camp, barbecue, braises)", "", "bas", "Détection"),
+    "decisions_pc": ("Décisions demandées au PC (moyens au sol)", "", "info", "Détection"),
     "surface_brulee_ha": ("Surface parcourue par le feu", "ha", "bas", "Lutte"),
     "feux_eteints_pct": ("Feux déclarés éteints", "%", "haut", "Lutte"),
     "feux_etablis_pct": ("Feux devenus établis", "%", "bas", "Lutte"),
@@ -28,6 +30,11 @@ INDICATEURS = {
     "retours_auto": ("Retours automatiques (batterie, vent, liaison)", "", "bas", "Flotte"),
     "pertes_liaison": ("Pertes de liaison radio", "", "bas", "Flotte"),
     "relais_deployes": ("Relais radio déployés", "", "info", "Flotte"),
+    "demandes_aide": ("Demandes d'aide entre drones", "", "info", "Entraide"),
+    "aides_acceptees": ("Aides acceptées", "", "info", "Entraide"),
+    "confirmations_soi_meme": ("Confirmations par le drone qui a vu le feu", "", "info", "Entraide"),
+    "delai_aide_s": ("Délai demande → acceptation", "s", "bas", "Entraide"),
+    "alertes_relayees": ("Alertes passées de voisin en voisin", "", "info", "Entraide"),
     "base_avancee_deploiements": ("Déploiements de la base avancée", "", "info", "Flotte"),
     "victimes": ("Victimes", "", "bas", "Secours"),
     "delai_admission_min": ("Délai blessure → admission à l'hôpital", "min", "bas", "Secours"),
@@ -45,11 +52,13 @@ class Bilan:
         self.incidents: dict[str, dict] = {}
         self.counts = {k: 0 for k in ("retours_auto", "pertes_liaison", "relais_deployes", "base_avancee_deploiements",
                                       "boules", "boules_ok", "braconniers", "braconniers_reperes", "braconniers_interpelles",
-                                      "personnes_evacuees")}
+                                      "personnes_evacuees", "fausses_alertes", "decisions_pc")}
 
     def on_event(self, name: str, data: dict, t: float) -> None:
         c = self.counts
         pos = data.get("position") if isinstance(data, dict) else None
+        if name == "fire_detected" and pos:
+            c["fausses_alertes"] += not self.sim.fire_near(pos[0], pos[-1], 300.0)
         if name == "fire_started" and pos:
             self.ignitions.append({"t": t, "x": pos[0], "z": pos[-1], "alerte": None, "confirme": None, "incident": None,
                                    "source": data.get("source")})
@@ -68,6 +77,8 @@ class Bilan:
             self.incidents.setdefault(data["incident"], {}).setdefault("attaque_sol", t)
         elif name in ("battery_low", "flight_restricted", "link_failsafe"):
             c["retours_auto"] += 1
+        elif name == "ground_decision_requested":
+            c["decisions_pc"] += 1
         elif name == "link_lost":
             c["pertes_liaison"] += 1
         elif name == "relay_deployed":
@@ -110,6 +121,7 @@ class Bilan:
             return [(self.incidents[ig["incident"]][key] - ig["t"]) / 60 for ig in igs
                     if ig["incident"] and key in self.incidents.get(ig["incident"], {})]
         drones = sim.fleet.drones
+        mesh = sim.fleet.mesh.stats
         cas = sim.civil.casualties
         adm = [(cc["t_done"] - cc["t_injured"]) / 60 for cc in cas if cc["status"] == "admis" and "t_done" in cc]
         poach = sum(1 for _ in range(self.sim.civil._next_id["BRA"] - 1))
@@ -118,6 +130,8 @@ class Bilan:
             "delai_alerte_min": med(alert),
             "delai_confirmation_min": med(conf),
             "feux_detectes_pct": round(100 * len(alert) / len(igs), 1) if igs else None,
+            "fausses_alertes": c["fausses_alertes"],
+            "decisions_pc": c["decisions_pc"],
             "surface_brulee_ha": sim.fire.stats()["burnt_area_ha"],
             "feux_eteints_pct": round(100 * sum("fire_extinguished" in i for i in incs) / len(igs), 1) if igs else None,
             "feux_etablis_pct": round(100 * sum("fire_established" in i for i in incs) / len(igs), 1) if igs else None,
@@ -131,6 +145,11 @@ class Bilan:
             "retours_auto": c["retours_auto"],
             "pertes_liaison": c["pertes_liaison"],
             "relais_deployes": c["relais_deployes"],
+            "demandes_aide": mesh["demandes"],
+            "aides_acceptees": mesh["acceptees"],
+            "confirmations_soi_meme": mesh["soi_meme"],
+            "delai_aide_s": med(mesh["delais"]),
+            "alertes_relayees": mesh["alertes_relayees"],
             "base_avancee_deploiements": c["base_avancee_deploiements"],
             "victimes": len(cas),
             "delai_admission_min": med(adm),

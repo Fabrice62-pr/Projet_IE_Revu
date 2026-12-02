@@ -1,7 +1,7 @@
 """Analyses d'images (lot E) côté serveur.
 
-Chaque image reçue de Godot porte, dans son en-tête :
-    "det"   : détections du détecteur (simulé au lot E1, YOLO au lot E2 : "source")
+Chaque image reçue de la simulation (Python ou Godot) porte, dans son en-tête :
+    "det"   : détections du détecteur (seuil thermique ou détecteur simulé ; YOLO : "source")
     "truth" : vérité terrain (boîtes exactes des objets visibles) = annotations
 Boîtes normalisées [x0, y0, x1, y1] (0..1, origine en haut à gauche).
 
@@ -46,7 +46,8 @@ class VisionStore:
     def message(head: dict, run_id) -> dict:
         return {"type": "vision", "run_id": run_id, "drone": head.get("drone"), "t": head.get("t"),
                 "w": head.get("w"), "h": head.get("h"), "mode": head.get("mode"), "focus": head.get("focus"),
-                "source": head.get("source", "simulee"), "det": head.get("det") or [], "truth": head.get("truth") or []}
+                "source": head.get("source", "simulee"), "det": head.get("det") or [], "truth": head.get("truth") or [],
+                "cam": head.get("cam")}                 # pose de la caméra : boîtes reportées sur la vue FPV
 
     # ------------------------------------------------------------------ archivage automatique
 
@@ -72,7 +73,7 @@ class VisionStore:
         (d / "images").mkdir(parents=True, exist_ok=True)
         (d / "labels").mkdir(parents=True, exist_ok=True)
         (d / "data.yaml").write_text(
-            "# Jeu de données synthétique généré par la simulation Godot (vérité terrain)\n"
+            "# Jeu de données synthétique généré par la simulation (vérité terrain)\n"
             f"path: {d.as_posix()}\ntrain: images\nval: images\n"
             f"names:\n" + "".join(f"  {i}: {c}\n" for i, c in enumerate(CLASSES)), encoding="utf-8")
         self.dataset_dir = d

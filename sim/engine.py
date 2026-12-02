@@ -12,9 +12,11 @@ import numpy as np
 from .fleet import Fleet
 from .civil import Civil
 from .ground import Ground
+from .judge import YoloJudge
 from .orchestrator import Orchestrator
 from .report import Bilan
 from .world.fire import BURNING, Fire
+from .world.hotspots import HotSources
 from .world.weather import PRECIP, Weather
 from .world.worldpack import ROOT, World
 
@@ -43,6 +45,8 @@ class Simulation:
         self.fire = Fire(self.world, cfg.get("fire", {}), np.random.default_rng([self.seed, 1]))
         self.orch = None
         self.fleet = Fleet(self)
+        self.hot = HotSources(self.world, cfg.get("sources_chaudes", {}), self.seed, self.fleet.base)   # feux de camp, barbecues
+        self.judge = YoloJudge(self)           # avis de YOLO, décision du PC pour les moyens au sol
         self.ground = Ground(self)
         self.civil = Civil(self)
         self.mavlink_exporter = None
@@ -113,7 +117,9 @@ class Simulation:
         self._run_scenario()
         self.weather.step(dt)
         spots = self.fire.step(dt, self.weather, self.speed)
+        self.hot.step(dt, self.t, self.weather.hour)
         self.fleet.step(dt, self.t)
+        self.judge.step(dt, self.t)
         self.ground.step(dt, self.t)
         self.ground.carried()
         self.civil.step(dt, self.t)
@@ -153,11 +159,14 @@ class Simulation:
         if kind in GROUND_ACTIONS:
             self.log(self.ground_command(a), "cmd")
             return
+        if kind == "ground_decision":
+            self.log(self.judge.decide(str(a.get("incident", "")), bool(a.get("deploy")), self.t), "cmd")
+            return
         if kind in CIVIL_ACTIONS:
             text, _ = self.civil.command(a, self.t)
             self.log(text, "cmd")
             return
-        if "drone" in a or kind in ("release", "set_camera"):
+        if "drone" in a or kind in ("release", "set_camera", "v2v_veto", "grid_zone", "zone_cancel"):
             msg = self.fleet.command(a, self.t)
             if msg:
                 if not a.get("_quiet"):                # consignes MAVLink en flux continu : sans journal
@@ -266,6 +275,12 @@ class Simulation:
             "scenario": self.cfg.get("scenario", ""), "scenario_path": "data/sim/config.json",
             "godot_version": ENGINE_NAME, "config": self.cfg, "rules_text": self.orch.text if self.orch else "",
         }
+
+    def fire_near(self, x: float, z: float, radius: float) -> bool:
+        """Vérité terrain : une cellule est-elle en feu à moins de radius ?"""
+        k = int(radius / self.world.cell) + 1
+        r, c = self.world.rc(x, z)
+        return bool((self.fire.state[max(r - k, 0):r + k + 1, max(c - k, 0):c + k + 1] == BURNING).any())
 
     def burning_positions(self, limit: int = 2000) -> np.ndarray:
         return np.argwhere(self.fire.state == BURNING)[:limit]

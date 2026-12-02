@@ -51,15 +51,15 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); c
 .panel { position: absolute; top: 58px; right: 12px; bottom: 34px; width: 290px; overflow-y: auto; background: var(--panel);
   border: 1px solid var(--line); border-radius: 8px; padding: 10px 10px 12px; z-index: 10; }
 h2 { margin: 2px 4px 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-#fleet { list-style: none; margin: 0; padding: 0; }
-#fleet li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 5px; cursor: pointer; }
-#fleet li:hover { background: var(--panel-2); }
-#fleet li.sel { background: rgba(68, 194, 216, .14); }
-#fleet .dot { width: 9px; height: 9px; border-radius: 50%; }
-#fleet .id { font: 600 12px var(--mono); }
-#fleet .st { display: block; color: var(--faint); font: 11px var(--sans); }
-#fleet .bat { font: 11px var(--mono); color: var(--muted); }
-#fleet .nolink .id { text-decoration: line-through; color: var(--warn); }
+:is(#fleet, #ground) { list-style: none; margin: 0; padding: 0; }
+:is(#fleet, #ground) li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 5px; cursor: pointer; }
+:is(#fleet, #ground) li:hover { background: var(--panel-2); }
+:is(#fleet, #ground) li.sel { background: rgba(68, 194, 216, .14); }
+:is(#fleet, #ground) .dot { width: 9px; height: 9px; border-radius: 50%; }
+:is(#fleet, #ground) .id { font: 600 12px var(--mono); }
+:is(#fleet, #ground) .st { display: block; color: var(--faint); font: 11px var(--sans); }
+:is(#fleet, #ground) .bat { font: 11px var(--mono); color: var(--muted); }
+:is(#fleet, #ground) .nolink .id { text-decoration: line-through; color: var(--warn); }
 
 .card { margin-top: 10px; padding: 10px; border-top: 1px solid var(--line); }
 .card h3 { margin: 0; font-size: 15px; }
@@ -115,6 +115,11 @@ body.pip-open .hint { display: none; }
 .dc-pane .dc-tag, .dc-pane .dc-bl, .dc-pane .dc-tr, .dc-pane .dc-cap { position: absolute; z-index: 2; color: #fff; text-shadow: var(--hud); pointer-events: none; }
 .dc-tag { left: 8px; top: 6px; display: flex; align-items: center; gap: 6px; font: 700 11px var(--mono); letter-spacing: .03em; padding: 2px 7px;
   background: rgba(0, 0, 0, .38); border-radius: 4px; text-shadow: none; }
+.dc-tag em { font-style: normal; }
+.dronecam .dc-ground, .dronecam.ground .dc-air, .dronecam.ground .dc-tr, .dronecam.ground .dc-cross { display: none; }
+.dronecam.ground .dc-ground { display: block; }
+#fleet { max-height: 44vh; overflow: auto; }
+#ground { max-height: 24vh; overflow: auto; }
 .dc-tag span { font-weight: 500; color: rgba(255, 255, 255, .75); }
 .rec { width: 7px; height: 7px; border-radius: 50%; background: #ef4040; animation: rec 1.2s steps(2) infinite; }
 @keyframes rec { 50% { opacity: .2; } }

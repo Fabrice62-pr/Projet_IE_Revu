@@ -1,12 +1,13 @@
 @startuml diagramme_communication
 ' =====================================================================
 '  Diagramme de communication (UML)
-'  Scénario : une Sentinelle détecte un départ de feu, les règles engagent
-'  pompiers et Largueur, le poste de commandement suit et donne un ordre.
+'  Scénario : une Sentinelle qui quadrille sa zone voit de la fumée, les
+'  drones s'entraident (demandes LoRa), les règles engagent Largueurs et
+'  pompiers, l'opérateur suit et dessine une zone à quadriller.
 '  À coller dans : https://www.planttext.com  ou  https://www.plantuml.com/plantuml
 ' =====================================================================
 
-title Diagramme de communication — Détection d'un feu et réponse de la flotte
+title Diagramme de communication — Détection d'un feu, entraide des drones et réponse de la flotte
 
 skinparam shadowing false
 skinparam defaultFontName Arial
@@ -30,12 +31,17 @@ actor "Opérateur" as OP
 rectangle "<u>:Simulation</u>\n(engine.py)" as SIM
 rectangle "<u>:Fleet</u>\n(fleet.py)" as FLT
 rectangle "<u>:Radio</u>\n(comms.py, LoRa)" as RAD
-rectangle "<u>cam : ThermalCamera</u>\n(MLX90640 simulée)" as CAM
+rectangle "<u>:Patrols</u>\n(patrol.py, quadrillage)" as PAT
+rectangle "<u>:Mesh</u>\n(v2v.py, entraide)" as MSH
+rectangle "<u>capteurs</u>\n(sensors.py : SmokeCamera,\nThermalCamera MLX90640)" as CAM
 rectangle "<u>:Orchestrator</u>\n(orchestrator.py)" as ORC
 rectangle "<u>:Ground</u>\n(ground.py)" as GND
 rectangle "<u>FPT-1 : Vehicle</u>\n(fourgon pompe-tonne)" as FPT
-rectangle "<u>LAR-1 : Drone</u>\n(Largueur)" as LAR
-rectangle "<u>ECL-2 : Drone</u>\n(Éclaireur)" as ECL
+rectangle "<u>SEN-1 : Drone</u>\n(Sentinelle, zone Z1)" as SEN
+rectangle "<u>ECL-2 : Drone</u>\n(Éclaireur)" as ECL2
+rectangle "<u>LAR-1, LAR-2 : Drone</u>\n(Largueurs les plus proches)" as LAR12
+rectangle "<u>LAR-3 : Drone</u>\n(Largueur)" as LAR3
+rectangle "<u>ECL-3 : Drone</u>\n(Éclaireur)" as ECL3
 rectangle "<u>:Bridge</u>\n(bridge.py)" as BRG
 
 ' ---------------- Processus python -m server ----------------
@@ -45,45 +51,77 @@ database "<u>:Database</u>\n(SQLite)" as DB
 rectangle "<u>:Analyseur YOLO</u>\n(server.analyzer)" as ANA
 
 ' ---------------- Navigateur ----------------
-rectangle "<u>:Dashboard</u>\n(app.js / map.js)" as DSH
+rectangle "<u>:Dashboard</u>\n(app.js, map.js, dronecam.js)" as DSH
 
 ' ---------------- Messages numérotés ----------------
-SIM --> FLT : 1: step(dt)\n9.1: command(action)
-FLT --> RAD : 1.1: step(stations, nœuds)\n→ drones reliés
-FLT --> CAM : 1.2: render() + detect()\n→ point chaud
-FLT --> FLT : 1.3: _on_hotspot(det)\n→ incident confirmé
-FLT --> SIM : 1.4: emit("fire_detected")\n3: emit("incident_update")
+' 1 : patrouille quadrillée et détection de fumée
+SIM --> FLT : 1: step(dt)\n11.1: command(grid_zone)
+FLT --> RAD : 1.1: step(stations, nœuds)\n→ drones reliés au PC
+FLT --> PAT : 1.2: step(dt)\n→ mailles vérifiées\n11.2: operator_zone(polygone)
+PAT --> SEN : 1.2.1: assign(PATROL, zone Z1)\n11.4: _replan() si Z8 touche Z1
+FLT --> MSH : 1.3: step() balises, voisins\n2: on_detection(SEN-1, F1)\n5: on_detection(ECL-2, F1)
+FLT --> CAM : 1.4: SEN-1 : detect() → fumée\n4: ECL-2 : render() + detect()\n→ point chaud
+FLT --> FLT : 1.5: _on_smoke() → alerte F1\n4.1: _on_hotspot() → F1 confirmé
+FLT --> SIM : 1.6: emit("vision_smoke")\n3: emit("incident_update")\n4.2: emit("fire_detected")
 
-SIM --> ORC : 2: on_event("fire_detected")\n3.1: on_event("incident_update")
-ORC --> SIM : 2.1: ground_command(\ndispatch_firefighters)
-SIM --> GND : 2.2: dispatch_firefighters
-GND --> FPT : 2.3: plan_attack()\n+ drive(route OSM)
-ORC --> FLT : 3.2: select("available:largueur")\n+ drop_task()
-ORC --> LAR : 3.3: assign(DROP)\n→ largage de boule
+' 2 : entraide, le drone libre le plus rapide va confirmer
+MSH --> ECL2 : 2.1: demande D1 « confirmer F1 »\n(LoRa, 4 sauts au plus)
+ECL2 --> ECL2 : 2.2: libre, batterie suffisante\n→ assign(OBSERVE)
+ECL2 --> MSH : 2.3: accepte
+MSH --> SIM : 2.4: emit("help_accepted", D1)\n5.4: emit("help_accepted", D2)
 
-BRG --> SIM : 4: _drain()\n(événements, radio, journal)
-BRG --> SRV : 5: event / telemetry (JSON)\n+ image thermique (binaire)\n[WS /sim]
-SRV --> DB : 5.1: add_event()\n+ add_telemetry()\n8.2: add_command()
-SRV --> ANA : 5.2: image à analyser\n[WS /analyzer]
-ANA --> SRV : 5.3: result (boîtes YOLO)
-SRV --> DSH : 5.4: broadcast(event, telemetry, vision)\n8.4: ack\n[WS /dashboard]
+' 3 : les règles envoient les Largueurs les plus proches en reconnaissance
+SIM --> ORC : 3.1: on_event("incident_update")\n4.3: on_event("fire_detected")
+ORC --> FLT : 3.2: select("available:largueur",\nlargueurs_manquants)\n+ observe_task()
+ORC --> LAR12 : 3.3: assign(OBSERVE)\nreconnaissance
 
-DSH --> OP : 6: alerte + carte du feu\n+ fiches des drones
-OP --> DSH : 7: ordre « Observer » sur ECL-2
-DSH --> SRV : 8: {"type":"command", action}\n[WS /dashboard]
-SRV --> CMD : 8.1: validate(action)
-SRV --> BRG : 8.3: {"type":"command"}\n[WS /sim]
-BRG --> SIM : 9: command(action)
-FLT --> ECL : 9.2: assign(OBSERVE)
+' 4 : feu confirmé, départ des pompiers
+ORC --> SIM : 4.4: ground_command(\ndispatch_firefighters)
+SIM --> GND : 4.5: dispatch("pompiers")
+GND --> FPT : 4.6: plan_attack()\n+ drive(route OSM)
+
+' 5 et 6 : convergence des Largueurs
+MSH --> LAR3 : 5.1: demande D2 « attaquer F1 »\n(LoRa)
+LAR3 --> LAR3 : 5.2: libre, batterie, boules\n→ assign(DROP)
+LAR3 --> MSH : 5.3: accepte
+FLT --> LAR12 : 6: foyer confirmé\n→ assign(DROP)
+
+' 7 : remontée vers le poste de commandement
+BRG --> SIM : 7: _drain()\n(événements, radio, journal)
+BRG --> SRV : 7.1: event / telemetry JSON\n(drones, feu, zones, entraide)\n+ image thermique\n[WS /sim]
+SRV --> DB : 7.2: add_event()\n+ add_telemetry()\n10.2: add_command()
+SRV --> ANA : 7.3: image à analyser\n[WS /analyzer]
+ANA --> SRV : 7.4: result (boîtes YOLO)
+SRV --> DSH : 7.5: broadcast(event, telemetry, vision)\n10.4: ack\n[WS /dashboard]
+
+' 8 à 11 : l'opérateur dessine une zone à quadriller
+DSH --> OP : 8: alerte, carte du feu, zones\nquadrillées, vues FPV / TPV
+OP --> DSH : 9: dessine une zone\n(ECL-3, patrouille)
+DSH --> DSH : 9.1: aperçu des mailles\net de la trajectoire
+DSH --> SRV : 10: {"type":"command",\naction: grid_zone}\n[WS /dashboard]
+SRV --> CMD : 10.1: validate(action)
+SRV --> BRG : 10.3: {"type":"command"}\n[WS /sim]
+BRG --> SIM : 11: command(action)
+PAT --> ECL3 : 11.3: assign(PATROL, zone Z8)
+PAT --> SIM : 11.5: emit("zone_assigned")
 
 note as N1
   <b>Lecture</b> : les numéros donnent l'ordre des messages ;
   1.x = traitements déclenchés par le message 1.
-  Les règles (data/sim/rules.json) déclenchées ici :
-  • « Feu confirmé : départ immédiat des pompiers »  (2.x)
-  • « Feu confirmé et naissant : attaque par Largueurs »  (3.x)
+  <b>Entraide (2.x, 5.x)</b> : les drones décident entre eux, sans le PC. SEN-1 va confirmer
+  elle-même si elle est plus rapide que ses voisins. Refus ou silence (3 s, une répétition) :
+  demande au drone suivant ; liste épuisée : help_failed, le PC reprend la main.
+  Les règles comptent les demandes en cours, donc n'envoient pas de doublon.
+  <b>Nombre de Largueurs</b> : 2 sur une alerte et jusqu'à 2 cellules en feu, 4 au-delà,
+  6 sur un feu établi (freinage de la tête). Ici F1 a plus de 2 cellules : D2 demande du renfort.
+  <b>Veto du PC</b> : {"type":"v2v_veto","request":"D2"} suit le chemin 10 → 11.1, puis
+  Fleet → Mesh.veto() ; le drone qui aidait est libéré.
+  <b>Zone refusée</b> : hors de portée, plus de 400 mailles, drone indisponible (message radio).
+  <b>Règles déclenchées</b> (data/sim/rules.json) :
+  • « Alerte à portée des Largueurs : les plus proches convergent… »  (3.x)
+  • « Feu confirmé : départ immédiat des pompiers, guidés par les drones »  (4.x)
   En mode « décideur », le serveur interroge policy.py / n8n
-  à l'étape 5 et renvoie {"type":"action"} à la simulation.
+  à l'étape 7 et renvoie {"type":"action"} à la simulation.
 end note
 
 @enduml

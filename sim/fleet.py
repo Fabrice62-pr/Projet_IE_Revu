@@ -22,6 +22,8 @@ import math
 import numpy as np
 
 from .comms import Radio
+from .patrol import Patrols
+from .v2v import Mesh
 from .drones.drone import Drone, ground_speed
 from .drones.physics import Model, air_density
 from .drones.sensors import SmokeCamera, ThermalCamera, plumes_from_fire
@@ -71,13 +73,15 @@ class Fleet:
         self.posts = self._place_posts()
         self.by_id = {d.id: d for d in self.drones}
         self.radio = Radio(w, rcfg)
+        self.mesh = Mesh(self, cfg.get("entraide", {}))   # communication et entraide entre drones
         self.thermal = {d.id: ThermalCamera(d.m.sensors["thermique"]) for d in self.drones if "thermique" in d.m.sensors}
         self.smoke = {d.id: SmokeCamera(d.m.sensors["camera"]) for d in self.drones if "camera" in d.m.sensors}
         self.known = sim.fire.base.copy()            # état du feu connu du PC
         self.known_t = np.full(self.known.shape, -1.0, np.float32)   # instant où la cellule a été vue en feu
         self.incidents: list[dict] = []
         self._sensor_acc = 0.0
-        self.plans = self._patrol_plans()
+        self.plans = self._patrol_plans() if self.fcfg.get("patrouille", "quadrillage") != "quadrillage" else []
+        self.patrols = Patrols(self, cfg.get("quadrillage", {}))   # zones de patrouille quadrillées
         self.focus: list[str] = []                   # drones regardés dans les dashboards (vidéo)
         self._relay_cache: dict[str, tuple] = {}
         # code embarqué (onboard/) alimenté par les images simulées : {drone: (adresse, remplace la détection)}
@@ -161,7 +165,8 @@ class Fleet:
 
     # ------------------------------------------------------------- plans de patrouille
     def _patrol_plans(self) -> list[list[tuple[float, float]]]:
-        """Circuits des Sentinelles : « risque » (par défaut) ou « secteurs » (ancien plan, éventail autour de la base)."""
+        """Circuits des Sentinelles quand le quadrillage (sim/patrol.py, par défaut) est remplacé par un circuit fixe :
+        « risque » ou « secteurs » (ancien plan, éventail autour de la base)."""
         if self.fcfg.get("patrouille", "risque") == "risque":
             plans = self._patrol_plans_risk()
             if plans:
@@ -294,6 +299,8 @@ class Fleet:
                         for kind, det, _td in d.pending:
                             (self._on_hotspot if kind == "chaud" else self._on_smoke)(d, det, t)
                         d.pending = []
+        self.patrols.step(dt, t)
+        self.mesh.step(dt, t, stations)
         self._sensor_acc += dt
         period = max(2.0, 0.25 * speed)
         if self._sensor_acc >= period:
@@ -305,6 +312,8 @@ class Fleet:
     def _sensors(self, dt: float, t: float) -> None:
         w, fire, weather, rng = self.world, self.sim.fire, self.sim.weather, self.sim.nrng
         plumes = plumes_from_fire(w, fire, weather) if fire.burning_count else []
+        hot = self._hot()
+        judge = getattr(self.sim, "judge", None)
         for d in self.drones:
             if not d.flying or d.state == "STARTING" or d.agl() < 15:
                 continue
@@ -312,8 +321,15 @@ class Fleet:
             cam = self.thermal.get(d.id)
             if cam is not None:
                 pitch = d.cam_pitch if d.cam_pitch is not None else (d.task or {}).get("pitch")
-                img, ground, _ = cam.render(w, fire.state, weather, pos, d.camera_yaw(), pitch, rng)
+                img, ground, _ = cam.render(w, fire.state, weather, pos, d.camera_yaw(), pitch, rng,
+                                            hot.array if hot else None, fire if hot else None)
                 d.frame, d.frame_t = img, t
+                d.frame_info = {"det": cam.boxes(img), "truth": cam.truth(w, fire.state, ground) if fire.burning_count else [],
+                                "cam": {"x": round(d.x, 1), "y": round(d.y, 1), "z": round(d.z, 1), "yaw": round(d.camera_yaw(), 1),
+                                        "pitch": round(float(cam.pitch if pitch is None else pitch), 1),
+                                        "fov": [round(math.degrees(cam.fov_x), 1), round(math.degrees(cam.fov_y), 1)]}}
+                if judge is not None:
+                    judge.record(d, cam, ground, t)
                 if d.connected:                       # ce que la caméra voit remonte au PC
                     xs, zs, ok = ground
                     near = ok & (np.hypot(xs - d.x, zs - d.z) < 1500)
@@ -336,11 +352,39 @@ class Fleet:
                     self._report(d, "fumee", det, t)
 
     def _report(self, d: Drone, kind: str, det: dict, t: float) -> None:
-        """Alerte transmise au PC si la liaison radio existe, sinon gardée en mémoire à bord."""
-        if d.connected:
+        """Alerte transmise au PC si la liaison radio existe ou si des voisins peuvent la relayer (sim/v2v.py),
+        sinon gardée en mémoire à bord. Le drone demande ensuite l'aide dont il a besoin aux autres drones."""
+        if kind == "chaud" and self._already_checked(d, det, t):
+            return
+        hop = not d.connected and self.mesh.on and self.mesh.route(d.id, "PC") is not None
+        if d.connected or hop:
+            if hop:
+                self.mesh.relayed_alert(d, t)
+                d.pending = [p for p in d.pending if p[0] != kind]
             (self._on_hotspot if kind == "chaud" else self._on_smoke)(d, det, t)
+            self.mesh.on_detection(d, kind, det, t, True)
         else:
+            self.mesh.on_detection(d, kind, det, t, False)
             d.pending = [p for p in d.pending if p[0] != kind] + [(kind, det, t)]   # la plus récente par type
+
+    def _hot(self):
+        """Sources chaudes simulées (feux de camp, barbecues, braises), si elles sont activées."""
+        hot = getattr(self.sim, "hot", None)
+        return hot if hot is not None and hot.on else None
+
+    def _already_checked(self, d: Drone, det: dict, t: float, radius: float = 150.0, memory_s: float = 1800.0) -> bool:
+        """Point chaud déjà vérifié depuis moins de 30 min (incident clos, braises ou feu de camp) et où aucune cellule
+        en feu n'est connue : pas de nouvelle alerte."""
+        if self._hot() is None or self._known_burning({"x": det["x"], "z": det["z"]}, 120.0):
+            return False
+        if self._find(det["x"], det["z"], 600) is not None or (d.task or {}).get("incident") and \
+                (self.incident(d.task["incident"]) or {"status": "leve"})["status"] not in CLOSED:
+            return False
+        for i in self.incidents:
+            if i["status"] in ("eteint", "leve") and t - i.get("t_end", -1e9) < memory_s and \
+                    math.hypot(i["x"] - det["x"], i["z"] - det["z"]) <= radius + det["precision_m"]:
+                return True
+        return False
 
     def _find(self, x: float, z: float, radius: float, prec: float = 0.0) -> dict | None:
         """Incident actif compatible avec une détection (distance ≤ rayon, ou ≤ somme des imprécisions)."""
@@ -394,6 +438,9 @@ class Fleet:
             inc = mine
         else:
             inc = self._find(det["x"], det["z"], 600)
+            if inc is None:     # foyer voisin d'un feu confirmé (rayon de fusion) : même feu, pas une rafale d'alertes
+                inc = next((i for i in self.incidents if i["confirmed"] and i["status"] not in CLOSED
+                            and math.hypot(i["x"] - det["x"], i["z"] - det["z"]) <= 1500.0), None)
         y = round(self.world.height_at(det["x"], det["z"]), 1)
         pos = [round(det["x"], 1), y, round(det["z"], 1)]
         if inc is None:
@@ -407,13 +454,15 @@ class Fleet:
             inc["x"], inc["z"], inc["precision"] = det["x"], det["z"], det["precision_m"]
             inc["status"] = "confirme"
             inc["t_confirm"] = t
+            judge = getattr(self.sim, "judge", None)       # YOLO connecté : le PC décide des moyens au sol (sim/judge.py)
+            inc["sol"] = "yolo" if judge is not None and judge.active else "auto"
             cells = self._known_burning(inc)
             self._say(d.id, f"feu {inc['id']} CONFIRMÉ en thermique ({det['temp_c']:.0f} °C{', capteur saturé' if det['temp_c'] >= 299 else ''}) — "
                             f"{self._latlon(det['x'], det['z'])} ± {det['precision_m']:.0f} m, {cells} cellule(s) en feu.", "haute")
             self.sim.emit("fire_detected", {"drone": d.id, "role": d.m.role, "incident": inc["id"], "position": pos,
                                             "latlon": self._latlon(det["x"], det["z"]), "temp_c": det["temp_c"],
                                             "distance_base_km": round(math.hypot(det["x"] - self.base[0], det["z"] - self.base[1]) / 1000, 1),
-                                            "precision_m": det["precision_m"], "cells": cells, "delay_s": round(t - inc["t"], 1)})
+                                            "precision_m": det["precision_m"], "cells": cells, "sol": inc["sol"], "delay_s": round(t - inc["t"], 1)})
         elif inc["confirmed"] and det["precision_m"] < inc["precision"] * 1.5:
             inc["x"] = 0.8 * inc["x"] + 0.2 * det["x"]
             inc["z"] = 0.8 * inc["z"] + 0.2 * det["z"]
@@ -428,13 +477,13 @@ class Fleet:
                    "source": uid, "kind": "sol", "confirmed": False, "observer": None, "droppers": [], "relay": None,
                    "on_scene_t": None, "clear_since": None, "w": 0.0, "wx": 0.0, "wz": 0.0}
             self.incidents.append(inc)
-        inc.update(confirmed=True, status="confirme", t_confirm=t, x=x, z=z, precision=30.0)
+        inc.update(confirmed=True, status="confirme", t_confirm=t, x=x, z=z, precision=30.0, sol="auto")   # vu par une équipe
         cells = self._known_burning(inc)
         self.sim.radio(uid, "PC", "gardes" if service == "garde" else "pompiers",
                        f"feu {inc['id']} vu au sol : {self._latlon(x, z)}, {cells} cellule(s) en feu.", "haute")
         self.sim.emit("fire_detected", {"drone": uid, "role": service, "incident": inc["id"],
                                         "position": [round(x, 1), round(self.world.height_at(x, z), 1), round(z, 1)],
-                                        "latlon": self._latlon(x, z), "temp_c": None, "precision_m": 30.0, "cells": cells,
+                                        "latlon": self._latlon(x, z), "temp_c": None, "precision_m": 30.0, "cells": cells, "sol": "auto",
                                         "delay_s": 0.0, "distance_base_km": round(math.hypot(x - self.base[0], z - self.base[1]) / 1000, 1)})
 
     def _known_burning(self, inc: dict, radius: float = 500.0) -> int:
@@ -593,7 +642,7 @@ class Fleet:
                 changed |= st != inc["status"]
                 inc["status"] = st
             # Largueur parti en reconnaissance sur une alerte non confirmée : il attaque dès que le foyer est confirmé
-            if inc["status"] != "etabli":
+            if inc["status"] != "etabli" or self.braking:
                 for d in obs:
                     if d.m.role == "largueur" and d.payload > 0 and (d.task or {}).get("type") == "observe":
                         d.assign(self.drop_task(inc, d), t)
@@ -630,24 +679,47 @@ class Fleet:
             inc["last_update"] = t
             self.sim.emit("incident_update", self.incident_event(inc, t))
 
+    @property
+    def braking(self) -> bool:
+        """Feu établi : les Largueurs continuent d'attaquer la tête du feu pour le ralentir (sinon : rappel)."""
+        return bool(self.ocfg.get("freinage", True))
+
+    def droppers_wanted(self, inc: dict) -> int:
+        """Largueurs à faire converger selon la taille connue du feu (les plus proches capables d'y aller)."""
+        o = self.ocfg
+        cells = inc.get("cells", 0)
+        if not inc["confirmed"]:
+            return int(o.get("largueurs_alerte", 2))            # départ réflexe, confirmation sur place
+        if inc["status"] == "etabli":
+            return int(o.get("largueurs_feu_etabli", 6)) if self.braking else 0
+        if cells == 0:
+            return 0
+        full = int(o.get("largueurs_par_feu", 4))
+        return min(full, 2) if cells <= 2 else full
+
     def incident_event(self, inc: dict, t: float) -> dict:
         assigned = self.assigned(inc)
+        engaged = sum(1 for d in assigned if d.m.role == "largueur" and (d.task or {}).get("type") in ("observe", "drop"))
+        wanted = self.droppers_wanted(inc)
         unlinked = [d.id for d in assigned if not d.connected and d.lost_since is not None and t - d.lost_since > 8]
         return {
             "incident": inc["id"], "status": inc["status"], "confirmed": inc["confirmed"], "cells": inc.get("cells", 0),
+            "sol": inc.get("sol", "auto"),
             "area_ha": round(inc.get("cells", 0) * self.world.cell ** 2 / 10000, 2),
             "position": [round(inc["x"], 1), round(self.world.height_at(inc["x"], inc["z"]), 1), round(inc["z"], 1)],
             "latlon": self._latlon(inc["x"], inc["z"]), "precision_m": inc["precision"],
             "distance_km": round(math.hypot(inc["x"] - self.base[0], inc["z"] - self.base[1]) / 1000, 1),
             "age_s": round(t - inc["t"]), "source": inc["source"],
-            "observers": sum(1 for d in self.assigned(inc, "observe") if d.m.role != "largueur"),
-            "droppers": len(self.assigned(inc, "drop")),
-            "relays": len(self.assigned(inc, "relay")), "unlinked": len(unlinked),
+            # demandes d'aide en cours entre drones comptées comme engagées : les règles n'envoient pas de doublon
+            "observers": sum(1 for d in self.assigned(inc, "observe") if d.m.role != "largueur") + self.mesh.pending(inc, "confirmer"),
+            "droppers": len(self.assigned(inc, "drop")) + self.mesh.pending(inc, "attaquer"),
+            "relays": len(self.assigned(inc, "relay")) + self.mesh.pending(inc, "relayer"), "unlinked": len(unlinked),
             "unlinked_drone": unlinked[0] if unlinked else None,
-            "largueurs_engages": sum(1 for d in assigned if d.m.role == "largueur"),
-            # Largueurs disponibles capables d'aller sur ce feu (2 min 30 sur zone) et de revenir à leur base
+            "largueurs_engages": engaged, "largueurs_voulus": wanted, "freinage": self.braking,
+            "largueurs_manquants": max(0, wanted - engaged - self.mesh.pending(inc, "attaquer")),
+            # Largueurs disponibles capables d'aller sur ce feu (1 min 30 sur zone) et de revenir à leur base
             "largueurs_a_portee": sum(1 for d in self.drones if d.m.role == "largueur" and d.available
-                                      and self.can_reach(d, inc["x"], inc["z"], 150.0)),
+                                      and self.can_reach(d, inc["x"], inc["z"], 90.0)),
         }
 
     def _close(self, inc: dict, t: float, status: str, event: str) -> None:
@@ -683,13 +755,15 @@ class Fleet:
 
     def _drop_cell(self, inc: dict, d: Drone, radius: float = 400.0):
         """Visée tactique : la cellule en feu vue le plus récemment (la plus jeune, où une boule a le plus de chances
-        d'éteindre) ; à égalité, la plus avancée sous le vent (tête du feu). Évite les cellules déjà visées par un
-        autre Largueur du même incident. « flotte.visee_largueurs » = "proche" : ancienne visée (cellule la plus proche)."""
+        d'éteindre) ; à égalité, la plus avancée sous le vent (tête du feu). Feu établi (freinage) : parmi les cellules
+        vues depuis moins de 4 min, la plus avancée sous le vent, pour ralentir le front. Évite les cellules déjà visées
+        par un autre Largueur du même incident. « flotte.visee_largueurs » = "proche" : ancienne visée (la plus proche)."""
         if self.fcfg.get("visee_largueurs", "jeune") == "proche":
             return None
         w = self.world
+        head = inc["status"] == "etabli"
         r0, c0 = w.rc(inc["x"], inc["z"])
-        k = int(radius / w.cell)
+        k = int((2.0 * radius if head else radius) / w.cell)
         ra, ca = max(r0 - k, 0), max(c0 - k, 0)
         rc = np.argwhere(self.known[ra:r0 + k + 1, ca:c0 + k + 1] == BURNING)
         if not len(rc):
@@ -701,6 +775,9 @@ class Fleet:
         wn = math.hypot(wx, wz) or 1.0
         down = ((xs - xs.mean()) * wx + (zs - zs.mean()) * wz) / wn
         score = self.known_t[rr, cc] * 10.0 + down / 1000.0
+        if head:
+            young = self.sim.t - self.known_t[rr, cc] < 240.0
+            score = np.where(young, 1e6 + down, score)
         for i in np.argsort(-score):
             p = (float(xs[i]), float(zs[i]))
             if p not in taken:
@@ -793,8 +870,15 @@ class Fleet:
                     best, best_score = (float(gx), float(gz), landed), score
         return best
 
+    def patrol_task(self, d: Drone, center=None, radius: float = 1000.0) -> dict | None:
+        """Tâche de patrouille : quadrillage (sim/patrol.py), ou circuit (centre imposé par une règle, ancien plan).
+        None : batterie trop basse pour une nouvelle zone."""
+        if self.patrols.on and center is None:
+            return self.patrols.patrol_task(d)
+        return {"type": "patrol", "points": self.patrol_points(d, center, radius), "agl": d.m.mission_agl}
+
     def patrol_points(self, d: Drone, center=None, radius: float = 1000.0) -> list[tuple[float, float]]:
-        if d.m.role == "sentinelle" and center is None:
+        if d.m.role == "sentinelle" and center is None and self.plans:
             k = [s.id for s in self.drones if s.m.role == "sentinelle"].index(d.id)
             return self.plans[k % len(self.plans)]
         cx, cz = center if center is not None else ((d.x, d.z) if d.flying else self.base)
@@ -802,21 +886,30 @@ class Fleet:
 
     def release_drone(self, d: Drone, t: float) -> None:
         """Fin de mission : une Sentinelle reprend sa patrouille, les autres rentrent."""
-        if d.m.role == "sentinelle" and d.flying:
-            d.assign({"type": "patrol", "points": self.patrol_points(d), "agl": d.m.mission_agl}, t)
-        else:
-            d.assign({"type": "return"}, t)
+        task = self.patrol_task(d) if d.m.role == "sentinelle" and d.flying else None
+        d.assign(task or {"type": "return"}, t)
 
     # ------------------------------------------------------------- ordres de l'opérateur
     def command(self, a: dict, t: float) -> str | None:
         """Ordre visant un drone. Retourne un texte de journal, ou None si l'ordre ne concerne pas la flotte."""
         kind = a.get("type")
+        if kind == "v2v_veto":                        # le PC annule une aide décidée entre drones
+            return self.mesh.veto(str(a.get("request", "")), t)
+        if kind == "grid_zone":                       # zone dessinée par l'opérateur : patrouille ou intervention
+            return self.patrols.operator_zone(a, t)
+        if kind == "zone_cancel":
+            return self.patrols.cancel_zone(str(a.get("zone", "")), t)
         if kind == "release":
             targets = self.drones if a.get("drone") == "all" else [self.by_id.get(a.get("drone", ""))]
             for d in targets:
                 if d is not None and d.manual:
                     d.manual = False
-                    if d.flying and d.m.role != "sentinelle":
+                    z = self.patrols.held(d)
+                    if z is not None and z.kind == "manuel":   # zone dessinée : abandonnée, la patrouille normale reprend
+                        self.patrols.cancel(d, t)
+                        if d.flying:
+                            self.release_drone(d, t)
+                    elif d.flying and d.m.role != "sentinelle":
                         d.assign({"type": "return"}, t)
             return "Drone(s) rendu(s) à l'orchestrateur"
         if kind == "patrol" and a.get("drone") == "all":
@@ -826,8 +919,11 @@ class Fleet:
             for d in self.drones:
                 if d.flying or d.state == "TRANSPORT" or getattr(d, "external", None) is not None:
                     continue
+                task = self.patrol_task(d)
+                if task is None:
+                    continue
                 d.manual = True
-                d.assign({"type": "patrol", "points": self.patrol_points(d)}, t)
+                d.assign(task, t)
                 n += 1
             return f"Ordre de l'opérateur : {n} drone(s) décollent en patrouille" if n else "Tous les drones sont déjà en vol"
         d = self.by_id.get(a.get("drone", ""))
@@ -840,6 +936,15 @@ class Fleet:
             if a.get("mode") == "visible":
                 return f"{d.id} : caméra visible non simulée (pas de rendu 3D) — image thermique MLX90640 affichée"
             return f"{d.id} : caméra {a.get('pitch', '')} {a.get('mode', '')}".strip()
+        if kind == "patrol":
+            task = self.patrol_task(d)
+            if task is None:
+                return f"{d.id} : batterie trop basse pour une nouvelle zone de patrouille"
+            d.manual = True
+            d.assign(task, t)
+            return f"Ordre de l'opérateur : {d.id} → patrouille" + (f" (zone {task['zone']})" if task.get("zone") else "")
+        if kind in ("goto", "orbit", "observe", "fight", "refill", "return_base", "hold", "track"):
+            self.patrols.cancel(d, t)
         d.manual = True
         if kind == "goto":
             d.assign({"type": "goto", "target": tgt, "agl": a.get("altitude")}, t)
@@ -855,8 +960,6 @@ class Fleet:
             d.assign({"type": "return"}, t)
         elif kind == "hold":
             d.assign({"type": "hold", "target": (d.x, d.z)}, t)
-        elif kind == "patrol":
-            d.assign({"type": "patrol", "points": self.patrol_points(d)}, t)
         elif kind == "track":
             civil = self.sim.civil
             van = next((v for v in civil.vehicles if v.service == "braconniers" and getattr(v, "group", None) == a.get("group")), None)
@@ -886,8 +989,16 @@ class Fleet:
                 "battery": round(d.battery_pct, 1), "alt": round(y - self.world.height_at(x, z), 1),
                 "manual": d.manual, "known": True, "link": d.connected, "rssi": self.radio.rssi.get(d.id),
                 "endurance_min": round(d.endurance_s(rho) / 60, 1), "power_w": round(d.power_w),
-                "mission": (d.task or {}).get("incident") or (d.task or {}).get("type") or "",
+                "mission": (d.task or {}).get("incident") or (d.task or {}).get("zone") or (d.task or {}).get("type") or "",
+                # visée réelle de la caméra (cap : 0 = Est, sens horaire ; inclinaison : négative vers le bas)
+                "cam_yaw": round(d.camera_yaw(), 1), "cam_pitch": self._cam_pitch(d),
             }
+            look = (d.task or {}).get("target") if (d.task or {}).get("type") in ("observe", "orbit", "drop") else None
+            if look and d.flying:
+                u["look"] = [round(look[0], 1), round(look[1], 1)]
+            if self.mesh.on and self.mesh.airborne(d) and self.mesh.linked(d.id):
+                u["neighbors"] = self.mesh.neighbors(d, self.sim.t)
+                u["help"] = (d.task or {}).get("v2v")
             if d.m.payload:
                 u["water"], u["max_water"], u["payload_label"] = d.payload, d.m.payload_count, "Boules"
             if d.failsafe:
@@ -898,16 +1009,23 @@ class Fleet:
                 if d.task.get("target"):
                     u["goal"] = [round(d.task["target"][0], 1), round(d.task["target"][1], 1)]
                 elif d.task.get("points"):
-                    p = d.task["points"][d.wp % len(d.task["points"])]
+                    n = len(d.task["points"])
+                    p = d.task["points"][min(d.wp, n - 1) if d.task.get("zone") else d.wp % n]
                     u["goal"] = [round(p[0], 1), round(p[1], 1)]
                 elif d.state == "RETURN_BASE":
                     u["goal"] = [round(d.home[0], 1), round(d.home[1], 1)]
             out.append(u)
         return out
 
+    def _cam_pitch(self, d: Drone) -> float:
+        p = d.cam_pitch if d.cam_pitch is not None else (d.task or {}).get("pitch")
+        cam = self.thermal.get(d.id)
+        return round(float(p if p is not None else cam.pitch if cam is not None else -30.0), 1)
+
     def radio_state(self) -> dict:
         return {"station": [round(self.station[0], 1), round(self.station[2], 1)],
-                "links": [[a, b, round(q, 2)] for a, b, q in self.radio.links]}
+                "links": [[a, b, round(q, 2)] for a, b, q in self.radio.links],
+                "mesh": self.mesh.state(self.sim.t)}
 
     def counts(self) -> dict:
         av = [d for d in self.drones if d.available]
@@ -924,5 +1042,6 @@ class Fleet:
         for i in self.incidents:
             out.append({"id": i["id"], "status": i["status"], "x": round(i["x"], 1), "z": round(i["z"], 1),
                         "precision": i["precision"], "confirmed": i["confirmed"], "cells": i.get("cells", 0),
-                        "observer": i["observer"], "droppers": list(i["droppers"]), "relay": i["relay"]})
+                        "observer": i["observer"], "droppers": list(i["droppers"]), "relay": i["relay"],
+                        **(self.sim.judge.state(i) if i["status"] not in CLOSED else {})})
         return out

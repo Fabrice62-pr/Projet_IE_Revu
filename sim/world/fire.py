@@ -45,6 +45,7 @@ class Fire:
         self.base = self.state.copy()
         self.burn_left = np.zeros(self.state.shape, np.float32)
         self.ignite_t = np.full(self.state.shape, -1.0, np.float32)   # instant d'inflammation (âge du foyer)
+        self.burnt_t = np.full(self.state.shape, -1.0, np.float32)    # fin de combustion (âge des braises)
         self.wet_until = np.zeros(self.state.shape, np.float32)       # mouillé par les lances : ininflammable
         self.t = 0.0
 
@@ -166,6 +167,7 @@ class Fire:
         BL[B] -= dt
         ended = B & (BL <= 0)
         S[ended] = BURNT
+        self.burnt_t[r0:r1, c0:c1][ended] = self.t
         ign = (S == FUEL) & (self.rng.random(S.shape, dtype=np.float32) > survive) & (self.wet_until[r0:r1, c0:c1] <= self.t)
         n_ign = int(ign.sum())
         if n_ign:
@@ -216,6 +218,7 @@ class Fire:
         p = float(efficiency.get(str(int(self.fuel[r, c])), 0.4)) * youth
         if rng.random() < p:
             self.state[r, c] = BURNT
+            self.burnt_t[r, c] = self.t
             self.burn_left[r, c] = 0.0
             self.burning_count -= 1
             self.burnt_count += 1
@@ -227,6 +230,7 @@ class Fire:
         if not self.world.inside(r, c) or self.state[r, c] != BURNING:
             return False
         self.state[r, c] = BURNT
+        self.burnt_t[r, c] = self.t
         self.burn_left[r, c] = 0.0
         self.burning_count -= 1
         self.burnt_count += 1

@@ -51,7 +51,7 @@
     "largueurs_par_poste": 1,
     "poste_recharge_s": 3600,
     "poste_cout_eur": 450,
-    "patrouille": "risque",
+    "patrouille": "quadrillage",
     "patrouille_rayon_km": 11,
     "patrouille_vue_km": 2.5,
     "patrouille_points": 4,
@@ -65,11 +65,38 @@
     "note": "LoRa SX1276 SF9/125 kHz. 14 dBm = limite ETSI en Europe ; réglementation marocaine (ANRT) à vérifier."
   },
 
+  "entraide": {
+    "actif": true,
+    "demandes": ["confirmer", "attaquer", "relayer", "remplacer"],
+    "balise_s": 10,
+    "balise_sol_s": 30,
+    "oubli_s": 60,
+    "delai_reponse_s": 3,
+    "latence_saut_s": 0.5,
+    "sauts_max": 4,
+    "perte_max": 0.10,
+    "nouvel_essai_s": 60,
+    "releve_avance_s": 240,
+    "facteur_etalement": 9,
+    "balise_octets": 30,
+    "message_octets": 24,
+    "note": "communication entre drones (sim/v2v.py) : balises de position, demandes d'aide au drone libre le plus proche, veto du PC ; « actif » : false = décisions du PC seul"
+  },
+  "quadrillage": {
+    "maille_aile_m": 500, "cote_aile": 6,
+    "maille_multirotor_m": 120, "maille_largueur_m": 60, "cote_multirotor": 5,
+    "revisite_s": 3600, "ecart_m": 4000, "reprise_s": 1500,
+    "note": "zones de patrouille quadrillées (sim/patrol.py) si « flotte.patrouille » = « quadrillage » (« risque » : anciens circuits) ; une zone vérifiée est remplacée par une nouvelle, sans empiéter sur celle d'un autre drone"
+  },
   "orchestration": {
     "patrouille_auto": true,
     "danger_min_patrouille": 2,
     "largage_max_cellules": 8,
-    "largueurs_par_feu": 2,
+    "largueurs_alerte": 2,
+    "largueurs_par_feu": 4,
+    "largueurs_feu_etabli": 6,
+    "freinage": true,
+    "freinage_note": "feu établi : les Largueurs attaquent la tête du feu pour le ralentir ; false : ils sont rappelés (ancienne doctrine)",
     "levee_alerte_s": 300,
     "extinction_s": 90,
     "note": "orchestration minimale codée (sim/fleet.py) : remplacée par le moteur de règles en phase 3"
@@ -122,5 +149,27 @@
     "telemetry_hz": 1.0,
     "live_hz": 5.0,
     "retry_s": 5.0
+  },
+  "sources_chaudes": {
+    "actif": true,
+    "bivouacs_par_heure": 0.5,
+    "bivouacs_rayon_km": 8,
+    "note": "feux de camp, barbecues, bivouacs (sim/world/hotspots.py) et braises des cellules brûlées : points chauds qui ne sont pas un feu de forêt ; false = images d'avant"
+  },
+  "vision": {
+    "events_source": "simulee",
+    "archive_threshold": 0.6,
+    "archive_interval_s": 120,
+    "yolo": {
+      "actif": true,
+      "score_confirme": 0.6,
+      "images_confirme": 3,
+      "score_refuse": 0.3,
+      "images_refuse": 6,
+      "delai_s": 120,
+      "rappel_s": 120,
+      "note": "avis de YOLO par feu (sim/judge.py) : moyenne de sa confiance sur les images où le seuil voit le point chaud ; confirmé ou non, le PC décide des moyens au sol ; analyseur arrêté ou « actif » : false = règles automatiques"
+    },
+    "note": "boîtes de détection sur les images thermiques ; une image avec feu archivée au plus toutes les « archive_interval_s » secondes par drone ; le seuil déclenche les alertes et les drones ; YOLO (python -m server.analyzer) donne son avis au PC"
   }
 }

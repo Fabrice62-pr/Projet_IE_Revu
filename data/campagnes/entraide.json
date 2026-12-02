@@ -1,0 +1,16 @@
+{
+  "nom": "Entraide entre drones",
+  "description": "Les drones se demandent de l'aide directement (sim/v2v.py) ou le PC décide seul. Mêmes graines et scénario que les campagnes précédentes (un départ de feu à 10 min).",
+  "duree_min": 90,
+  "graines": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  "scenario": [ { "t": 600, "action": { "type": "ignite", "position": "random" } } ],
+  "commun": { "civils.braconniers.actifs": false },
+  "variantes": [
+    { "nom": "PC seul",
+      "description": "Entraide désactivée : seules les règles du PC engagent les drones",
+      "modifs": { "entraide.actif": false } },
+    { "nom": "Entraide",
+      "description": "Confirmer, attaquer, relayer, remplacer ; patrouilles et retours disponibles",
+      "modifs": { "entraide.actif": true } }
+  ]
+}

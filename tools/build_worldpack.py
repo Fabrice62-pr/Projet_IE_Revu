@@ -16,7 +16,8 @@ Sorties dans data/world/<zone>/ :
   grids.npz            dem (m), landcover (classes WorldCover), treecover (%), fuel (classes de combustible)
   places.json          lieux clés (OSM ou placés à la main), points d'eau, sites de visiteurs, localités
   osm/*.geojson        routes, eau, occupation du sol, bâtiments, points d'intérêt
-  render/*.png         relief ombré (fond), ombrage (calque), combustible (calque)
+  render/*.png         relief ombré (fond), ombrage, fortes pentes, combustible (calques)
+  render/*.geojson     courbes de niveau, sommets (tools/render_relief.py)
   render/dem.bin       altitudes int16 (m) pour la lecture au curseur dans le navigateur
   render/fuel.bin      combustible uint8
 """
@@ -26,10 +27,8 @@ import argparse
 import datetime as dt
 import json
 import math
-import struct
 import sys
 import time
-import zlib
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +39,8 @@ from rasterio.warp import Resampling, reproject
 from rasterio.windows import Window, from_bounds
 from shapely.geometry import LineString, Point, Polygon, box, mapping, shape
 from shapely.ops import linemerge, polygonize, unary_union
+
+import render_relief
 
 ROOT = Path(__file__).resolve().parent.parent
 USER_AGENT = "drone-sim-worldpack/0.1"
@@ -188,44 +189,6 @@ def fuel_from_cover(lc: np.ndarray, tc: np.ndarray) -> np.ndarray:
     hard = np.isin(lc, (50, 60, 70, 80)) & (tc < 50)
     f[hard] = 0
     return f
-
-
-def hillshade(dem: np.ndarray, g: dict, z: float = 1.6) -> np.ndarray:
-    """Ombrage multidirectionnel, valeurs 0..1 (lumière principale au nord-ouest)."""
-    gy, gx = np.gradient(dem.astype(np.float64), g["cellule_m"])
-    dzdx, dzdn = gx * z, -gy * z                     # ligne 0 au nord : d/dnord = -d/dligne
-    norm = np.sqrt(dzdx ** 2 + dzdn ** 2 + 1.0)
-    nx, ny, nz = -dzdx / norm, -dzdn / norm, 1.0 / norm
-    out = np.zeros_like(dem, np.float64)
-    for az, alt, w in ((315, 45, 0.6), (270, 50, 0.2), (360, 50, 0.2)):
-        a, h = math.radians(az), math.radians(alt)
-        lx, ly, lz = math.sin(a) * math.cos(h), math.cos(a) * math.cos(h), math.sin(h)
-        out += w * np.clip(nx * lx + ny * ly + nz * lz, 0, 1)
-    return out
-
-
-def hypsometric(dem: np.ndarray) -> np.ndarray:
-    """Teinte d'altitude sombre (adaptée au thème du poste de commandement)."""
-    lo, hi = np.percentile(dem, 1), np.percentile(dem, 99)
-    t = np.clip((dem - lo) / max(hi - lo, 1), 0, 1)[..., None]
-    stops = np.array([[38, 54, 44], [52, 62, 46], [74, 70, 54], [96, 90, 78]], np.float64)
-    pos = t * (len(stops) - 1)
-    i = np.clip(pos.astype(int), 0, len(stops) - 2)
-    f = pos - i
-    return stops[i[..., 0]] * (1 - f) + stops[i[..., 0] + 1] * f
-
-
-def write_png(path: Path, rgba: np.ndarray) -> None:
-    """PNG RGBA 8 bits sans dépendance externe."""
-    h, w, _ = rgba.shape
-    raw = b"".join(b"\x00" + rgba[y].tobytes() for y in range(h))
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-    path.write_bytes(png)
 
 
 # ======================================================================= OpenStreetMap
@@ -539,18 +502,12 @@ def main() -> None:
 
     print("Rendus")
     (out / "render").mkdir(exist_ok=True)
-    hs = hillshade(dem, g)
-    relief = hypsometric(dem) * (0.35 + 0.9 * hs[..., None])
-    alpha = np.full(dem.shape + (1,), 255.0)
-    write_png(out / "render" / "relief.png", np.clip(np.concatenate([relief, alpha], -1), 0, 255).astype(np.uint8))
-    shade = np.zeros(dem.shape + (4,), np.uint8)
-    shade[..., 3] = np.clip((1.0 - hs) * 200, 0, 200).astype(np.uint8)
-    write_png(out / "render" / "ombrage.png", shade)
+    relief_meta = render_relief.render(out, dem, g)          # relief, ombrage, pentes, courbes, sommets
     fuel_rgba = np.zeros(dem.shape + (4,), np.uint8)
     for code, (_, col) in FUEL.items():
         if col:
             fuel_rgba[fuel == code] = (*col, 255)
-    write_png(out / "render" / "combustible.png", fuel_rgba)
+    render_relief.write_png(out / "render" / "combustible.png", fuel_rgba)
     np.rint(dem).astype("<i2").tofile(out / "render" / "dem.bin")
     fuel.tofile(out / "render" / "fuel.bin")
 
@@ -566,11 +523,11 @@ def main() -> None:
                      "moyenne": round(float(dem.mean()), 1)},
         "combustible": {str(k): {"nom": FUEL[k][0], "couleur": FUEL[k][1], "part": round(float(counts[k]) / fuel.size, 4)}
                         for k in FUEL},
+        "relief": relief_meta,
         "couvert_arbore_moyen": round(float(treecover.mean()), 1),
         "fichiers": {"grilles": "grids.npz", "lieux": "places.json",
                      "osm": {k: f"osm/{k}.geojson" for k in layers},
-                     "rendus": {"relief": "render/relief.png", "ombrage": "render/ombrage.png",
-                                "combustible": "render/combustible.png", "dem": "render/dem.bin",
+                     "rendus": {**render_relief.FICHIERS, "combustible": "render/combustible.png", "dem": "render/dem.bin",
                                 "fuel": "render/fuel.bin"}},
         "sources": [
             {"nom": "Copernicus GLO-30 DEM", "licence": "Copernicus DEM licence", "attribution": "© DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni par l'ESA (Copernicus)", "tuiles": dem_urls},

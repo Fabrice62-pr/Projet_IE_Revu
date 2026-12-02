@@ -67,13 +67,18 @@
       <label><input type="checkbox" data-layer="fire" checked> Feu</label>
       <label><input type="checkbox" data-layer="units" checked> Unités</label>
       <label><input type="checkbox" data-layer="trails" checked> Traces</label>
+      <label class="geo-only" title="Zones de patrouille : mailles, trajectoire prévue, avancement"><input type="checkbox" data-layer="zones" checked> Quadrillage</label>
       <label><input type="checkbox" data-layer="casualties" checked> Victimes</label>
       <label><input type="checkbox" data-layer="people" checked> Personnes</label>
       <label><input type="checkbox" data-layer="goals" checked> Trajets</label>
       <label><input type="checkbox" data-layer="labels" checked> Noms</label>
     </div>
     <button type="button" class="btn glass-chip wall-btn" id="wall-open">Mur vidéo</button>
+    <span class="glass-chip yolo-chip" id="yolo-chip" hidden></span>
   </div>
+
+  <!-- Avis de YOLO et décision du poste de commandement : moyens au sol -->
+  <div class="decisions" id="decisions" aria-live="assertive"></div>
 
   <aside class="fleet panel glass" aria-label="Flotte et moyens">
     <header class="panel-head"><h2>Flotte et moyens</h2><button type="button" class="panel-x" data-collapse="fleet" title="Replier" aria-label="Replier la flotte">‹</button></header>
@@ -82,6 +87,18 @@
       <ul id="fleet-casualties" class="unit-list"><li class="none">Aucune victime signalée</li></ul>
       <h2>Drones</h2>
       <ul id="fleet-drones" class="unit-list"></ul>
+      <div id="aid" hidden>
+        <h2>Entraide entre drones <span class="h-count" id="aid-channel"></span></h2>
+        <ul id="aid-list" class="unit-list"></ul>
+      </div>
+      <div id="zones-box" hidden>
+        <h2>Zones quadrillées</h2>
+        <div class="btn-grid zone-tools">
+          <button type="button" class="btn" id="zone-draw" title="Dessiner une zone, sommet par sommet, et y déployer un drone">Dessiner une zone</button>
+          <button type="button" class="btn" id="zone-rect" title="Zone rectangulaire : deux coins opposés">Rectangle</button>
+        </div>
+        <ul id="zones-list" class="unit-list"></ul>
+      </div>
       <h2>Moyens au sol</h2>
       <ul id="fleet-ground" class="unit-list"></ul>
       <h2>Parcs de loisirs</h2>
@@ -221,6 +238,21 @@
     <header><h2>Mur vidéo</h2><span>vignettes des drones en vol, 1 image/s — cliquez pour la vue détaillée</span>
       <button type="button" class="btn" id="wall-close">Fermer</button></header>
     <div class="wall-grid" id="wall-grid"></div>
+  </section>
+
+  <section class="zone-form glass" id="zone-form" hidden aria-label="Zone quadrillée">
+    <h2>Zone quadrillée</h2>
+    <label class="zf-row"><span>Drone</span><select id="zone-drone"></select></label>
+    <div class="zf-row"><span>Mission</span>
+      <div class="seg small" id="zone-mission"><button type="button" data-m="patrouille" class="on">Patrouille</button><button type="button" data-m="intervention">Intervention</button></div></div>
+    <label class="zf-row"><span>Maille</span><input type="range" id="zone-step" min="30" max="1000" step="5"><output id="zone-step-v"></output></label>
+    <p class="zf-info" id="zone-info"></p>
+    <p class="hint" id="zone-note"></p>
+    <div class="btn-grid">
+      <button type="button" class="btn primary" id="zone-go" style="grid-column:1/-1">Déployer</button>
+      <button type="button" class="btn" id="zone-redo">Redessiner</button>
+      <button type="button" class="btn" id="zone-cancel">Annuler</button>
+    </div>
   </section>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
