@@ -292,6 +292,52 @@ def flying_wing(color) -> Model:
     return mdl
 
 
+def quadplane(span: float, color, payload=False) -> Model:
+    """Avion à décollage vertical (quadplane 4+1) : aile droite, deux poutres portant les 4 rotors de sustentation,
+    empennage en V inversé au bout des poutres, hélice propulsive à l'arrière du fuselage."""
+    mdl = Model()
+    m, blades, blur = mdl["body"], mdl["blades"], mdl["blur"]
+    k = span / 1.9                                        # échelle par rapport à l'Éclaireur (1,9 m)
+    b = span / 2
+    y0 = 0.16 * k                                         # hauteur de l'aile (posé sur ses patins)
+    c = 0.26 * k                                          # corde
+    m.prism(WHITE, [(0.06 * k, 0.0), (0.05 * k, b), (0.05 * k - c * 0.8, b), (0.06 * k - c, 0.0)], y0, y0 + 0.025 * k)
+    m.prism(WHITE, [(0.06 * k, 0.0), (0.06 * k - c, 0.0), (0.05 * k - c * 0.8, -b), (0.05 * k, -b)], y0, y0 + 0.025 * k)
+    for sz in (-1, 1):
+        m.prism(GREY, [(0.05 * k - c * 0.7, sz * 0.45 * b), (0.05 * k - c * 0.8, sz * 0.97 * b),
+                       (0.05 * k - c * 0.95, sz * 0.97 * b), (0.06 * k - c, sz * 0.45 * b)], y0 + 0.004, y0 + 0.02 * k)   # ailerons
+        m.box(RED_LED if sz < 0 else GREEN_LED, (0.0, y0 + 0.012 * k, sz * (b + 0.004)), (0.03, 0.012, 0.008))
+        m.box(color, (-0.05 * k, y0 + 0.026 * k, sz * 0.62 * b), (0.08 * k, 0.002, 0.18 * k))      # bande de couleur
+        zb = sz * 0.30 * span                             # poutre porte-rotors
+        xf, xr = 0.42 * k, -0.62 * k
+        m.bar(CARBON, (xf, y0 - 0.01, zb), (xr, y0 - 0.01, zb), 0.03 * k)
+        for xm in (xf, xr - 0.0):                         # rotors de sustentation avant et arrière
+            xm = xm if xm == xf else -0.36 * k
+            m.cylinder(CARBON, (xm, y0 + 0.012, zb), 0.024 * k ** 0.5, 0.035 * k, 16)
+            hub = (xm, y0 + 0.04 * k, zb)
+            prop = 0.165 * k
+            blades.box(BLADE, hub, (2 * prop, 0.004, 0.03 * k ** 0.5), yaw=0.6 + xm)
+            blades.cylinder(METAL, hub, 0.007, 0.012, 8)
+            blur.cylinder(BLUR, hub, prop, 0.002, 32)
+        # empennage en V inversé au bout des poutres
+        m.box(color, (xr + 0.06 * k, y0 - 0.05 * k, zb * 0.8), (0.14 * k, 0.006, 0.22 * k), rx=sz * 0.6)
+        m.box(CARBON, (xr * 0.2, y0 * 0.45, zb), (0.012, y0 * 0.9, 0.012))                        # jambe du train
+        m.box(CARBON, (xr * 0.2, 0.006, zb), (0.42 * k, 0.012, 0.016))                             # patin
+    m.ellipsoid(WHITE, (0.0, y0 + 0.005, 0), (0.55 * k, 0.075 * k, 0.07 * k))                   # fuselage
+    m.ellipsoid(color, (0.22 * k, y0 + 0.05 * k, 0), (0.16 * k, 0.045 * k, 0.05 * k), upper=True)   # verrière (rôle)
+    m.ellipsoid(GLASS, (0.40 * k, y0 - 0.055 * k, 0), (0.045 * k, 0.045 * k, 0.045 * k))        # boule caméra
+    m.box(WHITE_LED, (-0.5 * k, y0 + 0.07 * k, 0), (0.015, 0.015, 0.015))
+    m.cylinder(CARBON, (-0.56 * k, y0 + 0.005, 0), 0.028 * k, 0.05 * k, 12, axis="x")            # moteur propulsif
+    hub = (-0.6 * k, y0 + 0.005, 0)
+    blades.box(BLADE, hub, (0.008, 0.28 * k, 0.025))
+    blur.cylinder(BLUR, hub, 0.14 * k, 0.002, 32, axis="x")
+    if payload:                                                                           # 2 boules extinctrices (Ø 15 cm)
+        for sx in (-1, 1):
+            m.ellipsoid((0.85, 0.12, 0.08, 1.0), (sx * 0.11 * k, y0 - 0.12, 0), (0.075, 0.075, 0.075))
+            m.box(METAL, (sx * 0.11 * k, y0 - 0.05, 0), (0.012, 0.04, 0.012))                    # crochet de largage
+    return mdl
+
+
 # ---------------------------------------------------------------------------------------------- base
 def landing_pad() -> Model:
     """Plot d'atterrissage 3,6 m : dalle, cercle jaune, H blanc."""
@@ -393,9 +439,9 @@ def windsock() -> Model:
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     models = {
-        "eclaireur": multirotor(4, 0.45, 10, (0.27, 0.76, 0.85, 1.0), gear=0.09),
+        "eclaireur": quadplane(1.9, (0.27, 0.76, 0.85, 1.0)),
         "relais": multirotor(4, 0.45, 10, (0.50, 0.82, 0.55, 1.0), gear=0.09, mast=True),
-        "largueur": multirotor(6, 0.68, 13, (1.0, 0.61, 0.29, 1.0), gear=0.22, payload=True),
+        "largueur": quadplane(2.6, (1.0, 0.61, 0.29, 1.0), payload=True),
         "sentinelle": flying_wing((0.66, 0.55, 0.96, 1.0)),
         "plot": landing_pad(),
         "base_pc": command_post(),

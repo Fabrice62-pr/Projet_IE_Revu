@@ -12,7 +12,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const FOLLOW = new URLSearchParams(location.search).get("suivre");
 
 const ROLE_COLOR = { sentinelle: "#a98bf5", eclaireur: "#44c2d8", relais: "#7fd18b", largueur: "#ff9b4a" };
-const ROLE_NAME = { sentinelle: "Sentinelle · aile volante", eclaireur: "Éclaireur · quadricoptère", relais: "Relais · LoRa", largueur: "Largueur · hexacoptère" };
+const ROLE_NAME = { sentinelle: "Sentinelle · aile volante", eclaireur: "Éclaireur · avion à décollage vertical", relais: "Relais · LoRa", largueur: "Largueur · avion à décollage vertical" };
 const STATES = {
   IDLE: "Au sol", SWAP: "Échange de batterie", STARTING: "Décollage", PATROL: "Patrouille", OBSERVE: "Observation",
   ORBIT: "Orbite", GOTO: "Déplacement", HOLD: "Stationnaire", DROP: "Largage", RELAY: "Relais (vol)",

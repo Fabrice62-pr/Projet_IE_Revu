@@ -397,6 +397,7 @@ class Patrols:
             z.points = sweep(z.remaining(), (d.x, d.z))
             d.task["points"] = list(z.points)
             d.wp = 0
+            d._start = (d.x, d.z)                      # premier segment suivi : depuis la position actuelle
 
     def cancel(self, d, t: float) -> None:
         """L'opérateur donne un autre ordre au drone : sa zone est abandonnée."""

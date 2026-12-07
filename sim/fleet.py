@@ -75,7 +75,10 @@ class Fleet:
         self.radio = Radio(w, rcfg)
         self.mesh = Mesh(self, cfg.get("entraide", {}))   # communication et entraide entre drones
         self.thermal = {d.id: ThermalCamera(d.m.sensors["thermique"]) for d in self.drones if "thermique" in d.m.sensors}
-        self.smoke = {d.id: SmokeCamera(d.m.sensors["camera"]) for d in self.drones if "camera" in d.m.sensors}
+        lat_on = bool(cfg.get("flotte", {}).get("cameras_laterales", True))   # caméras fumée latérales fixes
+        self.smoke = {d.id: SmokeCamera(d.m.sensors["camera"],
+                                        [c for c in d.m.sensors.values() if c.get("laterale")] if lat_on else None)
+                      for d in self.drones if "camera" in d.m.sensors}
         self.known = sim.fire.base.copy()            # état du feu connu du PC
         self.known_t = np.full(self.known.shape, -1.0, np.float32)   # instant où la cellule a été vue en feu
         self.incidents: list[dict] = []
@@ -347,7 +350,7 @@ class Fleet:
                     self._report(d, "chaud", det, t)
             sc = self.smoke.get(d.id)
             if sc is not None and plumes:
-                det = sc.detect(w, pos, d.camera_yaw(), plumes, weather, rng, dt)
+                det = sc.detect(w, pos, sc.views(d.camera_yaw(), math.degrees(d.course)), plumes, weather, rng, dt)
                 if det:
                     self._report(d, "fumee", det, t)
 
@@ -531,7 +534,12 @@ class Fleet:
                 gs, va = ground_speed(d.m, rho, wx, wz, ax / dist, az / dist)
                 e += d.m.power(mass, va, rho) * dist / gs
         loiter_v = d.m.cruise_airspeed(rho) if d.m.fixed_wing else math.hypot(wx, wz)
-        e += d.m.power(mass, loiter_v, rho) * (loiter_s + (0 if d.flying else 60) + 60)
+        if d.m.vtol:                                     # décollage et atterrissage verticaux ; largage en stationnaire
+            hov = d.m.power(mass, 0.0, rho, hover=True)
+            drop = loiter_s if d.m.role == "largueur" else 0.0
+            e += d.m.power(mass, loiter_v, rho) * (loiter_s - drop) + hov * (drop + (0 if d.flying else 30) + 50)
+        else:
+            e += d.m.power(mass, loiter_v, rho) * (loiter_s + (0 if d.flying else 60) + 60)
         return e / 3600.0 * 1.15
 
     def can_reach(self, d: Drone, x: float, z: float, loiter_s: float) -> bool:
@@ -870,9 +878,16 @@ class Fleet:
                     best, best_score = (float(gx), float(gz), landed), score
         return best
 
-    def patrol_task(self, d: Drone, center=None, radius: float = 1000.0) -> dict | None:
-        """Tâche de patrouille : quadrillage (sim/patrol.py), ou circuit (centre imposé par une règle, ancien plan).
-        None : batterie trop basse pour une nouvelle zone."""
+    def patrol_task(self, d: Drone, center=None, radius: float = 1000.0, operator: bool = False) -> dict | None:
+        """Tâche de patrouille : circuit du plan de surveillance validé (sim/coverage_exec.py), quadrillage
+        (sim/patrol.py), ou circuit (centre imposé par une règle, ancien plan).
+        None : batterie trop basse pour une nouvelle zone, ou drone gardé au sol (plan attendu, drone hors du plan)."""
+        run = getattr(getattr(self.sim, "coverage", None), "run", None)
+        if run is not None and center is None:
+            if run.governs(d):
+                return run.task(d)
+            if run.holds(d) and not operator:
+                return None
         if self.patrols.on and center is None:
             return self.patrols.patrol_task(d)
         return {"type": "patrol", "points": self.patrol_points(d, center, radius), "agl": d.m.mission_agl}
@@ -885,8 +900,10 @@ class Fleet:
         return [(cx + radius * math.cos(a), cz + radius * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
 
     def release_drone(self, d: Drone, t: float) -> None:
-        """Fin de mission : une Sentinelle reprend sa patrouille, les autres rentrent."""
-        task = self.patrol_task(d) if d.m.role == "sentinelle" and d.flying else None
+        """Fin de mission : une Sentinelle (ou un drone du plan de surveillance) reprend sa patrouille, les autres rentrent."""
+        run = getattr(getattr(self.sim, "coverage", None), "run", None)
+        plan = run is not None and run.governs(d)
+        task = self.patrol_task(d) if (d.m.role == "sentinelle" or plan) and d.flying else None
         d.assign(task or {"type": "return"}, t)
 
     # ------------------------------------------------------------- ordres de l'opérateur
@@ -909,6 +926,8 @@ class Fleet:
                         self.patrols.cancel(d, t)
                         if d.flying:
                             self.release_drone(d, t)
+                    elif d.flying and self.sim.coverage.run.governs(d):   # drone du plan : il reprend son circuit
+                        self.release_drone(d, t)
                     elif d.flying and d.m.role != "sentinelle":
                         d.assign({"type": "return"}, t)
             return "Drone(s) rendu(s) à l'orchestrateur"
@@ -919,10 +938,10 @@ class Fleet:
             for d in self.drones:
                 if d.flying or d.state == "TRANSPORT" or getattr(d, "external", None) is not None:
                     continue
-                task = self.patrol_task(d)
+                task = self.patrol_task(d, operator=True)
                 if task is None:
                     continue
-                d.manual = True
+                d.manual = not task.get("plan")             # drone du plan : il suit son circuit, l'orchestrateur le garde
                 d.assign(task, t)
                 n += 1
             return f"Ordre de l'opérateur : {n} drone(s) décollent en patrouille" if n else "Tous les drones sont déjà en vol"
@@ -937,10 +956,10 @@ class Fleet:
                 return f"{d.id} : caméra visible non simulée (pas de rendu 3D) — image thermique MLX90640 affichée"
             return f"{d.id} : caméra {a.get('pitch', '')} {a.get('mode', '')}".strip()
         if kind == "patrol":
-            task = self.patrol_task(d)
+            task = self.patrol_task(d, operator=True)
             if task is None:
                 return f"{d.id} : batterie trop basse pour une nouvelle zone de patrouille"
-            d.manual = True
+            d.manual = not task.get("plan")
             d.assign(task, t)
             return f"Ordre de l'opérateur : {d.id} → patrouille" + (f" (zone {task['zone']})" if task.get("zone") else "")
         if kind in ("goto", "orbit", "observe", "fight", "refill", "return_base", "hold", "track"):

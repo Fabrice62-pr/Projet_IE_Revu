@@ -129,6 +129,8 @@ class LiveState:
         self.logs: deque = deque(maxlen=300)
         self.events: deque = deque(maxlen=150)
         self.rules_text: str | None = None          # règles en vigueur dans la simulation
+        self.coverage: dict | None = None           # planification de la surveillance (sim/coverage.py)
+        self.coverage_export: tuple[str, bytes] | None = None   # dernier export QGroundControl (nom, .zip)
 
     def apply_fire(self, fire: dict) -> None:
         for c in fire.get("truth") or []:
@@ -185,6 +187,7 @@ class State:
             "radio": list(lv.radio),
             "logs": list(lv.logs),
             "events": list(lv.events),
+            "coverage": lv.coverage,
         }
 
 
@@ -402,6 +405,18 @@ async def sim_socket(ws: WebSocket) -> None:
             if kind == "rules_state":                  # règles (re)chargées par la simulation
                 state.live.rules_text = str(msg.get("text") or "")
                 continue
+            if kind == "coverage_export":              # export QGroundControl : archive gardée, lien diffusé
+                try:
+                    data = base64.b64decode(msg.get("zip_b64") or "")
+                except ValueError:
+                    continue
+                state.live.coverage_export = (str(msg.get("name") or "plan-surveillance.zip"), data)
+                state.hub.broadcast(_dump({k: v for k, v in msg.items() if k != "zip_b64"} | {"url": "/api/coverage/export"}))
+                continue
+            if kind == "coverage":                     # planification : gardée, diffusée, pas enregistrée en base
+                state.live.coverage = msg if msg.get("phase") != "vide" else None
+                state.hub.broadcast(_dump(msg))
+                continue
             if kind == "rules_ack":
                 fut = state.rules_waiters.pop(int(msg.get("req") or 0), None)
                 if fut is not None and not fut.done():
@@ -617,6 +632,17 @@ def _check_run(conn, run_id: int) -> None:
 @app.get("/api/status")
 def api_status() -> dict:
     return state.status()
+
+
+@app.get("/api/coverage/export")
+def api_coverage_export() -> Response:
+    """Dernier export du plan de surveillance pour QGroundControl : une mission .plan par drone et par sortie (.zip)."""
+    exp = state.live.coverage_export
+    if exp is None:
+        raise HTTPException(404, "aucun plan exporté : calculez un plan puis « Exporter pour QGroundControl »")
+    name, data = exp
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 @app.get("/api/live")

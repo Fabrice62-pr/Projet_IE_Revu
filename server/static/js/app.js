@@ -2,7 +2,7 @@
 // affichage en direct et ordres de l'opérateur. Aucune étape de compilation : ce fichier
 // est exactement ce qu'exécute le navigateur.
 
-import { MapView, unitColor, SEV_COLOR, gridAngle, gridCells, gridSweep, pathLength, polyArea } from "./map.js";
+import { MapView, unitColor, SEV_COLOR, gridAngle, gridCells, gridSweep, pathLength, polyArea, riskColor, ll, toXZ } from "./map.js";
 import { DroneFeed, DroneCam } from "./dronecam.js";
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -26,8 +26,8 @@ const DRONE_STATES = {
   RELAY_LANDED: "Relais radio (posé)", TRANSPORT: "Transporté (base avancée)",
 };
 const ROLE_LABEL = {
-  sentinelle: "Aile volante de patrouille (détection)", eclaireur: "Quadricoptère de confirmation",
-  relais: "Quadricoptère relais radio LoRa", largueur: "Hexacoptère à boules extinctrices",
+  sentinelle: "Aile volante de patrouille (détection)", eclaireur: "Avion à décollage vertical de confirmation",
+  relais: "Quadricoptère relais radio LoRa", largueur: "Avion à décollage vertical à boules extinctrices",
 };
 const AMB_STATES = {
   HOPITAL: "À l'hôpital (disponible)", ROUTE: "En route vers la victime", ATTENTE: "Attente : victime en zone de feu",
@@ -158,6 +158,7 @@ function handle(m) {
       (m.radio || []).forEach(addRadio);
       (m.logs || []).forEach(addLog);
       (m.events || []).forEach(addEvent);
+      setCoverage(m.coverage || null, false);
       break;
     case "status": applyStatus(m); break;
     case "run_start":
@@ -167,6 +168,8 @@ function handle(m) {
       updateConn();
       break;
     case "map": loadMap(m.seed, null); break;
+    case "coverage": setCoverage(m, true); break;
+    case "coverage_export": onPlanExport(m); break;
     case "telemetry": onTelemetry(m, true); break;
     case "radio": addRadio(m); break;
     case "log": addLog(m); break;
@@ -220,6 +223,7 @@ async function loadMap(seed, fireSnapshot) {
     if (fireSnapshot) { map.resetFire(); map.applyFire(fireSnapshot); }
     $("#map-empty").hidden = true;
     if (S.tele) map.update(S.tele, false);
+    planOnMap(data.meta);
   } catch (err) { console.error(err); }
 }
 
@@ -234,6 +238,7 @@ function onTelemetry(t, fresh) {
   map.update(t, fresh);
   renderTop(t);
   renderFleet(t);
+  planRun(t.coverage_run);
   renderCasualties(t);
   refreshCard();
   renderHud();
@@ -546,6 +551,521 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Backspace") { e.preventDefault(); map.undoDraw(); }
 });
 
+// ------------------------------------------------------------------ planification de la surveillance
+// 1. Zone : l'opérateur trace une grande zone, la simulation y repère les massifs forestiers (sim/coverage.py).
+// 2. Drones : l'opérateur choisit les drones affectés à la surveillance (les autres restent au sol).
+// 3. Plan de vol : secteurs, circuits, durée de cycle, couverture, liaison radio, de jour et de nuit (sim/coverage_plan.py).
+const PLAN = { msg: null, step: "zone", mode: "day", pick: new Set(), part: 0.3, waiting: false, busy: false, shown: false, sel: null,
+  run: null, runMode: null };   // run : exécution du plan dans la simulation (télémétrie « coverage_run »)
+const ROLE_PLURAL = { sentinelle: "Sentinelles", eclaireur: "Éclaireurs", largueur: "Largueurs", relais: "Relais" };
+const ROLE_ORDER = ["sentinelle", "eclaireur", "largueur", "relais"];
+const nf = (v, d = 0) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
+const surf = (ha) => (ha >= 100 ? `${nf(ha / 100, ha >= 1000 ? 0 : 1)} km²` : `${nf(ha)} ha`);
+const dur = (s) => {
+  if (s == null) return "–";
+  const m = Math.round(s / 60);
+  if (m < 90) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return h >= 24 ? `${nf(m / 1440, 1)} j` : `${h} h ${String(r).padStart(2, "0")}`;
+};
+
+function planOnMap(meta) {
+  if (!meta?.geo || PLAN.shown) return;
+  PLAN.shown = true;                       // première carte : la planification s'ouvre d'elle-même
+  openPlan();
+}
+
+function openPlan() {
+  $("#plan-card").hidden = false;
+  renderPlan();
+}
+
+function closePlan() {
+  $("#plan-card").hidden = true;
+  if (map.draw) cancelPick();
+  closeCoords();
+}
+
+function showPlanOnMap() {
+  map.setCoverage(PLAN.msg, { plan: PLAN.step === "plan", mode: PLAN.mode });
+}
+
+function setCoverage(m, fresh) {
+  if (PLAN.waiting && !PLAN.coords) map.previewZone(null);   // zone saisie en coordonnées : la réponse remplace l'aperçu
+  PLAN.waiting = false;
+  if (m?.phase === "erreur") { PLAN.busy = false; toast(`Planification : ${m.error}`, true); renderPlan(); return; }
+  const prev = PLAN.msg;
+  PLAN.msg = m && (m.phase === "analyse" || m.phase === "plan") ? m : null;
+  if (!PLAN.msg) PLAN.step = "zone";
+  else if (m.phase === "plan") {
+    PLAN.busy = false;
+    PLAN.step = "plan";
+    PLAN.pick = new Set(m.plan.drones);
+    PLAN.part = m.plan.part_thermique;
+  } else {
+    PLAN.step = "drones";
+    if (!prev) PLAN.pick = new Set();
+  }
+  PLAN.sel = null;
+  showPlanOnMap();
+  if (fresh && PLAN.msg) { openPlan(); if (m.phase === "analyse") map.fitCoverage(); }
+  renderPlan();
+}
+
+function renderPlan() {
+  const m = PLAN.msg;
+  $("#plan-intro").hidden = !!m || PLAN.waiting || PLAN.coords;
+  $("#plan-coord").hidden = !PLAN.coords || PLAN.waiting;
+  $("#plan-wait").hidden = !PLAN.waiting;
+  $("#plan-result").hidden = !m || PLAN.waiting || PLAN.coords;
+  const order = ["zone", "drones", "plan"];
+  $$("#plan-steps li").forEach((li) => {
+    li.classList.toggle("on", li.dataset.step === PLAN.step);
+    li.classList.toggle("done", order.indexOf(li.dataset.step) < order.indexOf(PLAN.step));
+  });
+  if (!m) return;
+  const s = m.stats;
+  const cell = (label, value, unit = "", title = "") => `<div${title ? ` title="${esc(title)}"` : ""}><dt>${label}</dt><dd>${value}${unit ? `<small>${unit}</small>` : ""}</dd></div>`;
+  $("#plan-stats").innerHTML = [
+    cell("Zone tracée", nf(s.zone_ha / 100, 1), "km²"),
+    cell("Forêt retenue", nf(s.kept_ha / 100, 1), "km²"),
+    cell("Part boisée", nf(s.forest_pct), "%"),
+    cell("Massifs", s.massifs, `≥ ${nf(s.min_ha)} ha`),
+    s.groves?.count ? cell("Bosquets à risque", s.groves.count, surf(s.groves.ha), "Bosquets de moins de 5 ha gardés dans le plan : risque de départ de feu au moins 1,5 fois la moyenne de la forêt")
+      : cell("Bosquets écartés", s.small.count, surf(s.small.ha)),
+    cell("Altitude", s.alt ? `${nf(s.alt[0])}–${nf(s.alt[1])}` : "–", "m"),
+  ].join("");
+  $("#plan-count").textContent = `· ${m.massifs.length}`;
+  const rv = PLAN.step === "plan" ? m.plan?.revisit || {} : {};
+  $("#massif-list").innerHTML = m.massifs.map((x) => {
+    const r = rv[x.id];
+    const rev = r ? ` · revisite ${dur(PLAN.mode === "day" ? r.guet_s ?? r.thermal_day_s : r.night_s)}` : "";
+    return `<li class="massif${x.id === PLAN.sel ? " sel" : ""}" data-id="${esc(x.id)}" style="--c:${riskColor(x.risk_density)}"
+      title="Forêt dense ${x.dense_pct} % · altitude ${x.alt[0]}–${x.alt[2]} m · point le plus loin de la base : ${nf(x.far_km, 1)} km">
+      <i></i><b>${esc(x.id)}</b><span>${x.bosquet ? "bosquet à risque · " : ""}${surf(x.area_ha)} · risque ${nf(x.risk_pct, 1)} %${rev}</span><em>${nf(x.dist_km, 1)} km</em></li>`;
+  }).join("") || '<li class="none">Aucun massif forestier dans cette zone</li>';
+  $("#plan-note").textContent = `${nf(s.dense_pct)} % de forêt dense. La zone concentre ${nf(s.risk_share_pct, 1)} % du risque de départ de feu de la carte. `
+    + "Couleur : densité du risque (vert faible, rouge fort). Distance : à la base drones.";
+  $("#plan-drones").hidden = PLAN.step === "plan";
+  $("#plan-out").hidden = PLAN.step !== "plan";
+  if (PLAN.step === "plan") renderPlanOut(m); else renderDronePick(m);
+}
+
+function renderDronePick(m) {
+  const fleet = m.fleet || [];
+  $("#drone-pick").innerHTML = ROLE_ORDER.filter((r) => fleet.some((d) => d.role === r)).map((role) => {
+    const ds = fleet.filter((d) => d.role === role);
+    const n = ds.filter((d) => PLAN.pick.has(d.id)).length;
+    const all = n === ds.filter((d) => d.available).length;
+    return `<div class="dp-group"><div class="dp-head"><b>${ROLE_PLURAL[role] || role}<span>${n}/${ds.length} · ${esc(ds[0].use)}</span></b>
+      <button type="button" data-all="${role}">${all ? "Aucun" : "Tous"}</button></div>`
+      + ds.map((d) => `<label class="dp-row${d.available ? "" : " off"}" title="${esc(d.name)} · ${esc(d.base)} · sortie de ${d.endurance_min} min, rayon ${nf(d.reach_km, 1)} km${d.swath_m ? ` · bande thermique ${d.swath_m} m` : ""} · batterie : ${d.swap_min} min entre deux sorties">
+        <input type="checkbox" data-id="${esc(d.id)}"${PLAN.pick.has(d.id) ? " checked" : ""}${d.available ? "" : " disabled"}>
+        <b>${esc(d.id)}</b><span>${esc(d.base)}</span><em>${d.endurance_min} min · ${nf(d.reach_km, 1)} km</em></label>`).join("")
+      + "</div>";
+  }).join("");
+  $("#plan-part").value = Math.round(PLAN.part * 100);
+  $("#plan-part-v").textContent = `${Math.round(PLAN.part * 100)} %`;
+  $("#plan-busy").hidden = !PLAN.busy;
+  const useful = fleet.some((d) => PLAN.pick.has(d.id) && d.role !== "relais");
+  $("#plan-go").disabled = PLAN.busy || !useful;
+  $("#plan-go").textContent = PLAN.busy ? "Calcul en cours…" : useful ? `Calculer le plan (${PLAN.pick.size} drone${PLAN.pick.size > 1 ? "s" : ""})` : "Cochez au moins un drone de surveillance";
+}
+
+function renderPlanOut(m) {
+  const p = m.plan, x = p[PLAN.mode], day = PLAN.mode === "day";
+  $$("#plan-mode button").forEach((b) => b.classList.toggle("on", b.dataset.m === PLAN.mode));
+  const rot = day && x.guet_s && x.guet_s < x.cycle_s - 60;          // rotation : la forêt est quadrillée en plusieurs cycles de guet
+  $("#plan-mode-note").textContent = day ? (rot ? "guet fumée + quadrillage thermique par rotation" : "guet fumée + thermique ciblé") : "thermique seul (pas de fumée visible la nuit)";
+  const cell = (label, value, unit = "", title = "") => `<div${title ? ` title="${esc(title)}"` : ""}><dt>${label}</dt><dd>${value}${unit ? `<small>${unit}</small>` : ""}</dd></div>`;
+  const r = p.radio;
+  const kpis = rot
+    ? [cell("Forêt quadrillée en", dur(x.cycle_s), "", "Temps pour balayer toute la forêt de la zone en thermique : chaque cycle de guet balaie le lot de secteurs suivant (drone le plus chargé, batteries comprises)"),
+      cell("Guet fumée tous les", dur(x.guet_s), "", "Plus long intervalle entre deux passages d'une Sentinelle sur un même point de guet")]
+    : [cell(day ? "Cycle de jour" : "Cycle de nuit", dur(x.cycle_s), "", "Temps pour couvrir toute la forêt de la zone : fixé par le drone le plus chargé, batteries comprises")];
+  if (day && p.guet.points.length) kpis.push(cell("Guet fumée", nf(p.guet.coverage_pct), "% forêt", `Part de la forêt où un panache naissant est visible depuis un point de guet (relief compris, moins de ${nf(p.guet.range_m / 1000)} km)`));
+  kpis.push(cell("Thermique", nf(x.thermal_forest_pct), "% forêt", rot ? "Part de la forêt balayée en thermique sur une rotation complète" : "Part de la forêt balayée en thermique à chaque cycle"));
+  kpis.push(cell("Risque en thermique", nf(x.thermal_risk_pct), "%", "Part du risque de départ de feu de la zone balayée en thermique à chaque cycle"));
+  kpis.push(cell("Hors de portée", surf(p.out_of_reach.ha), "", "Forêt qu'aucun drone choisi ne peut atteindre"));
+  kpis.push(cell("Liaison radio", nf(r.relays.length ? r.with_relays_pct : r.direct_pct), "% secteurs", r.relays.length
+    ? `Directe : ${nf(r.direct_pct)} % ; avec ${r.relays.length} relais posé(s) sur des points hauts : ${nf(r.with_relays_pct)} %` : "Secteurs joints directement par la station de la base"));
+  $("#plan-kpi").innerHTML = kpis.join("");
+  const order = p.drones;
+  const max = Math.max(...x.drones.map((d) => d.cycle_s));
+  const live = !!PLAN.run?.active;
+  $("#plan-table").innerHTML = `<thead><tr><th>Drone</th><th title="Durée prévue d'un cycle">Cycle</th>${live ? '<th title="Dernier cycle terminé dans la simulation, et avancement du cycle en cours">Mesuré</th>' : ""}<th>Sorties</th>${live ? "" : "<th>km</th>"}<th>${day ? "Guet · secteurs" : "Secteurs"}</th></tr></thead><tbody>`
+    + x.drones.map((d) => `<tr data-id="${esc(d.id)}" class="${d.cycle_s === max && d.sorties.length ? "max" : ""}" style="--c:${d.color}"
+        title="${d.idle ? `${esc(d.id)} reste au sol : ${esc(d.idle)}` : `${esc(d.id)} : ${d.sorties.length} sortie(s) de ${d.sortie_min} min au plus${d.swath_m ? `, lignes espacées de ${d.swath_m} m` : ""}, ${nf(d.thermal_ha)} ha balayés en thermique${d.lots > 1 ? `, en ${d.lots} cycles de guet (un lot de secteurs par cycle)` : ""}`}">
+        <td><i class="${order.indexOf(d.id) >= 8 ? "dash" : ""}"></i>${esc(d.id)}</td><td>${d.sorties.length ? dur(d.cycle_s) : `<span class="idle">${d.idle?.startsWith("hors") ? "hors de portée" : d.idle?.startsWith("pas de caméra") ? "sans caméra" : "au sol"}</span>`}</td>${live ? `<td class="run" data-run="${esc(d.id)}"></td>` : ""}<td>${d.sorties.length}</td>
+        ${live ? "" : `<td>${nf(d.km)}</td>`}<td>${day ? `${d.guet}${d.repassages ? `<span class="rep" title="${d.repassages} repassage(s) par cycle sur les points de guet les plus exposés au risque">+${d.repassages}</span>` : ""} · ${d.sectors}` : d.sectors}</td></tr>`).join("")
+    + (p.radio.relays || []).map((q) => `<tr><td><i style="--c:#fff"></i>${esc(q.drone)}</td><td colspan="4">relais posé à ${nf(q.alt)} m, ${nf(q.dist_km, 1)} km</td></tr>`).join("")
+    + "</tbody>";
+  renderRun();
+  renderCurve(p);
+  $("#plan-warn").innerHTML = (p.warnings || []).map((w) => `<li>${esc(w)}</li>`).join("");
+}
+
+// Exécution du plan dans la simulation : état reçu à chaque télémétrie (sim/coverage_exec.py)
+const RUN_STATE = { PATROL: "sur son circuit", RETURN_BASE: "retour", LANDING: "atterrit", STARTING: "décolle", SWAP: "batterie",
+  IDLE: "au sol", TRANSPORT: "transporté", RELAY: "vers son point", RELAY_LANDED: "posé" };
+function planRun(st) {
+  const was = !!PLAN.run?.active;
+  PLAN.run = st || null;
+  $("#plan-hold").hidden = !st?.waiting;
+  if (!st) return;
+  if (st.active && st.mode !== PLAN.runMode) {           // jour / nuit : la vue suit le plan en cours
+    PLAN.runMode = st.mode;
+    PLAN.mode = st.mode;
+    if (PLAN.step === "plan") { showPlanOnMap(); renderPlan(); return; }
+  }
+  if (!st.active) PLAN.runMode = null;
+  if (was !== !!st.active) { renderPlan(); return; }
+  if (PLAN.step === "plan" && !$("#plan-card").hidden) renderRun();
+}
+
+function renderRun() {
+  const st = PLAN.run, m = PLAN.msg;
+  if (!m?.plan) return;
+  const live = !!st?.active, same = live && st.plan_t === m.t;
+  const box = $("#plan-run-state");
+  box.classList.toggle("on", live);
+  const single = !!st?.single;
+  if (!live) {
+    box.innerHTML = "Les drones choisis attendent au sol. Une fois le plan validé, ils suivent leurs circuits"
+      + (single ? " <b>une seule fois</b> (passage unique), puis restent au sol. " : " en boucle. ")
+      + "Les autres restent au sol jusqu'à un ordre ou une demande d'entraide.";
+  } else {
+    const ds = st.drones || [];
+    const air = ds.filter((d) => !["IDLE", "SWAP", "RELAY_LANDED"].includes(d.state)).length;
+    const rv = st.revisit?.[st.mode];
+    box.innerHTML = `<b>Plan ${st.mode === "night" ? "de nuit" : "de jour"} en cours</b> depuis ${dur((S.tele?.t ?? 0) - st.started_t)}. `
+      + `${air}/${ds.length} drones en l'air.`
+      + (rv ? ` Revisite mesurée : ${dur(rv.median_s)} en médiane, ${dur(rv.max_s)} au plus (${rv.n} passages).` : " Revisite mesurée : il faut deux passages au même endroit.")
+      + (single ? `<br><b>Passage unique</b> : ${(st.drones || []).filter((d) => d.finished).length}/${(st.drones || []).filter((d) => d.mode).length} drone(s) ont fini leur passage ; le plan s'arrête quand tous sont au sol.` : "")
+      + (same ? "" : "<br>Le plan affiché n'est pas celui qui tourne : validez-le pour le remplacer.");
+  }
+  const one = $("#plan-single");
+  one.textContent = single ? "Reprendre la boucle" : "Passage unique";
+  one.classList.toggle("on", single);
+  one.title = single
+    ? "Surveillance continue : les drones refont leur circuit sans fin (échange de batterie entre deux cycles)"
+    : "Mission ponctuelle : chaque drone finit son passage en cours (ou en fait un seul), rentre et reste au sol ; le plan s'arrête quand tous ont fini";
+  const launch = $("#plan-launch");
+  launch.hidden = live && same;
+  launch.textContent = live ? "Remplacer par ce plan" : "Valider et lancer le plan";
+  $("#plan-stop").hidden = !live;
+  if (!live) return;
+  const by = new Map((st.drones || []).map((d) => [d.id, d]));
+  $$("#plan-table td.run").forEach((td) => {
+    const d = by.get(td.dataset.run);
+    if (!d || !same) { td.textContent = "–"; return; }
+    if (d.mode && d.mode !== PLAN.mode) { td.innerHTML = `–<small>plan ${d.mode === "night" ? "de nuit" : "de jour"}</small>`; return; }
+    const what = d.finished && !["PATROL"].includes(d.state) ? (["IDLE", "SWAP"].includes(d.state) ? "passage terminé" : "fin du passage")
+      : d.on_plan === false && !["IDLE", "SWAP", "RETURN_BASE", "LANDING", "TRANSPORT"].includes(d.state) ? "dérouté" : RUN_STATE[d.state] || d.state.toLowerCase();
+    const p = Math.round(d.progress ?? 0);
+    td.title = `${d.cycles ?? 0} cycle(s) terminé(s)${d.current_s != null ? `, cycle en cours depuis ${dur(d.current_s)}` : ""}${d.skipped ? `, ${d.skipped} point(s) hors de portée sautés` : ""}`;
+    td.innerHTML = `${d.last_cycle_s ? dur(d.last_cycle_s) : "–"}<small>${p} % · ${esc(what)}</small><span class="bar" style="--p:${p}%"><b></b></span>`;
+  });
+}
+
+// Deux petits graphiques (jour, nuit), un axe chacun : la durée du cycle selon le nombre de Sentinelles
+// (les autres drones choisis inchangés). Point cerclé : la sélection actuelle.
+function renderCurve(p) {
+  const pts = p.curve || [];
+  if (!pts.length) { $("#plan-curve").innerHTML = '<p class="hint">Pas de Sentinelle dans la flotte.</p>'; return; }
+  const nSel = (PLAN.msg.fleet || []).filter((d) => d.role === "sentinelle" && p.drones.includes(d.id)).length;
+  const panel = (key, title, color) => {
+    const W = 170, H = 92, L = 34, R = 6, T = 14, B = 18;
+    const data = pts.filter((q) => q[key] > 0);
+    if (!data.length) return `<figure><figcaption>${title}</figcaption><p class="hint">–</p></figure>`;
+    const xs = data.map((q) => q.sentinelles), ys = data.map((q) => q[key] / 3600);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys) * 1.1;
+    const sx = (v) => L + ((v - x0) / Math.max(1, x1 - x0)) * (W - L - R), sy = (v) => T + (1 - v / y1) * (H - T - B);
+    const ticks = [0, y1 / 2, y1].map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}"/><text class="tick" x="${L - 4}" y="${sy(v) + 3}" text-anchor="end">${v >= 10 ? nf(v) : nf(v, 1)} h</text>`).join("");
+    const xt = xs.map((v) => `<text class="tick" x="${sx(v)}" y="${H - 4}" text-anchor="middle">${v}</text>`).join("");
+    const line = `<polyline class="line" stroke="${color}" points="${data.map((q) => `${sx(q.sentinelles)},${sy(q[key] / 3600)}`).join(" ")}"/>`;
+    const dots = data.map((q) => {
+      const cover = key === "night_s" ? q.night_cover : q.day_cover ?? 100;
+      const partial = cover < 100;
+      const cur = q.sentinelles === nSel;
+      const tip = `${q.sentinelles} Sentinelle${q.sentinelles > 1 ? "s" : ""} : cycle ${dur(q[key])}${partial ? ` (ne couvre que ${nf(cover)} % de la forêt)` : ""}`;
+      return `<g><title>${esc(tip)}</title><circle class="hit" cx="${sx(q.sentinelles)}" cy="${sy(q[key] / 3600)}" r="9"/>
+        <circle class="pt${cur ? " cur" : ""}" cx="${sx(q.sentinelles)}" cy="${sy(q[key] / 3600)}" r="${cur ? 5 : 4}" fill="${partial ? "#141b1e" : color}" stroke="${partial ? color : ""}"/>
+        ${cur ? `<text class="val" x="${sx(q.sentinelles)}" y="${sy(q[key] / 3600) - 8}" text-anchor="middle">${dur(q[key])}</text>` : ""}</g>`;
+    }).join("");
+    return `<figure><figcaption>${title}</figcaption><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)} : ${data.map((q) => `${q.sentinelles} Sentinelles ${dur(q[key])}`).join(", ")}">${ticks}${xt}${line}${dots}</svg></figure>`;
+  };
+  $("#plan-curve").innerHTML = panel("day_s", "Jour · nombre de Sentinelles", "#2fa8bf") + panel("night_s", "Nuit · nombre de Sentinelles", "#9a6cf0");
+}
+
+function drawPlanZone(shape) {
+  cancelPick();
+  closeCoords();
+  if (!$("#zone-form").hidden) closeZoneForm();
+  $("#click-text").textContent = shape === "rect"
+    ? "Zone à surveiller : cliquez deux coins opposés"
+    : "Zone à surveiller : cliquez les sommets ; double-clic ou Entrée pour fermer, Retour arrière pour corriger";
+  $("#click-banner").hidden = false;
+  $(".mapzone").classList.add("picking");
+  map.startDraw(shape, (poly) => {
+    $("#click-banner").hidden = true;
+    $(".mapzone").classList.remove("picking");
+    if (polyArea(poly) < 1e4) { toast("Zone trop petite (1 ha au moins)", true); map.stopDraw(); return; }
+    sendPlanZone(poly);
+    setTimeout(() => map.stopDraw(), 50);
+  });
+}
+
+// Zone (repère local [[x, z]…]) transmise à la simulation pour l'analyse des massifs.
+function sendPlanZone(poly) {
+  PLAN.waiting = true;
+  renderPlan();
+  command({ type: "coverage_analyse", polygon: poly }, "Zone transmise : analyse des massifs forestiers");
+  setTimeout(() => { if (PLAN.waiting) { PLAN.waiting = false; map.previewZone(null); renderPlan(); } }, 15000);   // pas de réponse : on rend la main
+}
+
+// ---- zone saisie en coordonnées (latitude, longitude), rectangle par deux coins ou polygone
+// Une valeur : « 33,465 N », « 33.465 », « -5.183 », « 5,183 O », « 33°27'54" N », « 33°27,9' N ».
+// axis : "lat" (N/S), "lon" (E/O/W) ou null si aucune lettre ; Sud et Ouest comptent en négatif.
+const COORD_RE = /([-+−]?)\s*(\d+(?:[.,]\d+)?)(?:\s*°\s*(?:(\d+(?:[.,]\d+)?)\s*['′’]\s*)?(?:(\d+(?:[.,]\d+)?)\s*(?:["″”]|''))?)?(?:\s*(nord|sud|est|ouest|[nseow])\b)?/gi;
+const num = (s) => (s ? Number(s.replace(",", ".")) : 0);
+
+function coordTokens(text) {
+  const out = [];
+  for (const m of String(text).matchAll(COORD_RE)) {
+    const [, sign, d, mi, se, hemi] = m;
+    let v = num(d) + num(mi) / 60 + num(se) / 3600;
+    const h = (hemi || "").toLowerCase()[0];
+    if (sign === "-" || sign === "−" || h === "s" || h === "o" || h === "w") v = -v;
+    out.push({ v, axis: h === "n" || h === "s" ? "lat" : h ? "lon" : null, dms: !!mi });
+  }
+  return out;
+}
+
+// Un champ du rectangle : une seule valeur, de l'axe attendu.
+function coordValue(text, axis) {
+  const t = coordTokens(text);
+  if (t.length !== 1) throw new Error(text.trim() ? "une seule valeur par case" : "case vide");
+  if (t[0].axis && t[0].axis !== axis) throw new Error(axis === "lat" ? "latitude attendue (N ou S)" : "longitude attendue (E, O ou W)");
+  return t[0].v;
+}
+
+// Une ligne du polygone : latitude puis longitude (ou dans le désordre si les lettres le disent).
+function coordLine(text) {
+  const t = coordTokens(text);
+  if (t.length !== 2) throw new Error("deux valeurs attendues : latitude puis longitude");
+  let [a, b] = t;
+  if (a.axis === "lon" || b.axis === "lat") [a, b] = [b, a];
+  if (a.axis === "lon" || b.axis === "lat") throw new Error("une latitude et une longitude attendues");
+  return [a.v, b.v];
+}
+
+// Lit le formulaire : { pts: [[lat, lon]…], bad: champ fautif } ; lève une erreur lisible.
+function readCoords() {
+  const rect = PLAN.coordShape === "rect";
+  for (const el of $$("#plan-coord input, #plan-coord textarea")) el.removeAttribute("aria-invalid");
+  const field = (id, axis) => {
+    try { return coordValue($(id).value, axis); } catch (e) { $(id).setAttribute("aria-invalid", "true"); throw e; }
+  };
+  let pts;
+  if (rect) {
+    const la = [field("#coord-sw-lat", "lat"), field("#coord-ne-lat", "lat")];
+    const lo = [field("#coord-sw-lon", "lon"), field("#coord-ne-lon", "lon")];
+    const [s, n] = [Math.min(...la), Math.max(...la)], [w, e] = [Math.min(...lo), Math.max(...lo)];
+    pts = [[s, w], [n, w], [n, e], [s, e]];
+  } else {
+    const lines = $("#coord-pts").value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    try {
+      pts = lines.map((l, i) => { try { return coordLine(l); } catch (e) { throw new Error(`ligne ${i + 1} : ${e.message}`); } });
+      const [f, l] = [pts[0], pts[pts.length - 1]];
+      if (pts.length > 3 && f[0] === l[0] && f[1] === l[1]) pts.pop();      // polygone refermé sur son premier sommet
+      if (pts.length < 3 || pts.length > 40) throw new Error(`${pts.length} sommet(s) : il en faut de 3 à 40`);
+    } catch (e) { $("#coord-pts").setAttribute("aria-invalid", "true"); throw e; }
+  }
+  for (const [la, lo] of pts) {
+    if (Math.abs(la) > 90) throw new Error(`latitude ${nf(la, 4)} hors de −90…90`);
+    if (Math.abs(lo) > 180) throw new Error(`longitude ${nf(lo, 4)} hors de −180…180`);
+  }
+  return pts;
+}
+
+const toLocal = (pts) => pts.map(([la, lo]) => toXZ(L.latLng(la, lo)).map((v) => Math.round(v * 10) / 10));
+
+// Vérifie la zone saisie, l'affiche sur la carte et renvoie le polygone local (ou null).
+function checkCoords(fit = false) {
+  const info = $("#coord-info");
+  const say = (text, bad) => { info.textContent = text; info.classList.toggle("bad", bad); };
+  const filled = PLAN.coordShape === "rect" ? $$("#coord-rect input").some((el) => el.value.trim()) : $("#coord-pts").value.trim();
+  let pts;
+  try { pts = readCoords(); } catch (e) { map.previewZone(null); say(filled ? e.message : "", true); return null; }
+  const wb = map.worldBounds, zb = L.latLngBounds(pts.map(([la, lo]) => L.latLng(la, lo)));
+  if (wb && !wb.intersects(zb)) {
+    map.previewZone(null);
+    const flip = L.latLngBounds(pts.map(([la, lo]) => L.latLng(la, -lo)));
+    say(wb.intersects(flip) ? "Zone hors de la carte : longitude à l'ouest ? Ajoutez O ou un signe −." : "Zone hors de la carte simulée.", true);
+    return null;
+  }
+  const poly = toLocal(pts);
+  map.previewZone(poly, fit);
+  const ha = polyArea(poly) / 1e4;
+  if (ha < 1) { say("Zone trop petite (1 ha au moins).", true); return null; }
+  if (ha > 1e5) { say(`Zone de ${nf(ha / 100)} km² : 1 000 km² au plus.`, true); return null; }
+  const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+  const size = `${nf((Math.max(...xs) - Math.min(...xs)) / 1000, 1)} × ${nf((Math.max(...zs) - Math.min(...zs)) / 1000, 1)} km`;
+  say(`${size} · ${surf(ha)}${wb && !wb.contains(zb) ? " · la partie hors de la carte sera ignorée" : ""}`, false);
+  return poly;
+}
+
+const fmtLat = (v) => `${nf(Math.abs(v), 4)} ${v >= 0 ? "N" : "S"}`;
+const fmtLon = (v) => `${nf(Math.abs(v), 4)} ${v >= 0 ? "E" : "O"}`;
+
+function setCoordShape(s) {
+  PLAN.coordShape = s;
+  $$("#coord-shape button").forEach((b) => b.classList.toggle("on", b.dataset.s === s));
+  $("#coord-rect").hidden = s !== "rect";
+  $("#coord-poly").hidden = s !== "poly";
+}
+
+// Ouvre la saisie ; si une zone est déjà analysée, ses coordonnées pré-remplissent le formulaire.
+function openCoords() {
+  cancelPick();
+  if (!$("#zone-form").hidden) closeZoneForm();
+  const z = PLAN.msg?.zone;
+  if (z?.length) {
+    const g = z.map((p) => ll(...p));
+    const xs = new Set(z.map((p) => p[0])), zs = new Set(z.map((p) => p[1]));
+    if (z.length === 4 && xs.size === 2 && zs.size === 2) {               // rectangle aligné nord-sud
+      const b = L.latLngBounds(g);
+      $("#coord-sw-lat").value = fmtLat(b.getSouth()); $("#coord-sw-lon").value = fmtLon(b.getWest());
+      $("#coord-ne-lat").value = fmtLat(b.getNorth()); $("#coord-ne-lon").value = fmtLon(b.getEast());
+      setCoordShape("rect");
+    } else {
+      $("#coord-pts").value = g.map((p) => `${fmtLat(p.lat)}  ${fmtLon(p.lng)}`).join("\n");
+      setCoordShape("poly");
+    }
+  } else setCoordShape(PLAN.coordShape || "rect");
+  PLAN.coords = true;
+  renderPlan();
+  checkCoords(true);
+  (PLAN.coordShape === "rect" ? $("#coord-sw-lat") : $("#coord-pts")).focus();
+}
+
+function closeCoords() {
+  if (!PLAN.coords) return;
+  PLAN.coords = false;
+  map.previewZone(null);
+  renderPlan();
+}
+
+$("#plan-coords").addEventListener("click", openCoords);
+$("#plan-coords2").addEventListener("click", openCoords);
+$("#coord-cancel").addEventListener("click", closeCoords);
+$("#coord-shape").addEventListener("click", (e) => {
+  const s = e.target.closest("button")?.dataset.s;
+  if (!s || s === PLAN.coordShape) return;
+  if (s === "poly" && !$("#coord-pts").value.trim()) {                       // le rectangle saisi devient la liste de sommets
+    try { if (PLAN.coordShape === "rect") $("#coord-pts").value = readCoords().map(([la, lo]) => `${fmtLat(la)}  ${fmtLon(lo)}`).join("\n"); } catch { /* rectangle incomplet */ }
+  }
+  setCoordShape(s);
+  checkCoords(true);
+});
+$("#plan-coord").addEventListener("input", () => checkCoords(false));
+$("#plan-coord").addEventListener("change", () => checkCoords(true));   // case quittée : la carte se cadre sur la zone
+$("#plan-coord").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeCoords(); } });
+$("#plan-coord").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const poly = checkCoords(true);
+  if (!poly) { toast($("#coord-info").textContent || "Coordonnées incomplètes", true); return; }
+  PLAN.coords = false;
+  sendPlanZone(poly);       // l'aperçu reste affiché jusqu'à la réponse de la simulation
+});
+
+$("#plan-open").addEventListener("click", () => ($("#plan-card").hidden ? openPlan() : closePlan()));
+$("#plan-close").addEventListener("click", closePlan);
+$("#plan-poly").addEventListener("click", () => drawPlanZone("poly"));
+$("#plan-rect").addEventListener("click", () => drawPlanZone("rect"));
+$("#plan-redo").addEventListener("click", () => drawPlanZone("poly"));
+$("#plan-redo2").addEventListener("click", () => drawPlanZone("poly"));
+$("#plan-clear").addEventListener("click", () => command({ type: "coverage_clear" }, "Planification effacée"));
+$("#drone-pick").addEventListener("change", (e) => {
+  const id = e.target.dataset?.id;
+  if (!id) return;
+  if (e.target.checked) PLAN.pick.add(id); else PLAN.pick.delete(id);
+  renderPlan();
+});
+$("#drone-pick").addEventListener("click", (e) => {
+  const role = e.target.dataset?.all;
+  if (!role) return;
+  const ds = (PLAN.msg?.fleet || []).filter((d) => d.role === role && d.available);
+  const all = ds.every((d) => PLAN.pick.has(d.id));
+  for (const d of ds) { if (all) PLAN.pick.delete(d.id); else PLAN.pick.add(d.id); }
+  renderPlan();
+});
+$("#plan-part").addEventListener("input", () => {
+  PLAN.part = Number($("#plan-part").value) / 100;
+  $("#plan-part-v").textContent = `${$("#plan-part").value} %`;
+});
+$("#plan-go").addEventListener("click", () => {
+  if (!PLAN.pick.size) return;
+  PLAN.busy = true;
+  renderPlan();
+  command({ type: "coverage_plan", drones: [...PLAN.pick], part_thermique: PLAN.part }, "Drones transmis : calcul du plan de vol");
+  setTimeout(() => { if (PLAN.busy) { PLAN.busy = false; renderPlan(); } }, 60000);
+});
+$("#plan-edit").addEventListener("click", () => { PLAN.step = "drones"; showPlanOnMap(); renderPlan(); });
+$("#plan-export").addEventListener("click", () => {
+  PLAN.exportPending = true;
+  $("#plan-export").disabled = true;
+  $("#plan-export").textContent = "Préparation de l'export…";
+  command({ type: "coverage_export" }, "Export QGroundControl demandé");
+  setTimeout(() => { if (PLAN.exportPending) onPlanExport(null); }, 20000);
+});
+function onPlanExport(m) {
+  const mine = PLAN.exportPending;
+  PLAN.exportPending = false;
+  $("#plan-export").disabled = false;
+  $("#plan-export").textContent = "Exporter pour QGroundControl (.zip)";
+  if (!m) { if (mine) toast("Export QGroundControl : pas de réponse de la simulation", true); return; }
+  if (!mine) return;                                       // export demandé depuis un autre poste
+  const a = document.createElement("a");
+  a.href = `${m.url}?t=${Date.now()}`;
+  a.download = m.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast(`Export QGroundControl : ${m.day} sorties de jour, ${m.night} de nuit, ${m.relais} relais (${nf(m.size / 1024)} Ko)`);
+}
+$("#plan-launch").addEventListener("click", () => command({ type: "coverage_launch" }, "Plan validé : les drones partent sur leurs circuits"));
+$("#plan-stop").addEventListener("click", () => command({ type: "coverage_stop" }, "Plan arrêté : les drones du plan rentrent"));
+$("#plan-single").addEventListener("click", () => {
+  const on = !PLAN.run?.single;
+  command({ type: "coverage_single", on }, on ? "Passage unique : les drones finissent leur passage puis restent au sol" : "Surveillance en boucle rétablie");
+});
+$("#plan-mode").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  PLAN.mode = b.dataset.m;
+  showPlanOnMap();
+  renderPlan();
+});
+$("#plan-table").addEventListener("mouseover", (e) => map.highlightPlan(e.target.closest("tr[data-id]")?.dataset.id || null));
+$("#plan-table").addEventListener("mouseleave", () => map.highlightPlan(null));
+$("#massif-list").addEventListener("click", (e) => {
+  const li = e.target.closest("li.massif");
+  if (!li) return;
+  PLAN.sel = li.dataset.id;
+  $$("#massif-list li").forEach((x) => x.classList.toggle("sel", x === li));
+  map.focusMassif(li.dataset.id);
+});
+map.onMassif = (id) => {
+  if ($("#plan-card").hidden) openPlan();
+  $("#massif-fold").open = true;
+  PLAN.sel = id;
+  const li = $(`#massif-list li[data-id="${CSS.escape(id)}"]`);
+  $$("#massif-list li").forEach((x) => x.classList.toggle("sel", x === li));
+  li?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
+
 function syncList(ul, units) {
   const keep = new Set(units.map((u) => u.id));
   for (const li of [...ul.children]) if (!keep.has(li.dataset.id)) li.remove();
@@ -694,6 +1214,9 @@ function buildCard() {
         <span class="cam-tag ir">Thermique · capteur</span>
       </div></div>
       <div class="cam-ctrl">
+        ${u.role === "sentinelle" && map.geo ? `<div class="seg small" data-f="side" aria-label="Caméra visible affichée en FPV">
+          <button type="button" data-side="l" title="Caméra latérale gauche : fixe, tournée de 90° à gauche de la route">Gauche</button><button type="button" data-side="f" title="Caméra avant">Avant</button><button type="button" data-side="r" title="Caméra latérale droite : fixe, tournée de 90° à droite de la route">Droite</button><button type="button" data-side="3" title="Les trois caméras en même temps : avant en grand, gauche et droite dessous">Les 3</button>
+        </div>` : ""}
         <div class="seg small" data-f="pitch" aria-label="Orientation de la caméra">
           <button type="button" data-pitch="avant">Avant</button><button type="button" data-pitch="oblique">Oblique</button><button type="button" data-pitch="verticale">Verticale</button>
         </div>
@@ -739,6 +1262,13 @@ function buildCard() {
     command({ type: "set_camera", drone: u.id, pitch: b.dataset.pitch }, `Caméra de ${u.id} : ${b.textContent.toLowerCase()}`)));
   $$("[data-cmode]", card).forEach((b) => b.addEventListener("click", () =>
     command({ type: "set_camera", drone: u.id, mode: b.dataset.cmode }, `Caméra de ${u.id} : mode ${b.textContent.toLowerCase()}`)));
+  $$("[data-side]", card).forEach((b) => b.addEventListener("click", () => {
+    CAMS.side = b.dataset.side;
+    try { localStorage.setItem("pc.cam_side", CAMS.side); } catch { /* stockage indisponible */ }
+    mountCams(card, S.units.get(u.id) || u);
+    camsSync();
+    paintFpv();
+  }));
   $("[data-f=capture]", card)?.addEventListener("click", () => capture(u.id));
   $("[data-f=zone]", card)?.addEventListener("click", () => drawZone(u.id));
   $$("[data-box]", card).forEach((b) => b.addEventListener("click", () => { S.boxMode = b.dataset.box; drawBoxes(); }));
@@ -759,6 +1289,10 @@ const CAMS = { feed: new DroneFeed(), cams: null, els: null, order: null };
 CAMS.feed.fireSource = () => ({ src: map.fireTruth, grid: map.fireGrid, on: map.layerOn?.fire !== false });   // une caméra montre le feu réel
 try { CAMS.order = JSON.parse(localStorage.getItem("pc.cameras")); } catch { /* stockage indisponible */ }
 if (!Array.isArray(CAMS.order) || CAMS.order.length !== 3) CAMS.order = ["fpv", "tpv", "ir"];
+// Sentinelle : caméra visible affichée en FPV : gauche (l), avant (f), droite (r) ou les trois (3)
+try { CAMS.side = localStorage.getItem("pc.cam_side"); } catch { /* stockage indisponible */ }
+if (!["l", "f", "r", "3"].includes(CAMS.side)) CAMS.side = "f";
+const SIDE_TAG = { l: "FPV · caméra gauche", f: "FPV · caméra visible", r: "FPV · caméra droite", 3: "FPV · caméra avant" };
 
 function camEls() {
   if (CAMS.els) return CAMS.els;
@@ -766,7 +1300,8 @@ function camEls() {
     const el = document.createElement("div");
     el.className = `cam-src cam-3d ${k}`;
     el.dataset.src = k;
-    el.innerHTML = `<div class="dcam"></div>${k === "fpv" ? '<canvas class="boxes"></canvas>' : ""}<span class="cam-tag">${tag}</span>${k === "fpv" ? '<span class="cam-cross"></span>' : ""}`;
+    el.innerHTML = `<div class="dcam"></div>${k === "fpv" ? '<div class="dcam side l"></div><div class="dcam side r"></div><canvas class="boxes"></canvas>' : ""}`
+      + `<span class="cam-tag">${tag}</span>${k === "fpv" ? '<span class="cam-tag side l">Gauche</span><span class="cam-tag side r">Droite</span><span class="cam-cross"></span>' : ""}`;
     el.cross = el.querySelector(".cam-cross");
     return el;
   };
@@ -779,11 +1314,18 @@ function mountCams(card, u) {
   if (!box) return;
   const els = { ir: $(".video-box.cam-src", card) };          // déjà placée dans une vue après un premier montage
   if (map.geo) Object.assign(els, camEls());
+  // Sentinelle : caméras latérales fixes ; « Les 3 » : avant en grand, gauche et droite dessous (vue FPV en grand)
+  const side = els.fpv && u.kind === "drone" && u.role === "sentinelle" ? CAMS.side : "f";
+  CAMS.tri = side === "3";
+  if (CAMS.tri && CAMS.order[0] !== "fpv") CAMS.order = ["fpv", ...CAMS.order.filter((k) => k !== "fpv")];
   if (els.fpv) {                                  // libellé de la vue embarquée selon l'unité
     const drone = u.kind === "drone";
-    els.fpv.querySelector(".cam-tag").innerHTML = drone ? '<i class="rec"></i>FPV · caméra visible' : '<i class="rec"></i>FPV · équipage';
+    els.fpv.querySelector(".cam-tag").innerHTML = `<i class="rec"></i>${drone ? SIDE_TAG[side] : "FPV · équipage"}`;
     els.fpv.cross.hidden = !drone;
+    els.fpv.classList.toggle("tri", CAMS.tri);
+    els.fpv.classList.toggle("lat", side === "l" || side === "r");   // boîtes thermiques : caméra avant seulement
   }
+  $$("[data-side]", card).forEach((b) => b.classList.toggle("on", b.dataset.side === side));
   const order = CAMS.order.filter((k) => els[k]);
   const slots = $$(".cam-slot", box);
   order.forEach((k, i) => { if (els[k].parentElement !== slots[i]) slots[i].appendChild(els[k]); });
@@ -794,6 +1336,14 @@ function mountCams(card, u) {
       tpv: new DroneCam($(".dcam", els.tpv), CAMS.feed, { mode: "tpv" }) };
   }
   for (const [k, c] of Object.entries(CAMS.cams || {})) { c.setDrone(u.id); c.setFps(order[0] === k ? 30 : 12); }
+  CAMS.cams?.fpv.setSide(side === "l" ? -90 : side === "r" ? 90 : 0);
+  if (CAMS.tri && CAMS.cams && !CAMS.sides) {      // créées au premier usage : chaque vue 3D coûte un rendu de plus
+    CAMS.sides = { l: new DroneCam($(".dcam.side.l", els.fpv), CAMS.feed, { mode: "fpv" }),
+      r: new DroneCam($(".dcam.side.r", els.fpv), CAMS.feed, { mode: "fpv" }) };
+    CAMS.sides.l.setSide(-90);
+    CAMS.sides.r.setSide(90);
+  }
+  if (CAMS.tri) for (const c of Object.values(CAMS.sides || {})) { c.setDrone(u.id); c.setFps(15); }
   paintFpv();                                       // efface les boîtes de l'unité précédente
   slots.slice(1).forEach((sl) => {
     sl.onclick = () => {
@@ -815,6 +1365,7 @@ function mountCams(card, u) {
 function camsSync() {
   const on = !!CAMS.cams && map.geo && S.units.has(S.selected) && !document.body.classList.contains("no-detail");
   for (const c of Object.values(CAMS.cams || {})) c.setActive(on);
+  for (const c of Object.values(CAMS.sides || {})) c.setActive(on && CAMS.tri);
 }
 
 function refreshCard() {

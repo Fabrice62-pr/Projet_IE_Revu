@@ -88,6 +88,7 @@ class Bridge:
                 "people": sim.ground.people() + sim.civil.people(),
                 "fire": self._fire_changes(), "casualties": sim.civil.casualties_telemetry(sim.t),
                 "radio": sim.fleet.radio_state(), "incidents": sim.fleet.incidents_state(), "patrols": sim.fleet.patrols.state(),
+                "coverage_run": sim.coverage.run.state(),
                 "video": self._video_state(), "yolo": {"model": sim.judge.model, "on": sim.judge.enabled}, "world": sim.world_state()}
 
     # ------------------------------------------------------------- vidéo thermique
@@ -171,6 +172,8 @@ class Bridge:
         self.last_rec_t = float("-inf")
         self.connected = True
         self.sim.log(f"Poste de commandement connecté ({self.url})")
+        if self.sim.coverage.message is not None:      # planification en cours : le serveur la garde pour les dashboards
+            await ws.send(json.dumps(self.sim.coverage.message, ensure_ascii=False))
         for m in self.queue:
             await ws.send(m)
         self.queue.clear()

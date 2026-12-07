@@ -54,7 +54,7 @@ def main() -> None:
         mass = m.mass_empty + m.payload_count * m.payload_unit_kg
         out += [f"## {m.name} ({m.prefix}-n)", "", s["description"], "",
                 "| | |", "|---|---|",
-                f"| Type | {'voilure fixe' if m.fixed_wing else 'multirotor'} |"]
+                f"| Type | {'avion à décollage vertical (quadplane 4+1)' if m.vtol else 'voilure fixe' if m.fixed_wing else 'multirotor'} |"]
         for k, v in s["cellule"].items():
             out.append(f"| {k.replace('_', ' ').capitalize()} | {v} |")
         b = s["batterie"]
@@ -72,6 +72,9 @@ def main() -> None:
         out += ["", "**Capteurs**", ""]
         for c in s.get("capteurs", []):
             extra = f", {c['resolution'][0]}×{c['resolution'][1]} px, champ {c['champ_deg'][0]}°×{c['champ_deg'][1]}°" if "champ_deg" in c else ""
+            if c.get("orientation_deg"):
+                o = float(c["orientation_deg"])
+                extra += f", fixe, tournée de {abs(o):g}° vers la {'gauche' if o < 0 else 'droite'}"
             out.append(f"- {c['modele']} ({c['type']}{extra})")
         out += ["", "**Nomenclature**", "", "| Pièce | Prix |", "|---|---|"]
         for x in s.get("nomenclature", []):

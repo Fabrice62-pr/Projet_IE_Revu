@@ -293,7 +293,7 @@ class Orchestrator:
             ds = self.select(a, ctx, center, operator, LOITER["patrol"])
             out = []
             for d in ds:
-                task = fleet.patrol_task(d, center, float(a.get("radius", 1000)))
+                task = fleet.patrol_task(d, center, float(a.get("radius", 1000)), operator=operator)
                 if task is not None:
                     d.assign(task, now)
                     out.append(d)

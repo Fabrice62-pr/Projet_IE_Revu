@@ -1,0 +1,6437 @@
+{
+ "type": "campagne",
+ "nom": "Plan de surveillance contre quadrillage",
+ "description": "Surveillance par le plan calculé (sim/coverage_plan.py : guet fumée sur toute la forêt et balayage thermique ciblé, sorties découpées pour la batterie) contre les zones quadrillées dynamiques (réglage par défaut). Le plan couvre toute l'emprise d'Ifrane ; il est calculé et lancé au départ, sans opérateur. Les drones hors du plan restent au sol jusqu'à une intervention ou une demande d'entraide. Même scénario et mêmes graines que la campagne « Quadrillage et convergence ». Deux variantes tracent la zone sur le carré de 14 km où le scénario allume les feux.",
+ "date": "2026-12-06 12:15",
+ "duree_min": 90,
+ "graines": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "scenario": [
+  {
+   "t": 600,
+   "action": {
+    "type": "ignite",
+    "position": "random"
+   }
+  }
+ ],
+ "commun": {
+  "civils.braconniers.actifs": false
+ },
+ "indicateurs": {
+  "delai_alerte_min": {
+   "libelle": "Délai départ de feu → première alerte",
+   "unite": "min",
+   "sens": "bas",
+   "famille": "Détection"
+  },
+  "delai_confirmation_min": {
+   "libelle": "Délai départ de feu → feu confirmé",
+   "unite": "min",
+   "sens": "bas",
+   "famille": "Détection"
+  },
+  "feux_detectes_pct": {
+   "libelle": "Départs de feu détectés",
+   "unite": "%",
+   "sens": "haut",
+   "famille": "Détection"
+  },
+  "fausses_alertes": {
+   "libelle": "Fausses alertes confirmées (feu de camp, barbecue, braises)",
+   "unite": "",
+   "sens": "bas",
+   "famille": "Détection"
+  },
+  "decisions_pc": {
+   "libelle": "Décisions demandées au PC (moyens au sol)",
+   "unite": "",
+   "sens": "info",
+   "famille": "Détection"
+  },
+  "surface_brulee_ha": {
+   "libelle": "Surface parcourue par le feu",
+   "unite": "ha",
+   "sens": "bas",
+   "famille": "Lutte"
+  },
+  "feux_eteints_pct": {
+   "libelle": "Feux déclarés éteints",
+   "unite": "%",
+   "sens": "haut",
+   "famille": "Lutte"
+  },
+  "feux_etablis_pct": {
+   "libelle": "Feux devenus établis",
+   "unite": "%",
+   "sens": "bas",
+   "famille": "Lutte"
+  },
+  "delai_premiere_boule_min": {
+   "libelle": "Délai départ de feu → première boule",
+   "unite": "min",
+   "sens": "bas",
+   "famille": "Lutte"
+  },
+  "delai_attaque_sol_min": {
+   "libelle": "Délai départ de feu → première attaque au sol",
+   "unite": "min",
+   "sens": "bas",
+   "famille": "Lutte"
+  },
+  "boules_larguees": {
+   "libelle": "Boules extinctrices larguées",
+   "unite": "",
+   "sens": "info",
+   "famille": "Lutte"
+  },
+  "boules_efficaces_pct": {
+   "libelle": "Boules efficaces",
+   "unite": "%",
+   "sens": "haut",
+   "famille": "Lutte"
+  },
+  "cellules_eteintes_pompiers": {
+   "libelle": "Cellules éteintes par les pompiers",
+   "unite": "",
+   "sens": "info",
+   "famille": "Lutte"
+  },
+  "heures_vol": {
+   "libelle": "Heures de vol (flotte)",
+   "unite": "h",
+   "sens": "info",
+   "famille": "Flotte"
+  },
+  "distance_km": {
+   "libelle": "Distance parcourue (flotte)",
+   "unite": "km",
+   "sens": "info",
+   "famille": "Flotte"
+  },
+  "retours_auto": {
+   "libelle": "Retours automatiques (batterie, vent, liaison)",
+   "unite": "",
+   "sens": "bas",
+   "famille": "Flotte"
+  },
+  "pertes_liaison": {
+   "libelle": "Pertes de liaison radio",
+   "unite": "",
+   "sens": "bas",
+   "famille": "Flotte"
+  },
+  "relais_deployes": {
+   "libelle": "Relais radio déployés",
+   "unite": "",
+   "sens": "info",
+   "famille": "Flotte"
+  },
+  "demandes_aide": {
+   "libelle": "Demandes d'aide entre drones",
+   "unite": "",
+   "sens": "info",
+   "famille": "Entraide"
+  },
+  "aides_acceptees": {
+   "libelle": "Aides acceptées",
+   "unite": "",
+   "sens": "info",
+   "famille": "Entraide"
+  },
+  "confirmations_soi_meme": {
+   "libelle": "Confirmations par le drone qui a vu le feu",
+   "unite": "",
+   "sens": "info",
+   "famille": "Entraide"
+  },
+  "delai_aide_s": {
+   "libelle": "Délai demande → acceptation",
+   "unite": "s",
+   "sens": "bas",
+   "famille": "Entraide"
+  },
+  "alertes_relayees": {
+   "libelle": "Alertes passées de voisin en voisin",
+   "unite": "",
+   "sens": "info",
+   "famille": "Entraide"
+  },
+  "base_avancee_deploiements": {
+   "libelle": "Déploiements de la base avancée",
+   "unite": "",
+   "sens": "info",
+   "famille": "Flotte"
+  },
+  "victimes": {
+   "libelle": "Victimes",
+   "unite": "",
+   "sens": "bas",
+   "famille": "Secours"
+  },
+  "delai_admission_min": {
+   "libelle": "Délai blessure → admission à l'hôpital",
+   "unite": "min",
+   "sens": "bas",
+   "famille": "Secours"
+  },
+  "personnes_evacuees": {
+   "libelle": "Visiteurs évacués",
+   "unite": "",
+   "sens": "info",
+   "famille": "Secours"
+  },
+  "braconniers_reperes_pct": {
+   "libelle": "Groupes de braconniers repérés",
+   "unite": "%",
+   "sens": "haut",
+   "famille": "Braconnage"
+  },
+  "braconniers_interpelles": {
+   "libelle": "Groupes interpellés",
+   "unite": "",
+   "sens": "haut",
+   "famille": "Braconnage"
+  },
+  "cout_flotte_eur": {
+   "libelle": "Coût de la flotte de drones",
+   "unite": "€",
+   "sens": "bas",
+   "famille": "Coût"
+  }
+ },
+ "variantes": [
+  {
+   "nom": "Quadrillage, convergence",
+   "modifs": {},
+   "description": "Référence : zones quadrillées dynamiques, réglage par défaut",
+   "runs": [
+    {
+     "uid": "1796558314-1-853366",
+     "graine": 1,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.57,
+      "delai_confirmation_min": 7.03,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 67.95,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 8.07,
+      "delai_attaque_sol_min": 23.7,
+      "boules_larguees": 24,
+      "boules_efficaces_pct": 16.7,
+      "cellules_eteintes_pompiers": 9,
+      "heures_vol": 10.74,
+      "distance_km": 681.5,
+      "retours_auto": 3,
+      "pertes_liaison": 41,
+      "relais_deployes": 0,
+      "demandes_aide": 14,
+      "aides_acceptees": 12,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 11,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.6,
+       "confirme_min": 7.0,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 310.7
+    },
+    {
+     "uid": "1796558314-2-685548",
+     "graine": 2,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.23,
+      "delai_confirmation_min": 1.0,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.09,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 1.88,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 1,
+      "boules_efficaces_pct": 100.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 4.68,
+      "distance_km": 279.4,
+      "retours_auto": 3,
+      "pertes_liaison": 9,
+      "relais_deployes": 0,
+      "demandes_aide": 0,
+      "aides_acceptees": 0,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": null,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.2,
+       "confirme_min": 1.0,
+       "confirme_par": "sentinelle",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 160.8
+    },
+    {
+     "uid": "1796558314-3-107406",
+     "graine": 3,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.87,
+      "delai_confirmation_min": 2.73,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 6,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.9,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 3.77,
+      "delai_attaque_sol_min": 6.87,
+      "boules_larguees": 16,
+      "boules_efficaces_pct": 25.0,
+      "cellules_eteintes_pompiers": 6,
+      "heures_vol": 7.35,
+      "distance_km": 435.4,
+      "retours_auto": 3,
+      "pertes_liaison": 33,
+      "relais_deployes": 0,
+      "demandes_aide": 4,
+      "aides_acceptees": 4,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 10,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.9,
+       "confirme_min": 2.7,
+       "confirme_par": "sentinelle",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 203.0
+    },
+    {
+     "uid": "1796558314-4-936960",
+     "graine": 4,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.13,
+      "delai_confirmation_min": 1.87,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 5,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.09,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 3.28,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 1,
+      "boules_efficaces_pct": 100.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 5.58,
+      "distance_km": 331.1,
+      "retours_auto": 0,
+      "pertes_liaison": 14,
+      "relais_deployes": 0,
+      "demandes_aide": 1,
+      "aides_acceptees": 1,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 1,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.1,
+       "confirme_min": 1.9,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 179.2
+    },
+    {
+     "uid": "1796558314-5-733107",
+     "graine": 5,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.93,
+      "delai_confirmation_min": 2.9,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.9,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 3.68,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 10,
+      "boules_efficaces_pct": 60.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 6.22,
+      "distance_km": 370.3,
+      "retours_auto": 3,
+      "pertes_liaison": 11,
+      "relais_deployes": 0,
+      "demandes_aide": 3,
+      "aides_acceptees": 3,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 2.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.9,
+       "confirme_min": 2.9,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 183.1
+    },
+    {
+     "uid": "1796558314-6-890258",
+     "graine": 6,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.77,
+      "delai_confirmation_min": 4.2,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 39.51,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 4.94,
+      "delai_attaque_sol_min": 23.33,
+      "boules_larguees": 41,
+      "boules_efficaces_pct": 24.4,
+      "cellules_eteintes_pompiers": 4,
+      "heures_vol": 8.95,
+      "distance_km": 543.8,
+      "retours_auto": 1,
+      "pertes_liaison": 15,
+      "relais_deployes": 0,
+      "demandes_aide": 15,
+      "aides_acceptees": 15,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 6,
+      "base_avancee_deploiements": 4,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 21,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.8,
+       "confirme_min": 4.2,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 275.0
+    },
+    {
+     "uid": "1796558314-7-889513",
+     "graine": 7,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.2,
+      "delai_confirmation_min": 2.8,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 4,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 59.76,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 3.79,
+      "delai_attaque_sol_min": 33.77,
+      "boules_larguees": 54,
+      "boules_efficaces_pct": 22.2,
+      "cellules_eteintes_pompiers": 6,
+      "heures_vol": 9.6,
+      "distance_km": 574.0,
+      "retours_auto": 1,
+      "pertes_liaison": 10,
+      "relais_deployes": 0,
+      "demandes_aide": 15,
+      "aides_acceptees": 11,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 4,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 20,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.2,
+       "confirme_min": 2.8,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 282.5
+    },
+    {
+     "uid": "1796558314-8-499760",
+     "graine": 8,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.33,
+      "delai_confirmation_min": 6.23,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 16.38,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 6.93,
+      "delai_attaque_sol_min": 24.88,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 32.1,
+      "cellules_eteintes_pompiers": 4,
+      "heures_vol": 11.01,
+      "distance_km": 714.0,
+      "retours_auto": 2,
+      "pertes_liaison": 31,
+      "relais_deployes": 0,
+      "demandes_aide": 24,
+      "aides_acceptees": 19,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 4,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.3,
+       "confirme_min": 6.2,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 329.6
+    },
+    {
+     "uid": "1796558314-9-350024",
+     "graine": 9,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.6,
+      "delai_confirmation_min": 3.83,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 5,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.09,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 4.67,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 5,
+      "boules_efficaces_pct": 20.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 5.51,
+      "distance_km": 327.5,
+      "retours_auto": 2,
+      "pertes_liaison": 7,
+      "relais_deployes": 0,
+      "demandes_aide": 2,
+      "aides_acceptees": 2,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.5,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.6,
+       "confirme_min": 3.8,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 170.9
+    },
+    {
+     "uid": "1796558314-10-231135",
+     "graine": 10,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.43,
+      "delai_confirmation_min": 6.57,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 64.08,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 7.2,
+      "delai_attaque_sol_min": 25.32,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 14.3,
+      "cellules_eteintes_pompiers": 11,
+      "heures_vol": 13.38,
+      "distance_km": 855.1,
+      "retours_auto": 4,
+      "pertes_liaison": 56,
+      "relais_deployes": 0,
+      "demandes_aide": 21,
+      "aides_acceptees": 16,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 12,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.4,
+       "confirme_min": 6.6,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 402.4
+    },
+    {
+     "uid": "1796558314-11-217229",
+     "graine": 11,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.5,
+      "delai_confirmation_min": 8.47,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.36,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 9.28,
+      "delai_attaque_sol_min": 17.48,
+      "boules_larguees": 8,
+      "boules_efficaces_pct": 12.5,
+      "cellules_eteintes_pompiers": 3,
+      "heures_vol": 6.93,
+      "distance_km": 418.0,
+      "retours_auto": 3,
+      "pertes_liaison": 23,
+      "relais_deployes": 0,
+      "demandes_aide": 4,
+      "aides_acceptees": 3,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 2.0,
+      "alertes_relayees": 6,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.5,
+       "confirme_min": 8.5,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 210.9
+    },
+    {
+     "uid": "1796558314-12-930441",
+     "graine": 12,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.25,
+      "delai_confirmation_min": 3.27,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.18,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 4.21,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 14,
+      "boules_efficaces_pct": 14.3,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 6.28,
+      "distance_km": 372.7,
+      "retours_auto": 1,
+      "pertes_liaison": 19,
+      "relais_deployes": 0,
+      "demandes_aide": 6,
+      "aides_acceptees": 6,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 19,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.2,
+       "confirme_min": 3.3,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Quadrillage, convergence",
+     "calcul_s": 186.8
+    }
+   ],
+   "synthese": {
+    "delai_alerte_min": {
+     "mediane": 1.54,
+     "min": 0.13,
+     "max": 2.77,
+     "n": 12
+    },
+    "delai_confirmation_min": {
+     "mediane": 3.55,
+     "min": 1.0,
+     "max": 8.47,
+     "n": 12
+    },
+    "feux_detectes_pct": {
+     "mediane": 100.0,
+     "min": 100.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "fausses_alertes": {
+     "mediane": 2.0,
+     "min": 0,
+     "max": 6,
+     "n": 12
+    },
+    "decisions_pc": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "surface_brulee_ha": {
+     "mediane": 0.9,
+     "min": 0.09,
+     "max": 67.95,
+     "n": 12
+    },
+    "feux_eteints_pct": {
+     "mediane": 100.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "feux_etablis_pct": {
+     "mediane": 50.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "delai_premiere_boule_min": {
+     "mediane": 4.44,
+     "min": 1.88,
+     "max": 9.28,
+     "n": 12
+    },
+    "delai_attaque_sol_min": {
+     "mediane": 23.7,
+     "min": 6.87,
+     "max": 33.77,
+     "n": 7
+    },
+    "boules_larguees": {
+     "mediane": 15.0,
+     "min": 1,
+     "max": 54,
+     "n": 12
+    },
+    "boules_efficaces_pct": {
+     "mediane": 23.3,
+     "min": 12.5,
+     "max": 100.0,
+     "n": 12
+    },
+    "cellules_eteintes_pompiers": {
+     "mediane": 3.5,
+     "min": 0,
+     "max": 11,
+     "n": 12
+    },
+    "heures_vol": {
+     "mediane": 7.14,
+     "min": 4.68,
+     "max": 13.38,
+     "n": 12
+    },
+    "distance_km": {
+     "mediane": 426.7,
+     "min": 279.4,
+     "max": 855.1,
+     "n": 12
+    },
+    "retours_auto": {
+     "mediane": 2.5,
+     "min": 0,
+     "max": 4,
+     "n": 12
+    },
+    "pertes_liaison": {
+     "mediane": 17.0,
+     "min": 7,
+     "max": 56,
+     "n": 12
+    },
+    "relais_deployes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "demandes_aide": {
+     "mediane": 5.0,
+     "min": 0,
+     "max": 24,
+     "n": 12
+    },
+    "aides_acceptees": {
+     "mediane": 5.0,
+     "min": 0,
+     "max": 19,
+     "n": 12
+    },
+    "confirmations_soi_meme": {
+     "mediane": 0.5,
+     "min": 0,
+     "max": 2,
+     "n": 12
+    },
+    "delai_aide_s": {
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 2.0,
+     "n": 11
+    },
+    "alertes_relayees": {
+     "mediane": 3.0,
+     "min": 0,
+     "max": 12,
+     "n": 12
+    },
+    "base_avancee_deploiements": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 4,
+     "n": 12
+    },
+    "victimes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "delai_admission_min": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "personnes_evacuees": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 21,
+     "n": 12
+    },
+    "braconniers_reperes_pct": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "braconniers_interpelles": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "cout_flotte_eur": {
+     "mediane": 34200.0,
+     "min": 34200,
+     "max": 34200,
+     "n": 12
+    }
+   }
+  },
+  {
+   "nom": "Plan, 3 Sentinelles",
+   "modifs": {
+    "planification.attendre_plan": true,
+    "planification.auto": {
+     "zone": "emprise",
+     "drones": [
+      "SEN-1",
+      "SEN-2",
+      "SEN-3"
+     ],
+     "part_thermique": 0.3
+    }
+   },
+   "description": "Plan de surveillance, 3 Sentinelles, 30 % du temps de jour en thermique",
+   "runs": [
+    {
+     "uid": "1796558314-1-37234",
+     "graine": 1,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.43,
+      "delai_confirmation_min": 5.0,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 81.27,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 6.03,
+      "delai_attaque_sol_min": 22.58,
+      "boules_larguees": 25,
+      "boules_efficaces_pct": 20.0,
+      "cellules_eteintes_pompiers": 7,
+      "heures_vol": 11.07,
+      "distance_km": 711.3,
+      "retours_auto": 4,
+      "pertes_liaison": 47,
+      "relais_deployes": 0,
+      "demandes_aide": 8,
+      "aides_acceptees": 7,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 2.0,
+      "alertes_relayees": 12,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.4,
+       "confirme_min": 5.0,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 318.8
+    },
+    {
+     "uid": "1796558314-2-582807",
+     "graine": 2,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 10.07,
+      "delai_confirmation_min": 11.5,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 40.23,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 12.24,
+      "delai_attaque_sol_min": 26.74,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 17.9,
+      "cellules_eteintes_pompiers": 20,
+      "heures_vol": 10.4,
+      "distance_km": 652.2,
+      "retours_auto": 5,
+      "pertes_liaison": 56,
+      "relais_deployes": 0,
+      "demandes_aide": 18,
+      "aides_acceptees": 14,
+      "confirmations_soi_meme": 3,
+      "delai_aide_s": 1.5,
+      "alertes_relayees": 6,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 10.1,
+       "confirme_min": 11.5,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 350.9
+    },
+    {
+     "uid": "1796558314-3-58880",
+     "graine": 3,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.93,
+      "delai_confirmation_min": 2.2,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 5,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 10.44,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 3.6,
+      "delai_attaque_sol_min": 6.45,
+      "boules_larguees": 32,
+      "boules_efficaces_pct": 21.9,
+      "cellules_eteintes_pompiers": 36,
+      "heures_vol": 11.08,
+      "distance_km": 683.9,
+      "retours_auto": 6,
+      "pertes_liaison": 46,
+      "relais_deployes": 0,
+      "demandes_aide": 13,
+      "aides_acceptees": 11,
+      "confirmations_soi_meme": 3,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 15,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.9,
+       "confirme_min": 2.2,
+       "confirme_par": "sentinelle",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 322.1
+    },
+    {
+     "uid": "1796558314-4-31654",
+     "graine": 4,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 41.27,
+      "delai_confirmation_min": 42.8,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 5,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 4.95,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 44.62,
+      "delai_attaque_sol_min": 67.22,
+      "boules_larguees": 20,
+      "boules_efficaces_pct": 20.0,
+      "cellules_eteintes_pompiers": 8,
+      "heures_vol": 8.51,
+      "distance_km": 526.8,
+      "retours_auto": 2,
+      "pertes_liaison": 44,
+      "relais_deployes": 0,
+      "demandes_aide": 4,
+      "aides_acceptees": 4,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 3,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 41.3,
+       "confirme_min": 42.8,
+       "confirme_par": "largueur",
+       "incident": "F5"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 253.3
+    },
+    {
+     "uid": "1796558314-5-564744",
+     "graine": 5,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.63,
+      "delai_confirmation_min": 1.7,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 3,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.54,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 2.51,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 12,
+      "boules_efficaces_pct": 50.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 5.42,
+      "distance_km": 324.2,
+      "retours_auto": 1,
+      "pertes_liaison": 17,
+      "relais_deployes": 0,
+      "demandes_aide": 2,
+      "aides_acceptees": 2,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.6,
+       "confirme_min": 1.7,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 183.2
+    },
+    {
+     "uid": "1796558314-6-858822",
+     "graine": 6,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.43,
+      "delai_confirmation_min": 2.4,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 34.02,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 3.21,
+      "delai_attaque_sol_min": 20.94,
+      "boules_larguees": 44,
+      "boules_efficaces_pct": 15.9,
+      "cellules_eteintes_pompiers": 6,
+      "heures_vol": 9.91,
+      "distance_km": 602.2,
+      "retours_auto": 5,
+      "pertes_liaison": 22,
+      "relais_deployes": 0,
+      "demandes_aide": 25,
+      "aides_acceptees": 21,
+      "confirmations_soi_meme": 3,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 5,
+      "base_avancee_deploiements": 3,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 19,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.4,
+       "confirme_min": 2.4,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 294.8
+    },
+    {
+     "uid": "1796558314-7-71304",
+     "graine": 7,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.83,
+      "delai_confirmation_min": 2.43,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 43.56,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 3.45,
+      "delai_attaque_sol_min": 32.16,
+      "boules_larguees": 52,
+      "boules_efficaces_pct": 26.9,
+      "cellules_eteintes_pompiers": 4,
+      "heures_vol": 10.47,
+      "distance_km": 642.4,
+      "retours_auto": 4,
+      "pertes_liaison": 18,
+      "relais_deployes": 0,
+      "demandes_aide": 22,
+      "aides_acceptees": 21,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 5,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.8,
+       "confirme_min": 2.4,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 330.2
+    },
+    {
+     "uid": "1796558314-8-625979",
+     "graine": 8,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 3.4,
+      "delai_confirmation_min": 8.27,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 23.31,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 8.99,
+      "delai_attaque_sol_min": 26.93,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 32.1,
+      "cellules_eteintes_pompiers": 3,
+      "heures_vol": 10.35,
+      "distance_km": 660.0,
+      "retours_auto": 2,
+      "pertes_liaison": 42,
+      "relais_deployes": 0,
+      "demandes_aide": 15,
+      "aides_acceptees": 15,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 7,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 3.4,
+       "confirme_min": 8.3,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 323.9
+    },
+    {
+     "uid": "1796558314-9-739506",
+     "graine": 9,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.8,
+      "delai_confirmation_min": 5.93,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.18,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 6.83,
+      "delai_attaque_sol_min": 14.55,
+      "boules_larguees": 10,
+      "boules_efficaces_pct": 10.0,
+      "cellules_eteintes_pompiers": 1,
+      "heures_vol": 6.07,
+      "distance_km": 366.8,
+      "retours_auto": 1,
+      "pertes_liaison": 21,
+      "relais_deployes": 0,
+      "demandes_aide": 7,
+      "aides_acceptees": 5,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.8,
+       "confirme_min": 5.9,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 190.6
+    },
+    {
+     "uid": "1796558314-10-925543",
+     "graine": 10,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.5,
+      "delai_confirmation_min": 7.7,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 13.68,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 8.41,
+      "delai_attaque_sol_min": 29.68,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 25.0,
+      "cellules_eteintes_pompiers": 3,
+      "heures_vol": 10.9,
+      "distance_km": 696.9,
+      "retours_auto": 2,
+      "pertes_liaison": 76,
+      "relais_deployes": 0,
+      "demandes_aide": 18,
+      "aides_acceptees": 12,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 18,
+      "base_avancee_deploiements": 3,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.5,
+       "confirme_min": 7.7,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 336.1
+    },
+    {
+     "uid": "1796558314-11-537910",
+     "graine": 11,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 4.07,
+      "delai_confirmation_min": 8.93,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 5,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.99,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 9.69,
+      "delai_attaque_sol_min": 17.95,
+      "boules_larguees": 16,
+      "boules_efficaces_pct": 18.8,
+      "cellules_eteintes_pompiers": 7,
+      "heures_vol": 8.3,
+      "distance_km": 501.8,
+      "retours_auto": 5,
+      "pertes_liaison": 42,
+      "relais_deployes": 0,
+      "demandes_aide": 3,
+      "aides_acceptees": 3,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 12,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 4.1,
+       "confirme_min": 8.9,
+       "confirme_par": "sentinelle",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 241.5
+    },
+    {
+     "uid": "1796558475-12-353554",
+     "graine": 12,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.73,
+      "delai_confirmation_min": 2.1,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.36,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 2.9,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 20,
+      "boules_efficaces_pct": 15.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 6.78,
+      "distance_km": 403.1,
+      "retours_auto": 3,
+      "pertes_liaison": 24,
+      "relais_deployes": 0,
+      "demandes_aide": 9,
+      "aides_acceptees": 9,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 18,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.7,
+       "confirme_min": 2.1,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles",
+     "calcul_s": 192.5
+    }
+   ],
+   "synthese": {
+    "delai_alerte_min": {
+     "mediane": 1.71,
+     "min": 0.43,
+     "max": 41.27,
+     "n": 12
+    },
+    "delai_confirmation_min": {
+     "mediane": 5.46,
+     "min": 1.7,
+     "max": 42.8,
+     "n": 12
+    },
+    "feux_detectes_pct": {
+     "mediane": 100.0,
+     "min": 100.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "fausses_alertes": {
+     "mediane": 2.0,
+     "min": 0,
+     "max": 5,
+     "n": 12
+    },
+    "decisions_pc": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "surface_brulee_ha": {
+     "mediane": 12.06,
+     "min": 0.18,
+     "max": 81.27,
+     "n": 12
+    },
+    "feux_eteints_pct": {
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "feux_etablis_pct": {
+     "mediane": 100.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "delai_premiere_boule_min": {
+     "mediane": 6.43,
+     "min": 2.51,
+     "max": 44.62,
+     "n": 12
+    },
+    "delai_attaque_sol_min": {
+     "mediane": 24.66,
+     "min": 6.45,
+     "max": 67.22,
+     "n": 10
+    },
+    "boules_larguees": {
+     "mediane": 26.5,
+     "min": 10,
+     "max": 52,
+     "n": 12
+    },
+    "boules_efficaces_pct": {
+     "mediane": 20.0,
+     "min": 10.0,
+     "max": 50.0,
+     "n": 12
+    },
+    "cellules_eteintes_pompiers": {
+     "mediane": 5.0,
+     "min": 0,
+     "max": 36,
+     "n": 12
+    },
+    "heures_vol": {
+     "mediane": 10.13,
+     "min": 5.42,
+     "max": 11.08,
+     "n": 12
+    },
+    "distance_km": {
+     "mediane": 622.3,
+     "min": 324.2,
+     "max": 711.3,
+     "n": 12
+    },
+    "retours_auto": {
+     "mediane": 3.5,
+     "min": 1,
+     "max": 6,
+     "n": 12
+    },
+    "pertes_liaison": {
+     "mediane": 42.0,
+     "min": 17,
+     "max": 76,
+     "n": 12
+    },
+    "relais_deployes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "demandes_aide": {
+     "mediane": 11.0,
+     "min": 2,
+     "max": 25,
+     "n": 12
+    },
+    "aides_acceptees": {
+     "mediane": 10.0,
+     "min": 2,
+     "max": 21,
+     "n": 12
+    },
+    "confirmations_soi_meme": {
+     "mediane": 0.5,
+     "min": 0,
+     "max": 3,
+     "n": 12
+    },
+    "delai_aide_s": {
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 2.0,
+     "n": 12
+    },
+    "alertes_relayees": {
+     "mediane": 5.5,
+     "min": 0,
+     "max": 18,
+     "n": 12
+    },
+    "base_avancee_deploiements": {
+     "mediane": 1.5,
+     "min": 0,
+     "max": 3,
+     "n": 12
+    },
+    "victimes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "delai_admission_min": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "personnes_evacuees": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 19,
+     "n": 12
+    },
+    "braconniers_reperes_pct": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "braconniers_interpelles": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "cout_flotte_eur": {
+     "mediane": 34200.0,
+     "min": 34200,
+     "max": 34200,
+     "n": 12
+    }
+   }
+  },
+  {
+   "nom": "Plan, 3 Sentinelles, sans bosquets",
+   "modifs": {
+    "planification.attendre_plan": true,
+    "planification.auto": {
+     "zone": "emprise",
+     "drones": [
+      "SEN-1",
+      "SEN-2",
+      "SEN-3"
+     ],
+     "part_thermique": 0.3
+    },
+    "planification.bosquets_risque": false
+   },
+   "description": "Comme « Plan, 3 Sentinelles », sans les bosquets à risque (piste b désactivée)",
+   "runs": [
+    {
+     "uid": "1796558485-1-91670",
+     "graine": 1,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.47,
+      "delai_confirmation_min": 5.03,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 91.17,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 6.02,
+      "delai_attaque_sol_min": 22.93,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 32.1,
+      "cellules_eteintes_pompiers": 8,
+      "heures_vol": 12.31,
+      "distance_km": 752.3,
+      "retours_auto": 8,
+      "pertes_liaison": 64,
+      "relais_deployes": 0,
+      "demandes_aide": 8,
+      "aides_acceptees": 4,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.5,
+      "alertes_relayees": 29,
+      "base_avancee_deploiements": 4,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.5,
+       "confirme_min": 5.0,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 396.2
+    },
+    {
+     "uid": "1796558493-2-570543",
+     "graine": 2,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 8.91,
+      "delai_confirmation_min": 13.1,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 45.27,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 13.87,
+      "delai_attaque_sol_min": 37.45,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 14.3,
+      "cellules_eteintes_pompiers": 21,
+      "heures_vol": 10.58,
+      "distance_km": 662.2,
+      "retours_auto": 3,
+      "pertes_liaison": 64,
+      "relais_deployes": 0,
+      "demandes_aide": 17,
+      "aides_acceptees": 11,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 2.0,
+      "alertes_relayees": 8,
+      "base_avancee_deploiements": 3,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 8.9,
+       "confirme_min": 13.1,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 333.5
+    },
+    {
+     "uid": "1796558497-3-72421",
+     "graine": 3,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.13,
+      "delai_confirmation_min": 2.47,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 4,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 2.25,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 3.58,
+      "delai_attaque_sol_min": 6.6,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 10.7,
+      "cellules_eteintes_pompiers": 17,
+      "heures_vol": 9.75,
+      "distance_km": 593.1,
+      "retours_auto": 6,
+      "pertes_liaison": 47,
+      "relais_deployes": 0,
+      "demandes_aide": 12,
+      "aides_acceptees": 9,
+      "confirmations_soi_meme": 3,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 15,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.1,
+       "confirme_min": 2.5,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 277.3
+    },
+    {
+     "uid": "1796558497-4-605498",
+     "graine": 4,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 9.78,
+      "delai_confirmation_min": 11.5,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 8.46,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 12.94,
+      "delai_attaque_sol_min": 42.93,
+      "boules_larguees": 24,
+      "boules_efficaces_pct": 20.8,
+      "cellules_eteintes_pompiers": 4,
+      "heures_vol": 10.42,
+      "distance_km": 653.3,
+      "retours_auto": 4,
+      "pertes_liaison": 55,
+      "relais_deployes": 0,
+      "demandes_aide": 7,
+      "aides_acceptees": 8,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.5,
+      "alertes_relayees": 4,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 9.8,
+       "confirme_min": 11.5,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 304.7
+    },
+    {
+     "uid": "1796558501-5-143538",
+     "graine": 5,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.43,
+      "delai_confirmation_min": 1.77,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 1.98,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 2.48,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 23,
+      "boules_efficaces_pct": 47.8,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 7.09,
+      "distance_km": 430.6,
+      "retours_auto": 1,
+      "pertes_liaison": 30,
+      "relais_deployes": 0,
+      "demandes_aide": 11,
+      "aides_acceptees": 7,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.4,
+       "confirme_min": 1.8,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 231.4
+    },
+    {
+     "uid": "1796558505-6-320427",
+     "graine": 6,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 3.58,
+      "delai_confirmation_min": 5.0,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 62.01,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 5.73,
+      "delai_attaque_sol_min": 23.96,
+      "boules_larguees": 40,
+      "boules_efficaces_pct": 17.5,
+      "cellules_eteintes_pompiers": 6,
+      "heures_vol": 9.68,
+      "distance_km": 591.1,
+      "retours_auto": 6,
+      "pertes_liaison": 22,
+      "relais_deployes": 0,
+      "demandes_aide": 21,
+      "aides_acceptees": 15,
+      "confirmations_soi_meme": 5,
+      "delai_aide_s": 2.0,
+      "alertes_relayees": 9,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 22,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 3.6,
+       "confirme_min": 5.0,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 290.8
+    },
+    {
+     "uid": "1796558517-7-227507",
+     "graine": 7,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 13.3,
+      "delai_confirmation_min": 13.3,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 3,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 54.54,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 14.23,
+      "delai_attaque_sol_min": 42.12,
+      "boules_larguees": 50,
+      "boules_efficaces_pct": 20.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 10.3,
+      "distance_km": 625.4,
+      "retours_auto": 5,
+      "pertes_liaison": 18,
+      "relais_deployes": 0,
+      "demandes_aide": 25,
+      "aides_acceptees": 13,
+      "confirmations_soi_meme": 3,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 7,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 13.3,
+       "confirme_min": 13.3,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 296.7
+    },
+    {
+     "uid": "1796558525-8-364273",
+     "graine": 8,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.53,
+      "delai_confirmation_min": 7.67,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.18,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 8.53,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 4,
+      "boules_efficaces_pct": 50.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 5.19,
+      "distance_km": 309.9,
+      "retours_auto": 4,
+      "pertes_liaison": 22,
+      "relais_deployes": 0,
+      "demandes_aide": 1,
+      "aides_acceptees": 1,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 1,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.5,
+       "confirme_min": 7.7,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 178.2
+    },
+    {
+     "uid": "1796558555-9-648777",
+     "graine": 9,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 11.0,
+      "delai_confirmation_min": 12.1,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.72,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 12.82,
+      "delai_attaque_sol_min": 20.57,
+      "boules_larguees": 10,
+      "boules_efficaces_pct": 20.0,
+      "cellules_eteintes_pompiers": 5,
+      "heures_vol": 6.79,
+      "distance_km": 413.5,
+      "retours_auto": 1,
+      "pertes_liaison": 26,
+      "relais_deployes": 0,
+      "demandes_aide": 10,
+      "aides_acceptees": 7,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 4,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 11.0,
+       "confirme_min": 12.1,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 207.9
+    },
+    {
+     "uid": "1796558567-10-752635",
+     "graine": 10,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 11.47,
+      "delai_confirmation_min": 17.87,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 68.31,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 18.58,
+      "delai_attaque_sol_min": 37.35,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 28.6,
+      "cellules_eteintes_pompiers": 7,
+      "heures_vol": 12.17,
+      "distance_km": 779.4,
+      "retours_auto": 7,
+      "pertes_liaison": 64,
+      "relais_deployes": 0,
+      "demandes_aide": 10,
+      "aides_acceptees": 10,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 27,
+      "base_avancee_deploiements": 3,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 11.5,
+       "confirme_min": 17.9,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 388.9
+    },
+    {
+     "uid": "1796558589-11-807082",
+     "graine": 11,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 7.81,
+      "delai_confirmation_min": 12.13,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 1.8,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 12.92,
+      "delai_attaque_sol_min": 21.12,
+      "boules_larguees": 13,
+      "boules_efficaces_pct": 23.1,
+      "cellules_eteintes_pompiers": 16,
+      "heures_vol": 8.55,
+      "distance_km": 511.0,
+      "retours_auto": 5,
+      "pertes_liaison": 43,
+      "relais_deployes": 0,
+      "demandes_aide": 3,
+      "aides_acceptees": 0,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": null,
+      "alertes_relayees": 21,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 7.8,
+       "confirme_min": 12.1,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 288.8
+    },
+    {
+     "uid": "1796558596-12-240101",
+     "graine": 12,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.25,
+      "delai_confirmation_min": 3.63,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.54,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 4.28,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 12,
+      "boules_efficaces_pct": 50.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 5.69,
+      "distance_km": 336.3,
+      "retours_auto": 4,
+      "pertes_liaison": 34,
+      "relais_deployes": 0,
+      "demandes_aide": 2,
+      "aides_acceptees": 2,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 19,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.2,
+       "confirme_min": 3.6,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, sans bosquets",
+     "calcul_s": 178.8
+    }
+   ],
+   "synthese": {
+    "delai_alerte_min": {
+     "mediane": 5.7,
+     "min": 0.13,
+     "max": 13.3,
+     "n": 12
+    },
+    "delai_confirmation_min": {
+     "mediane": 9.59,
+     "min": 1.77,
+     "max": 17.87,
+     "n": 12
+    },
+    "feux_detectes_pct": {
+     "mediane": 100.0,
+     "min": 100.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "fausses_alertes": {
+     "mediane": 1.5,
+     "min": 0,
+     "max": 4,
+     "n": 12
+    },
+    "decisions_pc": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "surface_brulee_ha": {
+     "mediane": 5.36,
+     "min": 0.18,
+     "max": 91.17,
+     "n": 12
+    },
+    "feux_eteints_pct": {
+     "mediane": 50.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "feux_etablis_pct": {
+     "mediane": 100.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "delai_premiere_boule_min": {
+     "mediane": 10.68,
+     "min": 2.48,
+     "max": 18.58,
+     "n": 12
+    },
+    "delai_attaque_sol_min": {
+     "mediane": 23.96,
+     "min": 6.6,
+     "max": 42.93,
+     "n": 9
+    },
+    "boules_larguees": {
+     "mediane": 26.0,
+     "min": 4,
+     "max": 50,
+     "n": 12
+    },
+    "boules_efficaces_pct": {
+     "mediane": 21.95,
+     "min": 10.7,
+     "max": 50.0,
+     "n": 12
+    },
+    "cellules_eteintes_pompiers": {
+     "mediane": 5.5,
+     "min": 0,
+     "max": 21,
+     "n": 12
+    },
+    "heures_vol": {
+     "mediane": 9.71,
+     "min": 5.19,
+     "max": 12.31,
+     "n": 12
+    },
+    "distance_km": {
+     "mediane": 592.1,
+     "min": 309.9,
+     "max": 779.4,
+     "n": 12
+    },
+    "retours_auto": {
+     "mediane": 4.5,
+     "min": 1,
+     "max": 8,
+     "n": 12
+    },
+    "pertes_liaison": {
+     "mediane": 38.5,
+     "min": 18,
+     "max": 64,
+     "n": 12
+    },
+    "relais_deployes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "demandes_aide": {
+     "mediane": 10.0,
+     "min": 1,
+     "max": 25,
+     "n": 12
+    },
+    "aides_acceptees": {
+     "mediane": 7.5,
+     "min": 0,
+     "max": 15,
+     "n": 12
+    },
+    "confirmations_soi_meme": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 5,
+     "n": 12
+    },
+    "delai_aide_s": {
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 2.0,
+     "n": 11
+    },
+    "alertes_relayees": {
+     "mediane": 7.5,
+     "min": 0,
+     "max": 29,
+     "n": 12
+    },
+    "base_avancee_deploiements": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 4,
+     "n": 12
+    },
+    "victimes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "delai_admission_min": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "personnes_evacuees": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 22,
+     "n": 12
+    },
+    "braconniers_reperes_pct": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "braconniers_interpelles": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "cout_flotte_eur": {
+     "mediane": 34200.0,
+     "min": 34200,
+     "max": 34200,
+     "n": 12
+    }
+   }
+  },
+  {
+   "nom": "Plan, 3 Sentinelles, guet seul",
+   "modifs": {
+    "planification.attendre_plan": true,
+    "planification.auto": {
+     "zone": "emprise",
+     "drones": [
+      "SEN-1",
+      "SEN-2",
+      "SEN-3"
+     ],
+     "part_thermique": 0.0
+    }
+   },
+   "description": "Plan de surveillance, 3 Sentinelles, guet fumée seul de jour (cycle le plus court)",
+   "runs": [
+    {
+     "uid": "1796558609-1-598642",
+     "graine": 1,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.5,
+      "delai_confirmation_min": 4.93,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 85.32,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 5.91,
+      "delai_attaque_sol_min": 22.82,
+      "boules_larguees": 27,
+      "boules_efficaces_pct": 25.9,
+      "cellules_eteintes_pompiers": 8,
+      "heures_vol": 13.17,
+      "distance_km": 834.9,
+      "retours_auto": 7,
+      "pertes_liaison": 61,
+      "relais_deployes": 0,
+      "demandes_aide": 16,
+      "aides_acceptees": 11,
+      "confirmations_soi_meme": 3,
+      "delai_aide_s": 2.0,
+      "alertes_relayees": 15,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.5,
+       "confirme_min": 4.9,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 371.9
+    },
+    {
+     "uid": "1796558624-2-44782",
+     "graine": 2,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 6.17,
+      "delai_confirmation_min": 7.3,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.72,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 8.2,
+      "delai_attaque_sol_min": 15.29,
+      "boules_larguees": 14,
+      "boules_efficaces_pct": 21.4,
+      "cellules_eteintes_pompiers": 5,
+      "heures_vol": 6.65,
+      "distance_km": 407.6,
+      "retours_auto": 2,
+      "pertes_liaison": 38,
+      "relais_deployes": 0,
+      "demandes_aide": 5,
+      "aides_acceptees": 4,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 1,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 6.2,
+       "confirme_min": 7.3,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 201.1
+    },
+    {
+     "uid": "1796558633-3-504340",
+     "graine": 3,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.1,
+      "delai_confirmation_min": 3.03,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.54,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 3.88,
+      "delai_attaque_sol_min": 7.17,
+      "boules_larguees": 8,
+      "boules_efficaces_pct": 37.5,
+      "cellules_eteintes_pompiers": 3,
+      "heures_vol": 6.13,
+      "distance_km": 373.5,
+      "retours_auto": 2,
+      "pertes_liaison": 29,
+      "relais_deployes": 0,
+      "demandes_aide": 2,
+      "aides_acceptees": 2,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.5,
+      "alertes_relayees": 4,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.1,
+       "confirme_min": 3.0,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 194.2
+    },
+    {
+     "uid": "1796558636-4-257178",
+     "graine": 4,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 5.08,
+      "delai_confirmation_min": 11.53,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 1.71,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 12.58,
+      "delai_attaque_sol_min": 40.97,
+      "boules_larguees": 24,
+      "boules_efficaces_pct": 12.5,
+      "cellules_eteintes_pompiers": 2,
+      "heures_vol": 10.26,
+      "distance_km": 635.5,
+      "retours_auto": 8,
+      "pertes_liaison": 48,
+      "relais_deployes": 0,
+      "demandes_aide": 8,
+      "aides_acceptees": 8,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 5.1,
+       "confirme_min": 11.5,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 275.0
+    },
+    {
+     "uid": "1796558638-5-937735",
+     "graine": 5,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 3.53,
+      "delai_confirmation_min": 4.5,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 1.8,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 5.36,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 24,
+      "boules_efficaces_pct": 29.2,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 7.16,
+      "distance_km": 441.2,
+      "retours_auto": 2,
+      "pertes_liaison": 27,
+      "relais_deployes": 0,
+      "demandes_aide": 12,
+      "aides_acceptees": 10,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 3,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 3.5,
+       "confirme_min": 4.5,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 232.2
+    },
+    {
+     "uid": "1796558643-6-757304",
+     "graine": 6,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 3.33,
+      "delai_confirmation_min": 3.33,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.27,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 4.14,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 7,
+      "boules_efficaces_pct": 42.9,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 4.96,
+      "distance_km": 290.3,
+      "retours_auto": 4,
+      "pertes_liaison": 19,
+      "relais_deployes": 0,
+      "demandes_aide": 2,
+      "aides_acceptees": 2,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.5,
+      "alertes_relayees": 4,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 21,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 3.3,
+       "confirme_min": 3.3,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 179.5
+    },
+    {
+     "uid": "1796558644-7-611545",
+     "graine": 7,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.14,
+      "delai_confirmation_min": 3.7,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 1.17,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 4.67,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 24,
+      "boules_efficaces_pct": 29.2,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 7.77,
+      "distance_km": 486.0,
+      "retours_auto": 3,
+      "pertes_liaison": 21,
+      "relais_deployes": 0,
+      "demandes_aide": 13,
+      "aides_acceptees": 7,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 4,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.1,
+       "confirme_min": 3.7,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 253.7
+    },
+    {
+     "uid": "1796558650-8-180537",
+     "graine": 8,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.0,
+      "delai_confirmation_min": 3.77,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.27,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 5.4,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 10,
+      "boules_efficaces_pct": 20.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 6.09,
+      "distance_km": 370.7,
+      "retours_auto": 2,
+      "pertes_liaison": 26,
+      "relais_deployes": 0,
+      "demandes_aide": 6,
+      "aides_acceptees": 5,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.0,
+       "confirme_min": 3.8,
+       "confirme_par": "sentinelle",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 185.8
+    },
+    {
+     "uid": "1796558665-9-1984",
+     "graine": 9,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.74,
+      "delai_confirmation_min": 4.17,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.18,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 5.03,
+      "delai_attaque_sol_min": 12.73,
+      "boules_larguees": 10,
+      "boules_efficaces_pct": 10.0,
+      "cellules_eteintes_pompiers": 1,
+      "heures_vol": 5.64,
+      "distance_km": 343.7,
+      "retours_auto": 2,
+      "pertes_liaison": 26,
+      "relais_deployes": 0,
+      "demandes_aide": 5,
+      "aides_acceptees": 5,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 7,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.7,
+       "confirme_min": 4.2,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 182.3
+    },
+    {
+     "uid": "1796558667-10-506825",
+     "graine": 10,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 8.47,
+      "delai_confirmation_min": 14.63,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 31.32,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 15.42,
+      "delai_attaque_sol_min": 34.64,
+      "boules_larguees": 26,
+      "boules_efficaces_pct": 34.6,
+      "cellules_eteintes_pompiers": 4,
+      "heures_vol": 11.8,
+      "distance_km": 747.4,
+      "retours_auto": 9,
+      "pertes_liaison": 45,
+      "relais_deployes": 0,
+      "demandes_aide": 18,
+      "aides_acceptees": 16,
+      "confirmations_soi_meme": 4,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 18,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 8.5,
+       "confirme_min": 14.6,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 341.4
+    },
+    {
+     "uid": "1796558703-11-486998",
+     "graine": 11,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 9.27,
+      "delai_confirmation_min": 16.37,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 86.22,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 17.11,
+      "delai_attaque_sol_min": 25.43,
+      "boules_larguees": 24,
+      "boules_efficaces_pct": 12.5,
+      "cellules_eteintes_pompiers": 16,
+      "heures_vol": 11.51,
+      "distance_km": 718.7,
+      "retours_auto": 4,
+      "pertes_liaison": 55,
+      "relais_deployes": 0,
+      "demandes_aide": 12,
+      "aides_acceptees": 9,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.5,
+      "alertes_relayees": 24,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 9.3,
+       "confirme_min": 16.4,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 533.0
+    },
+    {
+     "uid": "1796558716-12-744405",
+     "graine": 12,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.25,
+      "delai_confirmation_min": 5.3,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.63,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 6.04,
+      "delai_attaque_sol_min": 25.0,
+      "boules_larguees": 22,
+      "boules_efficaces_pct": 13.6,
+      "cellules_eteintes_pompiers": 1,
+      "heures_vol": 7.74,
+      "distance_km": 473.3,
+      "retours_auto": 4,
+      "pertes_liaison": 29,
+      "relais_deployes": 0,
+      "demandes_aide": 10,
+      "aides_acceptees": 6,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 19,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.2,
+       "confirme_min": 5.3,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, guet seul",
+     "calcul_s": 237.1
+    }
+   ],
+   "synthese": {
+    "delai_alerte_min": {
+     "mediane": 2.79,
+     "min": 0.0,
+     "max": 9.27,
+     "n": 12
+    },
+    "delai_confirmation_min": {
+     "mediane": 4.71,
+     "min": 3.03,
+     "max": 16.37,
+     "n": 12
+    },
+    "feux_detectes_pct": {
+     "mediane": 100.0,
+     "min": 100.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "fausses_alertes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 2,
+     "n": 12
+    },
+    "decisions_pc": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "surface_brulee_ha": {
+     "mediane": 0.94,
+     "min": 0.18,
+     "max": 86.22,
+     "n": 12
+    },
+    "feux_eteints_pct": {
+     "mediane": 100.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "feux_etablis_pct": {
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "delai_premiere_boule_min": {
+     "mediane": 5.66,
+     "min": 3.88,
+     "max": 17.11,
+     "n": 12
+    },
+    "delai_attaque_sol_min": {
+     "mediane": 23.91,
+     "min": 7.17,
+     "max": 40.97,
+     "n": 8
+    },
+    "boules_larguees": {
+     "mediane": 23.0,
+     "min": 7,
+     "max": 27,
+     "n": 12
+    },
+    "boules_efficaces_pct": {
+     "mediane": 23.65,
+     "min": 10.0,
+     "max": 42.9,
+     "n": 12
+    },
+    "cellules_eteintes_pompiers": {
+     "mediane": 1.5,
+     "min": 0,
+     "max": 16,
+     "n": 12
+    },
+    "heures_vol": {
+     "mediane": 7.45,
+     "min": 4.96,
+     "max": 13.17,
+     "n": 12
+    },
+    "distance_km": {
+     "mediane": 457.25,
+     "min": 290.3,
+     "max": 834.9,
+     "n": 12
+    },
+    "retours_auto": {
+     "mediane": 3.5,
+     "min": 2,
+     "max": 9,
+     "n": 12
+    },
+    "pertes_liaison": {
+     "mediane": 29.0,
+     "min": 19,
+     "max": 61,
+     "n": 12
+    },
+    "relais_deployes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "demandes_aide": {
+     "mediane": 9.0,
+     "min": 2,
+     "max": 18,
+     "n": 12
+    },
+    "aides_acceptees": {
+     "mediane": 6.5,
+     "min": 2,
+     "max": 16,
+     "n": 12
+    },
+    "confirmations_soi_meme": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 4,
+     "n": 12
+    },
+    "delai_aide_s": {
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 2.0,
+     "n": 12
+    },
+    "alertes_relayees": {
+     "mediane": 4.0,
+     "min": 0,
+     "max": 24,
+     "n": 12
+    },
+    "base_avancee_deploiements": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 3,
+     "n": 12
+    },
+    "victimes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "delai_admission_min": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "personnes_evacuees": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 21,
+     "n": 12
+    },
+    "braconniers_reperes_pct": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "braconniers_interpelles": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "cout_flotte_eur": {
+     "mediane": 34200.0,
+     "min": 34200,
+     "max": 34200,
+     "n": 12
+    }
+   }
+  },
+  {
+   "nom": "Plan, 3 SEN + 2 ECL + 2 REL",
+   "modifs": {
+    "planification.attendre_plan": true,
+    "planification.auto": {
+     "zone": "emprise",
+     "drones": [
+      "SEN-1",
+      "SEN-2",
+      "SEN-3",
+      "ECL-1",
+      "ECL-2",
+      "REL-1",
+      "REL-2"
+     ],
+     "part_thermique": 0.3
+    }
+   },
+   "description": "Plan de surveillance avec deux Éclaireurs en thermique et deux Relais posés sur des points hauts",
+   "runs": [
+    {
+     "uid": "1796558732-1-750969",
+     "graine": 1,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.5,
+      "delai_confirmation_min": 5.03,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 82.98,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 6.03,
+      "delai_attaque_sol_min": 23.66,
+      "boules_larguees": 27,
+      "boules_efficaces_pct": 37.0,
+      "cellules_eteintes_pompiers": 6,
+      "heures_vol": 13.13,
+      "distance_km": 859.2,
+      "retours_auto": 5,
+      "pertes_liaison": 53,
+      "relais_deployes": 0,
+      "demandes_aide": 9,
+      "aides_acceptees": 8,
+      "confirmations_soi_meme": 4,
+      "delai_aide_s": 2.0,
+      "alertes_relayees": 11,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.5,
+       "confirme_min": 5.0,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 409.7
+    },
+    {
+     "uid": "1796558763-2-308905",
+     "graine": 2,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 8.11,
+      "delai_confirmation_min": 12.03,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 89.91,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 12.97,
+      "delai_attaque_sol_min": 36.28,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 17.9,
+      "cellules_eteintes_pompiers": 37,
+      "heures_vol": 12.45,
+      "distance_km": 799.4,
+      "retours_auto": 3,
+      "pertes_liaison": 51,
+      "relais_deployes": 0,
+      "demandes_aide": 19,
+      "aides_acceptees": 14,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 2.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 8.1,
+       "confirme_min": 12.0,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 354.9
+    },
+    {
+     "uid": "1796558774-3-767042",
+     "graine": 3,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.03,
+      "delai_confirmation_min": 0.57,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 8,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.45,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 1.84,
+      "delai_attaque_sol_min": 4.76,
+      "boules_larguees": 8,
+      "boules_efficaces_pct": 37.5,
+      "cellules_eteintes_pompiers": 2,
+      "heures_vol": 9.54,
+      "distance_km": 602.5,
+      "retours_auto": 1,
+      "pertes_liaison": 43,
+      "relais_deployes": 0,
+      "demandes_aide": 3,
+      "aides_acceptees": 3,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.0,
+       "confirme_min": 0.6,
+       "confirme_par": "sentinelle",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 259.5
+    },
+    {
+     "uid": "1796558775-4-377877",
+     "graine": 4,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 15.37,
+      "delai_confirmation_min": 19.33,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 5,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 2.25,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 20.19,
+      "delai_attaque_sol_min": 43.78,
+      "boules_larguees": 24,
+      "boules_efficaces_pct": 25.0,
+      "cellules_eteintes_pompiers": 8,
+      "heures_vol": 11.29,
+      "distance_km": 719.5,
+      "retours_auto": 1,
+      "pertes_liaison": 52,
+      "relais_deployes": 0,
+      "demandes_aide": 8,
+      "aides_acceptees": 8,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 3,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 15.4,
+       "confirme_min": 19.3,
+       "confirme_par": "largueur",
+       "incident": "F4"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 300.2
+    },
+    {
+     "uid": "1796558795-5-799418",
+     "graine": 5,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.43,
+      "delai_confirmation_min": 1.53,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 4,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 1.44,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 2.34,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 24,
+      "boules_efficaces_pct": 16.7,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 10.32,
+      "distance_km": 651.8,
+      "retours_auto": 0,
+      "pertes_liaison": 37,
+      "relais_deployes": 0,
+      "demandes_aide": 10,
+      "aides_acceptees": 10,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.4,
+       "confirme_min": 1.5,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 269.0
+    },
+    {
+     "uid": "1796558802-6-287432",
+     "graine": 6,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.57,
+      "delai_confirmation_min": 2.03,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.27,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 2.75,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 4,
+      "boules_efficaces_pct": 75.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 8.03,
+      "distance_km": 497.3,
+      "retours_auto": 1,
+      "pertes_liaison": 42,
+      "relais_deployes": 0,
+      "demandes_aide": 1,
+      "aides_acceptees": 1,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 1,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 18,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.6,
+       "confirme_min": 2.0,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 211.2
+    },
+    {
+     "uid": "1796558813-7-304121",
+     "graine": 7,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.8,
+      "delai_confirmation_min": 2.43,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 5,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 41.13,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 3.5,
+      "delai_attaque_sol_min": 31.65,
+      "boules_larguees": 51,
+      "boules_efficaces_pct": 21.6,
+      "cellules_eteintes_pompiers": 8,
+      "heures_vol": 12.77,
+      "distance_km": 802.8,
+      "retours_auto": 1,
+      "pertes_liaison": 37,
+      "relais_deployes": 0,
+      "demandes_aide": 27,
+      "aides_acceptees": 27,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 6,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.8,
+       "confirme_min": 2.4,
+       "confirme_par": "largueur",
+       "incident": "F3"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 358.3
+    },
+    {
+     "uid": "1796558823-8-288842",
+     "graine": 8,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.03,
+      "delai_confirmation_min": 7.03,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 6,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 39.78,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 7.74,
+      "delai_attaque_sol_min": 25.13,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 14.3,
+      "cellules_eteintes_pompiers": 7,
+      "heures_vol": 12.94,
+      "distance_km": 847.3,
+      "retours_auto": 2,
+      "pertes_liaison": 51,
+      "relais_deployes": 0,
+      "demandes_aide": 11,
+      "aides_acceptees": 11,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 8,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.0,
+       "confirme_min": 7.0,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 333.7
+    },
+    {
+     "uid": "1796558826-9-176698",
+     "graine": 9,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 3.0,
+      "delai_confirmation_min": 5.07,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 4,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.36,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 6.01,
+      "delai_attaque_sol_min": 13.77,
+      "boules_larguees": 12,
+      "boules_efficaces_pct": 0.0,
+      "cellules_eteintes_pompiers": 4,
+      "heures_vol": 10.01,
+      "distance_km": 645.1,
+      "retours_auto": 1,
+      "pertes_liaison": 49,
+      "relais_deployes": 0,
+      "demandes_aide": 7,
+      "aides_acceptees": 7,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 3.0,
+       "confirme_min": 5.1,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 259.3
+    },
+    {
+     "uid": "1796558826-10-304834",
+     "graine": 10,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 3.1,
+      "delai_confirmation_min": 10.0,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 4,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 52.56,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 10.73,
+      "delai_attaque_sol_min": 29.55,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 21.4,
+      "cellules_eteintes_pompiers": 2,
+      "heures_vol": 13.42,
+      "distance_km": 876.8,
+      "retours_auto": 4,
+      "pertes_liaison": 68,
+      "relais_deployes": 0,
+      "demandes_aide": 19,
+      "aides_acceptees": 16,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 2.0,
+      "alertes_relayees": 15,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 3.1,
+       "confirme_min": 10.0,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 387.2
+    },
+    {
+     "uid": "1796558827-11-296223",
+     "graine": 11,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 3.87,
+      "delai_confirmation_min": 8.6,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 6,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.18,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 9.37,
+      "delai_attaque_sol_min": 17.59,
+      "boules_larguees": 8,
+      "boules_efficaces_pct": 12.5,
+      "cellules_eteintes_pompiers": 1,
+      "heures_vol": 9.93,
+      "distance_km": 633.8,
+      "retours_auto": 4,
+      "pertes_liaison": 58,
+      "relais_deployes": 0,
+      "demandes_aide": 4,
+      "aides_acceptees": 4,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 5,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 3.9,
+       "confirme_min": 8.6,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 256.9
+    },
+    {
+     "uid": "1796558836-12-242968",
+     "graine": 12,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.0,
+      "delai_confirmation_min": 2.4,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 8,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 1.44,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 3.16,
+      "delai_attaque_sol_min": 19.53,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 28.6,
+      "cellules_eteintes_pompiers": 3,
+      "heures_vol": 11.5,
+      "distance_km": 723.5,
+      "retours_auto": 2,
+      "pertes_liaison": 57,
+      "relais_deployes": 0,
+      "demandes_aide": 12,
+      "aides_acceptees": 12,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 1,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 45,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.0,
+       "confirme_min": 2.4,
+       "confirme_par": "largueur",
+       "incident": "F3"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL",
+     "calcul_s": 290.7
+    }
+   ],
+   "synthese": {
+    "delai_alerte_min": {
+     "mediane": 1.51,
+     "min": 0.03,
+     "max": 15.37,
+     "n": 12
+    },
+    "delai_confirmation_min": {
+     "mediane": 5.05,
+     "min": 0.57,
+     "max": 19.33,
+     "n": 12
+    },
+    "feux_detectes_pct": {
+     "mediane": 100.0,
+     "min": 100.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "fausses_alertes": {
+     "mediane": 4.5,
+     "min": 1,
+     "max": 8,
+     "n": 12
+    },
+    "decisions_pc": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "surface_brulee_ha": {
+     "mediane": 1.84,
+     "min": 0.18,
+     "max": 89.91,
+     "n": 12
+    },
+    "feux_eteints_pct": {
+     "mediane": 50.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "feux_etablis_pct": {
+     "mediane": 50.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "delai_premiere_boule_min": {
+     "mediane": 6.02,
+     "min": 1.84,
+     "max": 20.19,
+     "n": 12
+    },
+    "delai_attaque_sol_min": {
+     "mediane": 24.39,
+     "min": 4.76,
+     "max": 43.78,
+     "n": 10
+    },
+    "boules_larguees": {
+     "mediane": 25.5,
+     "min": 4,
+     "max": 51,
+     "n": 12
+    },
+    "boules_efficaces_pct": {
+     "mediane": 21.5,
+     "min": 0.0,
+     "max": 75.0,
+     "n": 12
+    },
+    "cellules_eteintes_pompiers": {
+     "mediane": 3.5,
+     "min": 0,
+     "max": 37,
+     "n": 12
+    },
+    "heures_vol": {
+     "mediane": 11.39,
+     "min": 8.03,
+     "max": 13.42,
+     "n": 12
+    },
+    "distance_km": {
+     "mediane": 721.5,
+     "min": 497.3,
+     "max": 876.8,
+     "n": 12
+    },
+    "retours_auto": {
+     "mediane": 1.5,
+     "min": 0,
+     "max": 5,
+     "n": 12
+    },
+    "pertes_liaison": {
+     "mediane": 51.0,
+     "min": 37,
+     "max": 68,
+     "n": 12
+    },
+    "relais_deployes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "demandes_aide": {
+     "mediane": 9.5,
+     "min": 1,
+     "max": 27,
+     "n": 12
+    },
+    "aides_acceptees": {
+     "mediane": 9.0,
+     "min": 1,
+     "max": 27,
+     "n": 12
+    },
+    "confirmations_soi_meme": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 4,
+     "n": 12
+    },
+    "delai_aide_s": {
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 2.0,
+     "n": 12
+    },
+    "alertes_relayees": {
+     "mediane": 2.5,
+     "min": 0,
+     "max": 15,
+     "n": 12
+    },
+    "base_avancee_deploiements": {
+     "mediane": 0.5,
+     "min": 0,
+     "max": 2,
+     "n": 12
+    },
+    "victimes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "delai_admission_min": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "personnes_evacuees": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 45,
+     "n": 12
+    },
+    "braconniers_reperes_pct": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "braconniers_interpelles": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "cout_flotte_eur": {
+     "mediane": 34200.0,
+     "min": 34200,
+     "max": 34200,
+     "n": 12
+    }
+   }
+  },
+  {
+   "nom": "Plan, 3 Sentinelles, zone du scénario",
+   "modifs": {
+    "planification.attendre_plan": true,
+    "planification.auto": {
+     "zone": [
+      [
+       -7000,
+       -7000
+      ],
+      [
+       7000,
+       -7000
+      ],
+      [
+       7000,
+       7000
+      ],
+      [
+       -7000,
+       7000
+      ]
+     ],
+     "drones": [
+      "SEN-1",
+      "SEN-2",
+      "SEN-3"
+     ],
+     "part_thermique": 0.3
+    }
+   },
+   "description": "Zone tracée sur le carré de 14 km où le scénario allume les feux (au lieu de toute l'emprise)",
+   "runs": [
+    {
+     "uid": "1796558847-1-480909",
+     "graine": 1,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.8,
+      "delai_confirmation_min": 5.3,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 69.12,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 6.29,
+      "delai_attaque_sol_min": 21.26,
+      "boules_larguees": 26,
+      "boules_efficaces_pct": 26.9,
+      "cellules_eteintes_pompiers": 5,
+      "heures_vol": 10.04,
+      "distance_km": 641.3,
+      "retours_auto": 1,
+      "pertes_liaison": 38,
+      "relais_deployes": 0,
+      "demandes_aide": 11,
+      "aides_acceptees": 11,
+      "confirmations_soi_meme": 3,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 9,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.8,
+       "confirme_min": 5.3,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 287.1
+    },
+    {
+     "uid": "1796558870-2-541316",
+     "graine": 2,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 4.4,
+      "delai_confirmation_min": 5.0,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.18,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 5.73,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 2,
+      "boules_efficaces_pct": 100.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 4.41,
+      "distance_km": 262.5,
+      "retours_auto": 0,
+      "pertes_liaison": 6,
+      "relais_deployes": 0,
+      "demandes_aide": 0,
+      "aides_acceptees": 0,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": null,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 4.4,
+       "confirme_min": 5.0,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 151.4
+    },
+    {
+     "uid": "1796558878-3-72823",
+     "graine": 3,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.03,
+      "delai_confirmation_min": 0.3,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.54,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 1.73,
+      "delai_attaque_sol_min": 4.44,
+      "boules_larguees": 12,
+      "boules_efficaces_pct": 8.3,
+      "cellules_eteintes_pompiers": 5,
+      "heures_vol": 5.95,
+      "distance_km": 355.0,
+      "retours_auto": 1,
+      "pertes_liaison": 20,
+      "relais_deployes": 0,
+      "demandes_aide": 4,
+      "aides_acceptees": 4,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 6,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.0,
+       "confirme_min": 0.3,
+       "confirme_par": "sentinelle",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 173.3
+    },
+    {
+     "uid": "1796558881-4-121639",
+     "graine": 4,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 7.23,
+      "delai_confirmation_min": 8.33,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.36,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 10.39,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 14,
+      "boules_efficaces_pct": 7.1,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 7.87,
+      "distance_km": 479.2,
+      "retours_auto": 3,
+      "pertes_liaison": 27,
+      "relais_deployes": 0,
+      "demandes_aide": 7,
+      "aides_acceptees": 6,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 7.2,
+       "confirme_min": 8.3,
+       "confirme_par": "sentinelle",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 207.7
+    },
+    {
+     "uid": "1796558898-5-474372",
+     "graine": 5,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.1,
+      "delai_confirmation_min": 0.97,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 1.62,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 1.89,
+      "delai_attaque_sol_min": 25.53,
+      "boules_larguees": 32,
+      "boules_efficaces_pct": 28.1,
+      "cellules_eteintes_pompiers": 1,
+      "heures_vol": 7.08,
+      "distance_km": 425.4,
+      "retours_auto": 0,
+      "pertes_liaison": 6,
+      "relais_deployes": 0,
+      "demandes_aide": 10,
+      "aides_acceptees": 11,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.1,
+       "confirme_min": 1.0,
+       "confirme_par": "sentinelle",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 211.8
+    },
+    {
+     "uid": "1796558911-6-87069",
+     "graine": 6,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.67,
+      "delai_confirmation_min": 2.0,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 39.24,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 2.69,
+      "delai_attaque_sol_min": 20.78,
+      "boules_larguees": 44,
+      "boules_efficaces_pct": 15.9,
+      "cellules_eteintes_pompiers": 3,
+      "heures_vol": 9.3,
+      "distance_km": 564.8,
+      "retours_auto": 1,
+      "pertes_liaison": 14,
+      "relais_deployes": 0,
+      "demandes_aide": 12,
+      "aides_acceptees": 12,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 5,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 18,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.7,
+       "confirme_min": 2.0,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 280.8
+    },
+    {
+     "uid": "1796558953-7-205540",
+     "graine": 7,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.07,
+      "delai_confirmation_min": 1.57,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.18,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 2.55,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 2,
+      "boules_efficaces_pct": 100.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 4.62,
+      "distance_km": 278.1,
+      "retours_auto": 0,
+      "pertes_liaison": 10,
+      "relais_deployes": 0,
+      "demandes_aide": 1,
+      "aides_acceptees": 1,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.1,
+       "confirme_min": 1.6,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 156.3
+    },
+    {
+     "uid": "1796558956-8-839714",
+     "graine": 8,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.0,
+      "delai_confirmation_min": 6.23,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 2,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 19.17,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 7.03,
+      "delai_attaque_sol_min": 24.97,
+      "boules_larguees": 32,
+      "boules_efficaces_pct": 15.6,
+      "cellules_eteintes_pompiers": 6,
+      "heures_vol": 11.67,
+      "distance_km": 762.1,
+      "retours_auto": 0,
+      "pertes_liaison": 30,
+      "relais_deployes": 0,
+      "demandes_aide": 28,
+      "aides_acceptees": 15,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.0,
+       "confirme_min": 6.2,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 314.4
+    },
+    {
+     "uid": "1796558981-9-505095",
+     "graine": 9,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.7,
+      "delai_confirmation_min": 1.5,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 4,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 25.11,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": null,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 34,
+      "boules_efficaces_pct": 11.8,
+      "cellules_eteintes_pompiers": 30,
+      "heures_vol": 10.32,
+      "distance_km": 619.8,
+      "retours_auto": 4,
+      "pertes_liaison": 14,
+      "relais_deployes": 0,
+      "demandes_aide": 22,
+      "aides_acceptees": 12,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.5,
+      "alertes_relayees": 6,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 20,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.7,
+       "confirme_min": 1.5,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 270.8
+    },
+    {
+     "uid": "1796559009-10-928457",
+     "graine": 10,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 3.27,
+      "delai_confirmation_min": 6.77,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 72.81,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 10.39,
+      "delai_attaque_sol_min": 26.21,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 14.3,
+      "cellules_eteintes_pompiers": 5,
+      "heures_vol": 13.24,
+      "distance_km": 848.4,
+      "retours_auto": 2,
+      "pertes_liaison": 83,
+      "relais_deployes": 0,
+      "demandes_aide": 23,
+      "aides_acceptees": 15,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 28,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 3.3,
+       "confirme_min": 6.8,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 327.6
+    },
+    {
+     "uid": "1796559013-11-694937",
+     "graine": 11,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.87,
+      "delai_confirmation_min": 5.27,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 3,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.09,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 6.0,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 2,
+      "boules_efficaces_pct": 50.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 5.26,
+      "distance_km": 317.3,
+      "retours_auto": 0,
+      "pertes_liaison": 9,
+      "relais_deployes": 0,
+      "demandes_aide": 0,
+      "aides_acceptees": 0,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": null,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.9,
+       "confirme_min": 5.3,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 167.8
+    },
+    {
+     "uid": "1796559021-12-316908",
+     "graine": 12,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.07,
+      "delai_confirmation_min": 3.07,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 0,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.18,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 3.88,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 3,
+      "boules_efficaces_pct": 66.7,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 4.68,
+      "distance_km": 280.8,
+      "retours_auto": 0,
+      "pertes_liaison": 10,
+      "relais_deployes": 0,
+      "demandes_aide": 1,
+      "aides_acceptees": 1,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 19,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.1,
+       "confirme_min": 3.1,
+       "confirme_par": "eclaireur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 Sentinelles, zone du scénario",
+     "calcul_s": 154.1
+    }
+   ],
+   "synthese": {
+    "delai_alerte_min": {
+     "mediane": 0.69,
+     "min": 0.0,
+     "max": 7.23,
+     "n": 12
+    },
+    "delai_confirmation_min": {
+     "mediane": 4.04,
+     "min": 0.3,
+     "max": 8.33,
+     "n": 12
+    },
+    "feux_detectes_pct": {
+     "mediane": 100.0,
+     "min": 100.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "fausses_alertes": {
+     "mediane": 1.5,
+     "min": 0,
+     "max": 4,
+     "n": 12
+    },
+    "decisions_pc": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "surface_brulee_ha": {
+     "mediane": 1.08,
+     "min": 0.09,
+     "max": 72.81,
+     "n": 12
+    },
+    "feux_eteints_pct": {
+     "mediane": 100.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "feux_etablis_pct": {
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "delai_premiere_boule_min": {
+     "mediane": 5.73,
+     "min": 1.73,
+     "max": 10.39,
+     "n": 11
+    },
+    "delai_attaque_sol_min": {
+     "mediane": 23.12,
+     "min": 4.44,
+     "max": 26.21,
+     "n": 6
+    },
+    "boules_larguees": {
+     "mediane": 20.0,
+     "min": 2,
+     "max": 44,
+     "n": 12
+    },
+    "boules_efficaces_pct": {
+     "mediane": 21.4,
+     "min": 7.1,
+     "max": 100.0,
+     "n": 12
+    },
+    "cellules_eteintes_pompiers": {
+     "mediane": 2.0,
+     "min": 0,
+     "max": 30,
+     "n": 12
+    },
+    "heures_vol": {
+     "mediane": 7.47,
+     "min": 4.41,
+     "max": 13.24,
+     "n": 12
+    },
+    "distance_km": {
+     "mediane": 452.3,
+     "min": 262.5,
+     "max": 848.4,
+     "n": 12
+    },
+    "retours_auto": {
+     "mediane": 0.5,
+     "min": 0,
+     "max": 4,
+     "n": 12
+    },
+    "pertes_liaison": {
+     "mediane": 14.0,
+     "min": 6,
+     "max": 83,
+     "n": 12
+    },
+    "relais_deployes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "demandes_aide": {
+     "mediane": 8.5,
+     "min": 0,
+     "max": 28,
+     "n": 12
+    },
+    "aides_acceptees": {
+     "mediane": 8.5,
+     "min": 0,
+     "max": 15,
+     "n": 12
+    },
+    "confirmations_soi_meme": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 3,
+     "n": 12
+    },
+    "delai_aide_s": {
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 1.5,
+     "n": 10
+    },
+    "alertes_relayees": {
+     "mediane": 2.0,
+     "min": 0,
+     "max": 28,
+     "n": 12
+    },
+    "base_avancee_deploiements": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 2,
+     "n": 12
+    },
+    "victimes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "delai_admission_min": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "personnes_evacuees": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 20,
+     "n": 12
+    },
+    "braconniers_reperes_pct": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "braconniers_interpelles": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "cout_flotte_eur": {
+     "mediane": 34200.0,
+     "min": 34200,
+     "max": 34200,
+     "n": 12
+    }
+   }
+  },
+  {
+   "nom": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+   "modifs": {
+    "planification.attendre_plan": true,
+    "planification.auto": {
+     "zone": [
+      [
+       -7000,
+       -7000
+      ],
+      [
+       7000,
+       -7000
+      ],
+      [
+       7000,
+       7000
+      ],
+      [
+       -7000,
+       7000
+      ]
+     ],
+     "drones": [
+      "SEN-1",
+      "SEN-2",
+      "SEN-3",
+      "ECL-1",
+      "ECL-2",
+      "REL-1",
+      "REL-2"
+     ],
+     "part_thermique": 0.3
+    }
+   },
+   "description": "Même zone, avec deux Éclaireurs et deux Relais",
+   "runs": [
+    {
+     "uid": "1796559034-1-931413",
+     "graine": 1,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.0,
+      "delai_confirmation_min": 2.73,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 7,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 68.76,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 5.01,
+      "delai_attaque_sol_min": 21.29,
+      "boules_larguees": 28,
+      "boules_efficaces_pct": 35.7,
+      "cellules_eteintes_pompiers": 10,
+      "heures_vol": 12.38,
+      "distance_km": 800.4,
+      "retours_auto": 0,
+      "pertes_liaison": 52,
+      "relais_deployes": 0,
+      "demandes_aide": 15,
+      "aides_acceptees": 15,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 15,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.0,
+       "confirme_min": 2.7,
+       "confirme_par": "eclaireur",
+       "incident": "F3"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 268.7
+    },
+    {
+     "uid": "1796559051-2-216330",
+     "graine": 2,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.3,
+      "delai_confirmation_min": 2.23,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 3,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.54,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 3.12,
+      "delai_attaque_sol_min": 10.22,
+      "boules_larguees": 13,
+      "boules_efficaces_pct": 7.7,
+      "cellules_eteintes_pompiers": 5,
+      "heures_vol": 9.36,
+      "distance_km": 593.5,
+      "retours_auto": 0,
+      "pertes_liaison": 31,
+      "relais_deployes": 0,
+      "demandes_aide": 6,
+      "aides_acceptees": 6,
+      "confirmations_soi_meme": 2,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 1,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.3,
+       "confirme_min": 2.2,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 211.1
+    },
+    {
+     "uid": "1796559064-3-782021",
+     "graine": 3,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.4,
+      "delai_confirmation_min": 1.43,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 9,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.27,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 2.5,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 3,
+      "boules_efficaces_pct": 100.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 8.85,
+      "distance_km": 553.6,
+      "retours_auto": 0,
+      "pertes_liaison": 24,
+      "relais_deployes": 0,
+      "demandes_aide": 1,
+      "aides_acceptees": 1,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.4,
+       "confirme_min": 1.4,
+       "confirme_par": "sentinelle",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 195.3
+    },
+    {
+     "uid": "1796559075-4-743053",
+     "graine": 4,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.77,
+      "delai_confirmation_min": 4.3,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 1,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.36,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 5.1,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 13,
+      "boules_efficaces_pct": 23.1,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 9.9,
+      "distance_km": 617.1,
+      "retours_auto": 2,
+      "pertes_liaison": 33,
+      "relais_deployes": 0,
+      "demandes_aide": 6,
+      "aides_acceptees": 5,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.8,
+       "confirme_min": 4.3,
+       "confirme_par": "largueur",
+       "incident": "F1"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 195.6
+    },
+    {
+     "uid": "1796559084-5-242953",
+     "graine": 5,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.0,
+      "delai_confirmation_min": 0.93,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 5,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.09,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 1.77,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 1,
+      "boules_efficaces_pct": 100.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 8.14,
+      "distance_km": 507.8,
+      "retours_auto": 0,
+      "pertes_liaison": 14,
+      "relais_deployes": 0,
+      "demandes_aide": 0,
+      "aides_acceptees": 0,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": null,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.0,
+       "confirme_min": 0.9,
+       "confirme_par": "sentinelle",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 180.2
+    },
+    {
+     "uid": "1796559085-6-411998",
+     "graine": 6,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.0,
+      "delai_confirmation_min": 2.0,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 4,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.27,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 2.93,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 5,
+      "boules_efficaces_pct": 60.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 8.23,
+      "distance_km": 512.8,
+      "retours_auto": 0,
+      "pertes_liaison": 22,
+      "relais_deployes": 0,
+      "demandes_aide": 0,
+      "aides_acceptees": 0,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": null,
+      "alertes_relayees": 0,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 18,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.0,
+       "confirme_min": 2.0,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 184.1
+    },
+    {
+     "uid": "1796559089-7-170828",
+     "graine": 7,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.1,
+      "delai_confirmation_min": 1.73,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 4,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 56.79,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 2.81,
+      "delai_attaque_sol_min": 33.03,
+      "boules_larguees": 56,
+      "boules_efficaces_pct": 26.8,
+      "cellules_eteintes_pompiers": 5,
+      "heures_vol": 12.49,
+      "distance_km": 760.4,
+      "retours_auto": 0,
+      "pertes_liaison": 25,
+      "relais_deployes": 0,
+      "demandes_aide": 28,
+      "aides_acceptees": 25,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 5,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.1,
+       "confirme_min": 1.7,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 233.8
+    },
+    {
+     "uid": "1796559110-8-738539",
+     "graine": 8,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.9,
+      "delai_confirmation_min": 6.47,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 6,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 30.6,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 7.19,
+      "delai_attaque_sol_min": 24.57,
+      "boules_larguees": 30,
+      "boules_efficaces_pct": 20.0,
+      "cellules_eteintes_pompiers": 1,
+      "heures_vol": 13.39,
+      "distance_km": 865.5,
+      "retours_auto": 3,
+      "pertes_liaison": 35,
+      "relais_deployes": 0,
+      "demandes_aide": 21,
+      "aides_acceptees": 16,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 3,
+      "base_avancee_deploiements": 1,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.9,
+       "confirme_min": 6.5,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 229.8
+    },
+    {
+     "uid": "1796559110-9-907937",
+     "graine": 9,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.07,
+      "delai_confirmation_min": 0.9,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 6,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.18,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": null,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 8,
+      "boules_efficaces_pct": 12.5,
+      "cellules_eteintes_pompiers": 1,
+      "heures_vol": 9.12,
+      "distance_km": 568.9,
+      "retours_auto": 1,
+      "pertes_liaison": 32,
+      "relais_deployes": 0,
+      "demandes_aide": 5,
+      "aides_acceptees": 5,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 4,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.1,
+       "confirme_min": 0.9,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 174.7
+    },
+    {
+     "uid": "1796559118-10-942822",
+     "graine": 10,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 1.17,
+      "delai_confirmation_min": 7.3,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 3,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 54.18,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 8.02,
+      "delai_attaque_sol_min": 30.38,
+      "boules_larguees": 26,
+      "boules_efficaces_pct": 26.9,
+      "cellules_eteintes_pompiers": 6,
+      "heures_vol": 13.29,
+      "distance_km": 860.6,
+      "retours_auto": 2,
+      "pertes_liaison": 32,
+      "relais_deployes": 0,
+      "demandes_aide": 22,
+      "aides_acceptees": 19,
+      "confirmations_soi_meme": 1,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 8,
+      "base_avancee_deploiements": 2,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 1.2,
+       "confirme_min": 7.3,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 226.3
+    },
+    {
+     "uid": "1796559127-11-591695",
+     "graine": 11,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 0.03,
+      "delai_confirmation_min": 3.17,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 8,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 0.09,
+      "feux_eteints_pct": 100.0,
+      "feux_etablis_pct": 0.0,
+      "delai_premiere_boule_min": 4.73,
+      "delai_attaque_sol_min": null,
+      "boules_larguees": 4,
+      "boules_efficaces_pct": 25.0,
+      "cellules_eteintes_pompiers": 0,
+      "heures_vol": 9.03,
+      "distance_km": 566.1,
+      "retours_auto": 0,
+      "pertes_liaison": 22,
+      "relais_deployes": 0,
+      "demandes_aide": 2,
+      "aides_acceptees": 2,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.5,
+      "alertes_relayees": 2,
+      "base_avancee_deploiements": 0,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 0,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 0.0,
+       "confirme_min": 3.2,
+       "confirme_par": "eclaireur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 168.1
+    },
+    {
+     "uid": "1796559134-12-250506",
+     "graine": 12,
+     "duree_simulee_min": 90.0,
+     "zone": "ifrane",
+     "scenario": "Ifrane — détection et attaque d'un départ de feu par drones (phase 2)",
+     "flotte": {
+      "sentinelle": 3,
+      "eclaireur": 4,
+      "relais": 2,
+      "largueur": 8
+     },
+     "indicateurs": {
+      "delai_alerte_min": 2.25,
+      "delai_confirmation_min": 3.5,
+      "feux_detectes_pct": 100.0,
+      "fausses_alertes": 5,
+      "decisions_pc": 0,
+      "surface_brulee_ha": 16.2,
+      "feux_eteints_pct": 0.0,
+      "feux_etablis_pct": 100.0,
+      "delai_premiere_boule_min": 4.27,
+      "delai_attaque_sol_min": 21.68,
+      "boules_larguees": 40,
+      "boules_efficaces_pct": 20.0,
+      "cellules_eteintes_pompiers": 12,
+      "heures_vol": 12.28,
+      "distance_km": 766.9,
+      "retours_auto": 1,
+      "pertes_liaison": 33,
+      "relais_deployes": 0,
+      "demandes_aide": 14,
+      "aides_acceptees": 15,
+      "confirmations_soi_meme": 0,
+      "delai_aide_s": 1.0,
+      "alertes_relayees": 1,
+      "base_avancee_deploiements": 3,
+      "victimes": 0,
+      "delai_admission_min": null,
+      "personnes_evacuees": 58,
+      "braconniers_reperes_pct": null,
+      "braconniers_interpelles": 0,
+      "cout_flotte_eur": 34200
+     },
+     "departs_de_feu": [
+      {
+       "t_min": 10.0,
+       "source": "scénario",
+       "alerte_min": 2.2,
+       "confirme_min": 3.5,
+       "confirme_par": "largueur",
+       "incident": "F2"
+      }
+     ],
+     "variante": "Plan, 3 SEN + 2 ECL + 2 REL, zone du scénario",
+     "calcul_s": 194.9
+    }
+   ],
+   "synthese": {
+    "delai_alerte_min": {
+     "mediane": 0.65,
+     "min": 0.0,
+     "max": 2.25,
+     "n": 12
+    },
+    "delai_confirmation_min": {
+     "mediane": 2.48,
+     "min": 0.9,
+     "max": 7.3,
+     "n": 12
+    },
+    "feux_detectes_pct": {
+     "mediane": 100.0,
+     "min": 100.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "fausses_alertes": {
+     "mediane": 5.0,
+     "min": 1,
+     "max": 9,
+     "n": 12
+    },
+    "decisions_pc": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "surface_brulee_ha": {
+     "mediane": 0.45,
+     "min": 0.09,
+     "max": 68.76,
+     "n": 12
+    },
+    "feux_eteints_pct": {
+     "mediane": 100.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "feux_etablis_pct": {
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 100.0,
+     "n": 12
+    },
+    "delai_premiere_boule_min": {
+     "mediane": 4.27,
+     "min": 1.77,
+     "max": 8.02,
+     "n": 11
+    },
+    "delai_attaque_sol_min": {
+     "mediane": 23.12,
+     "min": 10.22,
+     "max": 33.03,
+     "n": 6
+    },
+    "boules_larguees": {
+     "mediane": 13.0,
+     "min": 1,
+     "max": 56,
+     "n": 12
+    },
+    "boules_efficaces_pct": {
+     "mediane": 25.9,
+     "min": 7.7,
+     "max": 100.0,
+     "n": 12
+    },
+    "cellules_eteintes_pompiers": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 12,
+     "n": 12
+    },
+    "heures_vol": {
+     "mediane": 9.63,
+     "min": 8.14,
+     "max": 13.39,
+     "n": 12
+    },
+    "distance_km": {
+     "mediane": 605.3,
+     "min": 507.8,
+     "max": 865.5,
+     "n": 12
+    },
+    "retours_auto": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 3,
+     "n": 12
+    },
+    "pertes_liaison": {
+     "mediane": 31.5,
+     "min": 14,
+     "max": 52,
+     "n": 12
+    },
+    "relais_deployes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "demandes_aide": {
+     "mediane": 6.0,
+     "min": 0,
+     "max": 28,
+     "n": 12
+    },
+    "aides_acceptees": {
+     "mediane": 5.5,
+     "min": 0,
+     "max": 25,
+     "n": 12
+    },
+    "confirmations_soi_meme": {
+     "mediane": 1.0,
+     "min": 0,
+     "max": 2,
+     "n": 12
+    },
+    "delai_aide_s": {
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 1.5,
+     "n": 10
+    },
+    "alertes_relayees": {
+     "mediane": 2.0,
+     "min": 0,
+     "max": 15,
+     "n": 12
+    },
+    "base_avancee_deploiements": {
+     "mediane": 0.5,
+     "min": 0,
+     "max": 3,
+     "n": 12
+    },
+    "victimes": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "delai_admission_min": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "personnes_evacuees": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 58,
+     "n": 12
+    },
+    "braconniers_reperes_pct": {
+     "mediane": null,
+     "min": null,
+     "max": null,
+     "n": 0
+    },
+    "braconniers_interpelles": {
+     "mediane": 0.0,
+     "min": 0,
+     "max": 0,
+     "n": 12
+    },
+    "cout_flotte_eur": {
+     "mediane": 34200.0,
+     "min": 34200,
+     "max": 34200,
+     "n": 12
+    }
+   }
+  }
+ ]
+}

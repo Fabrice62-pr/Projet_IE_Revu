@@ -101,7 +101,7 @@ def risk_map(world) -> tuple[np.ndarray, dict[str, np.ndarray]]:
         r, c = world.rc(*world.frame.to_xz(s["lat"], s["lon"]))
         if world.inside(r, c):
             sites[r, c] += 1.0
-    built = urban_mask(world)
+    built = world.urban if hasattr(type(world), "urban") else urban_mask(world)
     comp = {"routes": _norm(smooth(roads, world.cell, PARTS["routes"][1]), forest),
             "visiteurs": _norm(smooth(sites, world.cell, PARTS["visiteurs"][1]), forest),
             "bati": _norm(smooth(built, world.cell, PARTS["bati"][1]), forest)}

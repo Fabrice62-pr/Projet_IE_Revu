@@ -68,11 +68,13 @@
       <label><input type="checkbox" data-layer="units" checked> Unités</label>
       <label><input type="checkbox" data-layer="trails" checked> Traces</label>
       <label class="geo-only" title="Zones de patrouille : mailles, trajectoire prévue, avancement"><input type="checkbox" data-layer="zones" checked> Quadrillage</label>
+      <label class="geo-only" title="Planification : zone à surveiller et massifs forestiers"><input type="checkbox" data-layer="coverage" checked> Massifs</label>
       <label><input type="checkbox" data-layer="casualties" checked> Victimes</label>
       <label><input type="checkbox" data-layer="people" checked> Personnes</label>
       <label><input type="checkbox" data-layer="goals" checked> Trajets</label>
       <label><input type="checkbox" data-layer="labels" checked> Noms</label>
     </div>
+    <button type="button" class="btn glass-chip wall-btn geo-only" id="plan-open" title="Planification de la surveillance : zone, massifs forestiers">Planification</button>
     <button type="button" class="btn glass-chip wall-btn" id="wall-open">Mur vidéo</button>
     <span class="glass-chip yolo-chip" id="yolo-chip" hidden></span>
   </div>
@@ -238,6 +240,94 @@
     <header><h2>Mur vidéo</h2><span>vignettes des drones en vol, 1 image/s — cliquez pour la vue détaillée</span>
       <button type="button" class="btn" id="wall-close">Fermer</button></header>
     <div class="wall-grid" id="wall-grid"></div>
+  </section>
+
+  <!-- Planification de la surveillance : zone tracée, massifs forestiers (sim/coverage.py) -->
+  <section class="plan-card glass" id="plan-card" hidden aria-label="Planification de la surveillance">
+    <header class="plan-head"><h2>Planification de la surveillance</h2><button type="button" class="panel-x" id="plan-close" title="Fermer (le bouton « Planification » la rouvre)" aria-label="Fermer la planification">×</button></header>
+    <ol class="plan-steps" id="plan-steps">
+      <li data-step="zone" class="on">Zone</li><li data-step="drones">Drones</li><li data-step="plan">Plan de vol</li>
+    </ol>
+    <div id="plan-intro">
+      <p class="plan-lead">Tracez la grande zone à surveiller. L'orchestrateur y repère les massifs forestiers : forêt claire et forêt dense, 5 ha au moins.</p>
+      <div class="btn-grid">
+        <button type="button" class="btn primary" id="plan-poly" title="Sommet par sommet ; double-clic ou Entrée pour fermer">Tracer la zone</button>
+        <button type="button" class="btn" id="plan-rect" title="Deux coins opposés">Rectangle</button>
+        <button type="button" class="btn" id="plan-coords" style="grid-column:1/-1" title="Latitude et longitude des coins ou des sommets">Saisir des coordonnées</button>
+      </div>
+      <p class="hint">Astuce : dézoomez pour voir toute la forêt avant de tracer.</p>
+      <p class="hint" id="plan-hold" hidden>En attendant la validation d'un plan, aucun drone ne décolle de lui-même en patrouille. Les interventions sur feu et l'entraide restent actives.</p>
+    </div>
+    <form id="plan-coord" class="plan-coord" hidden autocomplete="off" novalidate>
+      <h3 class="plan-sub">Zone par coordonnées</h3>
+      <div class="seg small" id="coord-shape"><button type="button" data-s="rect" class="on">Rectangle</button><button type="button" data-s="poly">Polygone</button></div>
+      <div class="coord-rect" id="coord-rect">
+        <span></span><span class="coord-h">Latitude</span><span class="coord-h">Longitude</span>
+        <span>Coin sud-ouest</span>
+        <input type="text" id="coord-sw-lat" placeholder="33,465 N" spellcheck="false" aria-label="Latitude du coin sud-ouest">
+        <input type="text" id="coord-sw-lon" placeholder="5,183 O" spellcheck="false" aria-label="Longitude du coin sud-ouest">
+        <span>Coin nord-est</span>
+        <input type="text" id="coord-ne-lat" placeholder="33,590 N" spellcheck="false" aria-label="Latitude du coin nord-est">
+        <input type="text" id="coord-ne-lon" placeholder="5,032 O" spellcheck="false" aria-label="Longitude du coin nord-est">
+      </div>
+      <label class="coord-poly" id="coord-poly" hidden>
+        <span class="coord-h">Sommets, un par ligne : latitude puis longitude (3 à 40)</span>
+        <textarea id="coord-pts" rows="6" spellcheck="false" placeholder="33,465 N  5,183 O&#10;33,590 N  5,183 O&#10;33,590 N  5,032 O&#10;33,465 N  5,032 O"></textarea>
+      </label>
+      <p class="zf-info" id="coord-info" aria-live="polite"></p>
+      <p class="hint tight">Formats acceptés : 33,465 N · 33.465 · −5.183 · 5,183 O · 33°27'54" N. Ouest (O ou W) et Sud comptent en négatif.</p>
+      <div class="btn-grid">
+        <button type="submit" class="btn primary" id="coord-go">Tracer et analyser</button>
+        <button type="button" class="btn" id="coord-cancel">Annuler</button>
+      </div>
+    </form>
+    <p class="plan-wait" id="plan-wait" hidden>Analyse de la zone…</p>
+    <div id="plan-result" hidden>
+      <dl class="plan-stats" id="plan-stats"></dl>
+      <details class="plan-fold" id="massif-fold">
+        <summary>Massifs forestiers <span id="plan-count"></span></summary>
+        <ul class="massif-list" id="massif-list"></ul>
+        <p class="hint" id="plan-note"></p>
+      </details>
+
+      <div id="plan-drones">
+        <h3 class="plan-sub">Drones affectés à la surveillance</h3>
+        <p class="hint tight">Les drones non cochés restent au sol : ils partent sur ordre, ou à la demande d'un autre drone (entraide).</p>
+        <div class="drone-pick" id="drone-pick"></div>
+        <label class="plan-slider"><span>Part du thermique de jour</span><input type="range" id="plan-part" min="0" max="80" step="5" value="30"><output id="plan-part-v">30 %</output></label>
+        <p class="hint tight">Part du temps de vol des Sentinelles consacrée au balayage thermique des secteurs les plus à risque. Le reste va au guet fumée, qui couvre toute la forêt. À 0 %, le cycle est le plus court.</p>
+        <p class="plan-wait" id="plan-busy" hidden>Calcul du plan de vol… Le temps simulé est suspendu pendant le calcul (quelques secondes).</p>
+        <div class="btn-grid">
+          <button type="button" class="btn primary" id="plan-go" style="grid-column:1/-1">Calculer le plan</button>
+          <button type="button" class="btn" id="plan-redo">Retracer la zone</button>
+          <button type="button" class="btn" id="plan-coords2" title="Voir ou modifier la zone en latitude et longitude">Coordonnées</button>
+          <button type="button" class="btn" id="plan-clear" style="grid-column:1/-1">Effacer</button>
+        </div>
+      </div>
+
+      <div id="plan-out" hidden>
+        <div class="plan-mode">
+          <div class="seg small" id="plan-mode"><button type="button" data-m="day" class="on">Jour</button><button type="button" data-m="night">Nuit</button></div>
+          <span class="hint" id="plan-mode-note"></span>
+        </div>
+        <dl class="plan-stats" id="plan-kpi"></dl>
+        <table class="plan-table" id="plan-table"></table>
+        <div class="plan-run" id="plan-run">
+          <p class="plan-run-state" id="plan-run-state"></p>
+          <button type="button" class="btn primary" id="plan-launch">Valider et lancer le plan</button>
+          <button type="button" class="btn" id="plan-single" title="Mission ponctuelle : chaque drone finit son passage en cours (ou en fait un seul), rentre et reste au sol ; le plan s'arrête quand tous ont fini">Passage unique</button>
+          <button type="button" class="btn stop" id="plan-stop" hidden>Arrêter le plan</button>
+        </div>
+        <h3 class="plan-sub">Durée du cycle selon le nombre de Sentinelles</h3>
+        <div class="plan-curve" id="plan-curve"></div>
+        <ul class="plan-warn" id="plan-warn"></ul>
+        <button type="button" class="btn plan-export" id="plan-export" title="Une mission .plan par drone et par sortie (une batterie), jour et nuit, points en hauteur au-dessus du terrain ; autopilote ArduPilot">Exporter pour QGroundControl (.zip)</button>
+        <div class="btn-grid">
+          <button type="button" class="btn" id="plan-edit">Modifier les drones</button>
+          <button type="button" class="btn" id="plan-redo2">Retracer la zone</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="zone-form glass" id="zone-form" hidden aria-label="Zone quadrillée">

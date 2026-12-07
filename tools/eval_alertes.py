@@ -81,6 +81,7 @@ def run_one(job: dict) -> list[dict]:
         def state(self, inc):
             return {}
 
+    cfg.setdefault("planification", {})["attendre_plan"] = False   # patrouilles automatiques, sans plan tracé
     with contextlib.redirect_stdout(io.StringIO()):
         s = Simulation(cfg)
     s.judge = Multi(s)

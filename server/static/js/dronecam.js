@@ -17,6 +17,9 @@ const PARKED = new Set(["IDLE", "SWAP", "CHARGING", "STARTING", "TRANSPORT", "RE
 const ROLE_COLOR = { sentinelle: "#a98bf5", eclaireur: "#44c2d8", relais: "#7fd18b", largueur: "#ff9b4a" };
 // distance de poursuite par défaut selon la taille du drone (aile de 1,5 m, quadricoptères de 45 cm…)
 export const CHASE_RANGE = { sentinelle: 11, eclaireur: 5, relais: 5, largueur: 7 };
+// caméras latérales fixes de la Sentinelle (data/drones/sentinelle.json) : Camera Module 3 Wide, 102° de champ,
+// inclinées de 15° vers le bas, tournées de 90° à gauche ou à droite de la route
+const SIDE_CAM = { fov: 102, pitch: -15 };
 // moyens au sol : modèle 3D, distance de poursuite, hauteur des yeux, couleur
 const GROUND = {
   fire_truck: { model: "fourgon", range: 17, eye: 2.4, color: "#ef5050" }, garde: { model: "garde", range: 12, eye: 1.6, color: "#4fb35d" },
@@ -164,6 +167,7 @@ export class DroneCam {
     this.people = [];              // personnages affichés (réservoir)
     this.off = null;               // moyen au sol : écart maillage / relief mesuré sous l'unité
     this.tilt = 0;                 // poursuite d'un moyen au sol : caméra relevée au-dessus des arbres
+    this.side = 0;                 // FPV d'une caméra latérale fixe : -90 à gauche, +90 à droite de la route
     this.flames = [];
     this.fire = { cur: null, next: null, want: undefined, key: null };
     feed.cams.add(this);
@@ -186,7 +190,7 @@ export class DroneCam {
     sc.globe.show = false;
     sc.fog.enabled = true;
     sc.postProcessStages.fxaa.enabled = true;
-    v.camera.frustum.fov = Cesium.Math.toRadians(this.mode === "fpv" ? 72 : 60);
+    v.camera.frustum.fov = Cesium.Math.toRadians(this._fov());
     if (!key) { this._message("Clé Google absente (.env) : vue 3D indisponible"); return; }
     Cesium.GoogleMaps.defaultApiKey = key;
     // caméra toujours en mouvement (elle suit le drone) : Cesium ne doit pas attendre qu'elle s'arrête pour charger
@@ -228,9 +232,19 @@ export class DroneCam {
     if (this.active) this._drawFire();
   }
 
+  _fov() { return this.mode === "fpv" ? (this.side ? SIDE_CAM.fov : 72) : 60; }
+
   setMode(mode) {
     this.mode = mode;
-    if (this.viewer) this.viewer.camera.frustum.fov = Cesium.Math.toRadians(mode === "fpv" ? 72 : 60);
+    if (this.viewer) this.viewer.camera.frustum.fov = Cesium.Math.toRadians(this._fov());
+  }
+
+  // FPV : caméra avant (0) ou caméra latérale fixe (-90 gauche, +90 droite)
+  setSide(side) {
+    if (side === this.side) return;
+    this.side = side;
+    this.hdg = this.pit = null;                     // la vue saute d'une caméra à l'autre, sans pivoter
+    if (this.viewer) this.viewer.camera.frustum.fov = Cesium.Math.toRadians(this._fov());
   }
 
   setActive(on) {
@@ -380,6 +394,11 @@ export class DroneCam {
     const s = this.feed.state(d);
     const p = this.feed.cart(s[0], s[1], s[2]);
     const fpv = this.mode === "fpv";
+    if (fpv && this.side) {                         // caméra latérale : fixée au fuselage, elle suit la route
+      this._turn(s[3] + this.side, SIDE_CAM.pitch, 0.06);
+      this._place(p, null);
+      return;
+    }
     // visée : point observé ou attaqué (suivi en continu) ; sinon visée de la caméra du drone (FPV) ou cap (TPV)
     const at = u.look ? this._aim(s[0], s[1], s[2], u.look) : null;
     const yaw = at ? at.yaw : fpv && u.cam_yaw != null ? u.cam_yaw : s[3];

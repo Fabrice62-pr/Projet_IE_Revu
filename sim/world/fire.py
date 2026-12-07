@@ -95,6 +95,19 @@ class Fire:
         self.burning_count += 1
         return best
 
+    def small_patches(self, max_ha: float) -> np.ndarray:
+        """1 sur les cellules de forêt des bosquets de moins de max_ha (trouées d'une cellule comblées, comme
+        sim/coverage.py), 0 ailleurs."""
+        import cv2
+        forest = (self.fuel >= 4).astype(np.uint8)
+        closed = cv2.morphologyEx(forest, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        n, blob = cv2.connectedComponents(closed, connectivity=8)
+        lab = np.where(forest > 0, blob, 0)
+        counts = np.bincount(lab.ravel(), minlength=n)
+        small = counts * self.cell * self.cell / 1e4 < max_ha
+        small[0] = False
+        return small[lab].astype(np.float64)
+
     def random_forest_cell(self, max_dist_m: float, weights: np.ndarray | None = None) -> tuple[int, int] | None:
         """Cellule de forêt (claire ou dense) tirée au hasard à moins de max_dist_m de l'origine ;
         uniformément, ou selon `weights` (carte du risque de départ de feu)."""

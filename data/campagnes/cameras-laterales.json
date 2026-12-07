@@ -1,0 +1,119 @@
+{
+  "nom": "Caméras latérales des Sentinelles",
+  "description": "Deux caméras fumée fixes de plus sur chaque Sentinelle, tournées de 90° à gauche et à droite (champ total ~280° au lieu de 102°), contre la seule caméra avant. Même scénario et mêmes graines que la campagne « Plan de surveillance contre quadrillage ». Les variantes « sans » gardent la masse (+40 g) et la consommation (+1 W) des caméras : seule la vue change.",
+  "duree_min": 90,
+  "graines": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "scenario": [
+    {
+      "t": 600,
+      "action": {
+        "type": "ignite",
+        "position": "random"
+      }
+    }
+  ],
+  "commun": {
+    "civils.braconniers.actifs": false
+  },
+  "variantes": [
+    {
+      "nom": "Quadrillage, caméras latérales",
+      "description": "Zones quadrillées dynamiques, Sentinelles avec caméras latérales",
+      "modifs": {}
+    },
+    {
+      "nom": "Quadrillage, caméra avant seule",
+      "description": "Zones quadrillées dynamiques, caméra avant seule",
+      "modifs": {
+        "flotte.cameras_laterales": false
+      }
+    },
+    {
+      "nom": "Plan, 3 Sentinelles, caméras latérales",
+      "description": "Plan de surveillance sur toute l'emprise, 3 Sentinelles, caméras latérales",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3"
+          ],
+          "part_thermique": 0.3
+        }
+      }
+    },
+    {
+      "nom": "Plan, 3 Sentinelles, caméra avant seule",
+      "description": "Plan de surveillance sur toute l'emprise, 3 Sentinelles, caméra avant seule",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3"
+          ],
+          "part_thermique": 0.3
+        },
+        "flotte.cameras_laterales": false
+      }
+    },
+    {
+      "nom": "Plan, 3 SEN + 2 ECL + 2 REL, caméras latérales",
+      "description": "Plan sur toute l'emprise, 7 drones, caméras latérales",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3",
+            "ECL-1",
+            "ECL-2",
+            "REL-1",
+            "REL-2"
+          ],
+          "part_thermique": 0.3
+        }
+      }
+    },
+    {
+      "nom": "Plan, 3 SEN + 2 ECL + 2 REL, caméra avant seule",
+      "description": "Plan sur toute l'emprise, 7 drones, caméra avant seule",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3",
+            "ECL-1",
+            "ECL-2",
+            "REL-1",
+            "REL-2"
+          ],
+          "part_thermique": 0.3
+        },
+        "flotte.cameras_laterales": false
+      }
+    }
+  ]
+}

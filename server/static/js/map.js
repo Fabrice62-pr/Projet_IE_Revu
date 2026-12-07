@@ -144,6 +144,12 @@ const saveOverlay = (name, on) => {
 };
 
 // ------------------------------------------------------------------ quadrillage (même découpage que sim/patrol.py)
+const fmt1 = (v) => (Math.round(v * 10) / 10).toLocaleString("fr-FR");
+// densité de risque relative à la moyenne de la forêt de la carte (1 = moyenne) : vert, jaune, orange, rouge
+export function riskColor(d) {
+  return d < 0.5 ? "#57d98a" : d < 1.2 ? "#b9d25a" : d < 2 ? "#e8c547" : d < 3 ? "#ff8a3d" : "#ef4040";
+}
+
 export function polyArea(poly) {
   return Math.abs(poly.reduce((s, [x, z], i) => { const [x2, z2] = poly[(i + 1) % poly.length]; return s + x * z2 - x2 * z; }, 0)) / 2;
 }
@@ -267,6 +273,7 @@ export class MapView {
     this.goals = L.layerGroup().addTo(this.map);
     this.people = L.layerGroup().addTo(this.map);
     this.casualties = L.layerGroup().addTo(this.map);
+    this.coverage = L.layerGroup().addTo(this.map);    // planification : zone à surveiller, massifs forestiers
     this.zones = L.layerGroup().addTo(this.map);       // quadrillage des patrouilles
     this.drawGroup = L.layerGroup().addTo(this.map);   // zone en cours de dessin
     this.draw = null;
@@ -408,12 +415,14 @@ export class MapView {
     if (mode !== this.mode) this._createMap(mode);
     for (const g of [this.base, this.goals, this.units, this.people, this.casualties, this.trailsGroup, this.zones, this.drawGroup]) g.clearLayers();
     this._resetDynamic();
+    this._renderCoverage();
     // le sélecteur de calques d'abord : retirer ensuite les calques n'efface pas les choix enregistrés
     if (this.layersControl) { this.layersControl.remove(); this.layersControl = null; }
     for (const l of this.geoLayers) l.remove();
     this.geoLayers = [];
     const [x0, z0, x1, z1] = meta.bounds;
     const bounds = L.latLngBounds(ll(x0, z1), ll(x1, z0));
+    this.worldBounds = gm ? bounds : null;             // emprise de la carte simulée (saisie de coordonnées)
     const raster = L.imageOverlay(imageUrl, bounds, { className: "base-raster", pane: gm ? "relief" : "overlayPane" });
     if (gm) {
       this._geoBase(gm, bounds, raster);
@@ -654,7 +663,7 @@ export class MapView {
   // ------------------------------------------------------------- couches
   setLayer(name, on) {
     this.layerOn = { ...(this.layerOn || {}), [name]: on };
-    const group = { units: this.units, people: this.people, goals: this.goals, fire: this.fireLayer, casualties: this.casualties, trails: this.trailsGroup, zones: this.zones }[name];
+    const group = { units: this.units, people: this.people, goals: this.goals, fire: this.fireLayer, casualties: this.casualties, trails: this.trailsGroup, zones: this.zones, coverage: this.coverage }[name];
     if (name === "labels") document.body.classList.toggle("no-labels", !on);
     if (!group) return;
     if (on) group.addTo(this.map); else group.remove();
@@ -726,6 +735,9 @@ export class MapView {
       if (el) {
         const rot = `${Math.round(u.heading || 0)}deg`;
         if (m.rot !== rot) { el.querySelector("svg")?.style.setProperty("--rot", rot); m.rot = rot; }
+        // drone du plan affiché : son nom est souligné de la couleur de ses secteurs (comme sa trace)
+        const pc = u.kind === "drone" ? this._trailColor(u.id, "") : "";
+        if (m.pc !== pc) { el.querySelector(".lbl")?.style.setProperty("--plan", pc || "transparent"); el.classList.toggle("in-plan", !!pc); m.pc = pc; }
         // drones posés à la base : pas de nom (ils sont serrés), sauf celui sélectionné
         const parked = u.kind === "drone" && PARKED_STATES.has(u.state);
         const cls = `${u.id === this.selected}|${!!u.manual}|${!u.known}|${u.link === false}|${parked}`;
@@ -764,7 +776,7 @@ export class MapView {
           pts: [],
           under: L.polyline([], { renderer: this.vector, color: "#05090b", weight: 6.5, opacity: 0.45, interactive: false, lineCap: "round", lineJoin: "round" }).addTo(this.trailsGroup),
           line: L.polyline([], { renderer: this.vector, color, weight: 3.2, opacity: 0.95, interactive: false, lineCap: "round", lineJoin: "round" }).addTo(this.trailsGroup),
-          drawn: 0,
+          drawn: 0, base: color, color,
         };
         this.trails.set(u.id, tr);
       }
@@ -780,8 +792,17 @@ export class MapView {
     }
   }
 
+  // Plan de surveillance affiché : la trace d'un drone du plan prend la couleur de ses secteurs et de son circuit
+  // (sinon la couleur de son type : une trace orange de Largueur au-dessus de secteurs orange d'un autre drone).
+  _trailColor(id, base) {
+    const plan = this.coverageOpts?.plan ? this.coverageMsg?.plan : null;
+    return plan?.colors?.[id] || base;
+  }
+
   _drawTrails(T) {
     for (const [id, tr] of this.trails) {
+      const want = this._trailColor(id, tr.base);
+      if (want !== tr.color) { tr.color = want; tr.line.setStyle({ color: want }); }
       const m = this.markers.get(id);
       const pts = [];
       for (const p of tr.pts) { if (p.t > T) break; pts.push(ll(p.x, p.z)); }
@@ -1046,6 +1067,146 @@ export class MapView {
     this.el.classList.remove("drawing");
     this.draw = null;
     d.onDone(poly.map(([x, z]) => [Math.round(x * 10) / 10, Math.round(z * 10) / 10]));
+  }
+
+  // ------------------------------------------------------------- planification de la surveillance
+  // Zone tracée par l'opérateur, massifs forestiers et plan de couverture (sim/coverage.py).
+  // opts : { plan: afficher le plan, mode: "day" | "night" }
+  setCoverage(msg, opts = {}) {
+    this.coverageMsg = msg && (msg.phase === "analyse" || msg.phase === "plan") ? msg : null;
+    this.coverageOpts = opts;
+    this._renderCoverage();
+  }
+
+  _renderCoverage() {
+    if (!this.coverage) return;
+    this.coverage.clearLayers();
+    this.massifLayers = new Map();
+    this.planLayers = new Map();                       // id drone -> [lignes]
+    const m = this.coverageMsg;
+    if (!m || !PROJ) return;
+    const o = this.coverageOpts || {};
+    const plan = o.plan && m.plan ? m.plan : null;
+    const r = { renderer: this.staticVector };
+    L.polygon(m.zone.map((p) => ll(...p)), { ...r, interactive: false, color: "#7fe3f2", weight: 2, dashArray: "8 6", fill: false }).addTo(this.coverage);
+    for (const s of m.massifs) {
+      const c = riskColor(s.risk_density);
+      const poly = L.polygon(s.polys.map((part) => part.map((ring) => ring.map((p) => ll(...p)))),
+        { ...r, color: c, weight: plan ? 0.8 : 1.4, opacity: plan ? 0.6 : 0.95, fillColor: c, fillOpacity: plan ? 0.06 : 0.22, interactive: !plan });
+      const km2 = s.area_ha >= 100 ? `${fmt1(s.area_ha / 100)} km²` : `${Math.round(s.area_ha)} ha`;
+      if (!plan) {
+        poly.bindTooltip(`<b>${s.id}</b> · ${km2}<br>Forêt dense ${s.dense_pct} % · altitude ${s.alt[0]}–${s.alt[2]} m<br>`
+          + `Risque : ${fmt1(s.risk_pct)} % de la zone (densité ×${fmt1(s.risk_density)})<br>Base drones : ${fmt1(s.dist_km)} km (point le plus loin ${fmt1(s.far_km)} km)`,
+        { sticky: true, className: "massif-tip" });
+        poly.on("click", () => this.onMassif?.(s.id));
+      }
+      poly.addTo(this.coverage);
+      if (s.area_ha >= 100 && !plan) {
+        L.marker(ll(...s.center), { interactive: false, keyboard: false, icon: L.divIcon({ className: "massif-label", html: `${s.id}<small>${km2}</small>`, iconSize: null }) }).addTo(this.coverage);
+      }
+      this.massifLayers.set(s.id, poly);
+    }
+    if (plan) this._renderPlan(plan, o.mode === "night" ? "night" : "day", r);
+  }
+
+  _renderPlan(plan, mode, r) {
+    const colors = plan.colors || {};
+    const order = plan.drones || [];
+    const dash = (id) => (order.indexOf(id) >= 8 ? "6 5" : null);          // au-delà de 8 drones : trait pointillé
+    const LINK = { direct: "liaison directe", relais: "liaison par relais", masque: "liaison masquée par le relief" };
+    for (const s of plan.sectors) {
+      const own = mode === "day" ? s.day : s.night;
+      const c = own ? colors[own] : null;
+      const lost = mode === "night" && !own;
+      // secteur balayé : seule sa partie boisée est dessinée (un secteur de lisière n'apparaît pas comme un carré plein) ;
+      // de jour, la forêt laissée au guet fumée prend une teinte légère de la Sentinelle qui la surveille
+      const watch = mode === "day" && !own && s.guet ? colors[s.guet] : null;
+      const st = c ? { color: c, weight: 1, opacity: 0.9, fillColor: c, fillOpacity: 0.22, dashArray: dash(own) }
+        : lost ? { color: "#ef4040", weight: 1, opacity: 0.8, dashArray: "3 3", fillColor: "#ef4040", fillOpacity: 0.08 }
+          : watch ? { stroke: false, fillColor: watch, fillOpacity: 0.07 }
+            : { color: "#ffffff", weight: 0.6, opacity: 0.28, fill: true, fillOpacity: 0 };
+      const shaped = (c || watch) && s.shape?.length;
+      const p = L.polygon(shaped ? s.shape.map((ring) => [ring.map((q) => ll(...q))]) : s.poly.map((q) => ll(...q)), { ...r, ...st });
+      const what = mode === "day"
+        ? (s.day ? `thermique : ${s.day}` : "pas de thermique de jour") + (s.guet ? ` · guet fumée : ${s.guet}` : "")
+        : (s.night ? `thermique : ${s.night}` : "hors de portée");
+      p.bindTooltip(`<b>${s.id}</b> · ${s.massif} · ${fmt1(s.ha)} ha de forêt<br>Risque ×${fmt1(s.rd)} · ${what}${s.link ? `<br>${LINK[s.link]}` : ""}`,
+        { sticky: true, className: "massif-tip" });
+      p.addTo(this.coverage);
+    }
+    const routes = plan[mode]?.drones || [];
+    for (const d of routes) {
+      const lines = [];
+      for (const s of d.sorties || []) {
+        // trajets base -> premier point et dernier point -> base : fins, en pointillé ; le travail sur zone en trait plein
+        const work = s.length > 3 ? s.slice(1, -1) : s;
+        if (s.length > 3) {
+          for (const leg of [[s[0], s[1]], [s[s.length - 2], s[s.length - 1]]]) {
+            L.polyline(leg.map((q) => ll(...q)), { ...r, interactive: false, color: d.color, weight: 0.8, opacity: 0.45, dashArray: "2 5" }).addTo(this.coverage);
+          }
+        }
+        const l = L.polyline(work.map((q) => ll(...q)), { ...r, interactive: false, color: d.color, weight: mode === "night" ? 1.1 : 1.8, opacity: 0.9, dashArray: dash(d.id) });
+        l.addTo(this.coverage);
+        lines.push(l);
+        for (const q of work) {                        // point de guet : orbite d'un tour (tour d'horizon de la caméra fumée)
+          if (q.length < 3 || !(q[2] > 0)) continue;
+          const o = L.circle(ll(q[0], q[1]), { ...r, interactive: false, radius: q[2], color: d.color, weight: 1.2, opacity: 0.9, fill: false, dashArray: dash(d.id) });
+          o.addTo(this.coverage);
+          lines.push(o);
+        }
+      }
+      this.planLayers.set(d.id, lines);
+    }
+    if (mode === "day") {
+      (plan.guet?.points || []).forEach((p, k) => {
+        const n = plan.guet.visits?.[k] || 1, rk = plan.guet.risk_pct?.[k];
+        const tip = "Point de guet fumée (120 m) : orbite d'un tour pour balayer tout l'horizon"
+          + (rk != null ? `<br>surveille ${fmt1(rk)} % du risque de départ de feu de la zone` : "")
+          + (n > 1 ? `<br><b>${n} passages par cycle</b> : point exposé, repassé pour raccourcir l'attente` : "");
+        L.circleMarker(ll(...p), { ...r, radius: n > 1 ? 5 : 4, color: "#0b1214", weight: 2, fillColor: n > 1 ? "#ffd166" : "#ffffff", fillOpacity: 1 })
+          .bindTooltip(tip, { className: "massif-tip" }).addTo(this.coverage);
+      });
+    }
+    for (const q of plan.radio?.relays || []) {
+      L.marker(ll(q.x, q.z), { keyboard: false, icon: L.divIcon({ className: "relay-mark", html: `<i></i><span>${q.drone}</span>`, iconSize: null }) })
+        .bindTooltip(`<b>${q.drone}</b> posé sur un point haut · ${q.alt} m · ${fmt1(q.dist_km)} km de la base<br>relie ${q.links} secteur(s) ou point(s) masqué(s)`, { className: "massif-tip" })
+        .addTo(this.coverage);
+    }
+  }
+
+  // Circuits d'un drone mis en avant (survol du tableau du plan) ; null : tous à égalité.
+  highlightPlan(id) {
+    for (const [k, lines] of this.planLayers || []) {
+      for (const l of lines) {
+        l.setStyle({ opacity: id && k !== id ? 0.15 : 0.9, weight: id && k === id ? 3 : this.coverageOpts?.mode === "night" ? 1.1 : 1.8 });
+        if (id && k === id) l.bringToFront();
+      }
+    }
+  }
+
+  // Massif choisi dans la liste : cadré et mis en évidence.
+  focusMassif(id) {
+    const l = this.massifLayers?.get(id);
+    if (!l) return;
+    for (const [k, p] of this.massifLayers) p.setStyle({ weight: k === id ? 3 : 1.4, fillOpacity: k === id ? 0.4 : 0.22 });
+    this.map.flyToBounds(l.getBounds(), { ...this._pad(), maxZoom: 15, duration: 0.6 });
+  }
+
+  fitCoverage() {
+    const m = this.coverageMsg;
+    if (m && PROJ) this.map.flyToBounds(L.latLngBounds(m.zone.map((p) => ll(...p))), { ...this._pad(), duration: 0.6 });
+  }
+
+  // Aperçu d'une zone saisie en coordonnées (même trait que le dessin à la souris) ; null efface.
+  previewZone(poly, fit = false) {
+    if (this.draw) return;
+    this.drawGroup.clearLayers();
+    if (!poly) return;
+    const pts = poly.map((p) => ll(...p));
+    const r = { renderer: this.vector, interactive: false };
+    L.polygon(pts, { ...r, color: "#ffd24d", weight: 2, dashArray: "6 5", fillColor: "#ffd24d", fillOpacity: 0.08 }).addTo(this.drawGroup);
+    for (const p of pts) L.circleMarker(p, { ...r, radius: 4, color: "#ffd24d", weight: 2, fillColor: "#0b1214", fillOpacity: 1 }).addTo(this.drawGroup);
+    if (fit) this.map.flyToBounds(L.latLngBounds(pts), { ...this._pad(), duration: 0.6 });
   }
 
   // Aperçu de la zone dessinée : mailles et trajectoire, avant l'envoi.

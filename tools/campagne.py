@@ -53,6 +53,7 @@ def run_one(job: dict) -> dict:
     cfg["mavlink"] = {}
     cfg["compagnon"] = []
     cfg["scenario_events"] = copy.deepcopy(job["scenario"])
+    cfg.setdefault("planification", {})["attendre_plan"] = False   # campagne : patrouilles automatiques, sans plan tracé
     apply(cfg, job["commun"])
     apply(cfg, job["modifs"])
     cfg["seed"] = job["graine"]

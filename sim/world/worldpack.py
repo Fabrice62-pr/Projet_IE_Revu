@@ -73,6 +73,12 @@ class World:
         from .risk import risk_map
         return risk_map(self)[0]
 
+    @cached_property
+    def urban(self) -> np.ndarray:
+        """Tissu urbain 0-1 par cellule (sim/world/risk.py) : la végétation enclavée dans le bâti n'est pas de la forêt."""
+        from .risk import urban_mask
+        return urban_mask(self)
+
     def place(self, pid: str) -> dict | None:
         return next((p for p in self.places["lieux"] if p["id"] == pid), None)
 

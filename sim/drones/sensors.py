@@ -177,14 +177,26 @@ class ThermalCamera:
 
 
 class SmokeCamera:
-    """Détection de panache de fumée par la caméra visible (modèle probabiliste)."""
+    """Détection de panache de fumée par la caméra visible (modèle probabiliste).
 
-    def __init__(self, spec: dict):
+    lateral : caméras fixes supplémentaires (spec « orientation_deg » : angle par rapport au nez, négatif à gauche).
+    Elles partagent le calcul de bord : un panache vu par une caméra au moins compte une fois (pas de double tirage
+    dans les zones où les champs se recouvrent)."""
+
+    def __init__(self, spec: dict, lateral: list[dict] | None = None):
         self.model = spec.get("modele", "caméra")
         self.fov_x = math.radians(spec.get("champ_deg", [66, 41])[0])
         self.range_m = float(spec.get("portee_fumee_km", 8)) * 1000.0
+        self.lateral = [(float(c.get("orientation_deg", 0)), math.radians(c.get("champ_deg", [66, 41])[0]) / 2)
+                        for c in (lateral or [])]
 
-    def detect(self, world, pos, yaw_deg: float, plumes: list[dict], weather, rng, dt: float):
+    def views(self, yaw_deg: float, course_deg: float) -> list[tuple[float, float]]:
+        """(cap de visée, demi-champ en radians) de chaque caméra : la principale suit camera_yaw(), les latérales
+        sont fixées au fuselage, donc à la route suivie."""
+        return [(yaw_deg, self.fov_x / 2)] + [(course_deg + off, h) for off, h in self.lateral]
+
+    def detect(self, world, pos, yaw_deg, plumes: list[dict], weather, rng, dt: float):
+        views = yaw_deg if isinstance(yaw_deg, list) else [(float(yaw_deg), self.fov_x / 2)]
         if weather.sun_elevation() < -3:
             return None                                     # nuit : la caméra visible ne voit pas la fumée
         vis = 1.0 if not weather.precip else (0.6 if weather.precip in ("bruine", "neige") else 0.3)
@@ -194,8 +206,10 @@ class SmokeCamera:
             d = math.hypot(dx, dz)
             if d < 50 or d > self.range_m * vis:
                 continue
-            rel = (math.degrees(math.atan2(dz, dx)) - yaw_deg + 540) % 360 - 180
-            if abs(math.radians(rel)) > self.fov_x / 2:
+            brg = math.degrees(math.atan2(dz, dx))
+            rel = next((r for r, h in (((brg - y + 540) % 360 - 180, h) for y, h in views)
+                        if abs(math.radians(r)) <= h), None)       # angle vu par la première caméra qui voit le panache
+            if rel is None:
                 continue
             top_y = pl["ground"] + pl["height"]
             if not line_of_sight(world, pos[0], pos[2], pos[1], pl["top_x"], pl["top_z"], top_y, step=world.cell * 3):
