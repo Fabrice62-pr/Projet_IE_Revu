@@ -7,7 +7,7 @@
   "description": "Aile volante de patrouille longue durée : détection précoce des fumées (caméra) et des points chauds (thermique) sur de grands secteurs.",
   "cellule": {
     "chassis": "Aile volante EPP 2,12 m (type Skywalker X8)",
-    "masse_vide_kg": 2.25,
+    "masse_vide_kg": 2.29,
     "propulsion": "1 moteur 3520 700 KV, hélice propulsive 12x8, ESC 60 A",
     "envergure_m": 2.12,
     "surface_alaire_m2": 0.80
@@ -21,10 +21,10 @@
   },
   "electronique": {
     "controleur_vol": "Matek H743-WING (ArduPlane)",
-    "ordinateur": "Raspberry Pi Zero 2 W (détection fumée légère)",
+    "ordinateur": "Raspberry Pi Zero 2 W (détection fumée légère, 3 caméras visibles par adaptateur multi-caméras)",
     "gps": "u-blox M10 + compas",
     "radio": "LoRa SX1276 868 MHz (télémétrie, alertes)",
-    "puissance_w": 6
+    "puissance_w": 7
   },
   "aero": { "cd0": 0.032, "oswald": 0.8, "rendement": 0.55 },
   "performances": {
@@ -36,6 +36,10 @@
   "capteurs": [
     { "id": "camera", "modele": "Raspberry Pi Camera Module 3 Wide", "type": "visible",
       "resolution": [4608, 2592], "champ_deg": [102, 67], "inclinaison_deg": -15, "portee_fumee_km": 15 },
+    { "id": "camera_gauche", "modele": "Raspberry Pi Camera Module 3 Wide", "type": "visible", "laterale": true,
+      "resolution": [4608, 2592], "champ_deg": [102, 67], "inclinaison_deg": -15, "orientation_deg": -90, "portee_fumee_km": 15 },
+    { "id": "camera_droite", "modele": "Raspberry Pi Camera Module 3 Wide", "type": "visible", "laterale": true,
+      "resolution": [4608, 2592], "champ_deg": [102, 67], "inclinaison_deg": -15, "orientation_deg": 90, "portee_fumee_km": 15 },
     { "id": "thermique", "modele": "Melexis MLX90640 BAA", "type": "thermique",
       "resolution": [32, 24], "champ_deg": [55, 35], "inclinaison_deg": -35,
       "plage_c": [-40, 300], "bruit_k": 0.6 },
@@ -48,6 +52,7 @@
     { "piece": "Matek H743-WING + GPS M10", "prix_eur": 110 },
     { "piece": "Pack Li-ion 4S3P 21700", "prix_eur": 75 },
     { "piece": "Raspberry Pi Zero 2 W + Camera Module 3 Wide", "prix_eur": 60 },
+    { "piece": "2 Camera Module 3 Wide latérales + adaptateur multi-caméras Arducam", "prix_eur": 115 },
     { "piece": "MLX90640 BAA (module I2C)", "prix_eur": 65 },
     { "piece": "Module LoRa SX1276 + antenne", "prix_eur": 20 }
   ]

@@ -11,6 +11,7 @@ import numpy as np
 
 from .fleet import Fleet
 from .civil import Civil
+from .coverage import Coverage
 from .ground import Ground
 from .judge import YoloJudge
 from .orchestrator import Orchestrator
@@ -46,6 +47,7 @@ class Simulation:
         self.orch = None
         self.fleet = Fleet(self)
         self.hot = HotSources(self.world, cfg.get("sources_chaudes", {}), self.seed, self.fleet.base)   # feux de camp, barbecues
+        self.coverage = Coverage(self, cfg.get("planification", {}))   # zone tracée, massifs, plan de couverture
         self.judge = YoloJudge(self)           # avis de YOLO, décision du PC pour les moyens au sol
         self.ground = Ground(self)
         self.civil = Civil(self)
@@ -119,6 +121,7 @@ class Simulation:
         spots = self.fire.step(dt, self.weather, self.speed)
         self.hot.step(dt, self.t, self.weather.hour)
         self.fleet.step(dt, self.t)
+        self.coverage.step(dt, self.t)
         self.judge.step(dt, self.t)
         self.ground.step(dt, self.t)
         self.ground.carried()
@@ -158,6 +161,9 @@ class Simulation:
         w = self.weather
         if kind in GROUND_ACTIONS:
             self.log(self.ground_command(a), "cmd")
+            return
+        if kind.startswith("coverage_"):
+            self.log(self.coverage.command(a), "cmd")
             return
         if kind == "ground_decision":
             self.log(self.judge.decide(str(a.get("incident", "")), bool(a.get("deploy")), self.t), "cmd")
@@ -233,9 +239,12 @@ class Simulation:
         return f"Ordre « {kind} » inconnu"
 
     def _ignite(self, pos, source: str) -> None:
-        if pos == "random":
+        if pos in ("random", "bosquet"):
             fc = self.cfg.get("fire", {})
             weights = self.world.risk if fc.get("allumage_selon_risque", True) else None   # sim/world/risk.py
+            if pos == "bosquet":                        # campagnes : départ dans un bosquet de moins de 5 ha
+                weights = (weights if weights is not None else 1.0) * self.fire.small_patches(
+                    float(self.cfg.get("planification", {}).get("massif_min_ha", 5.0)))
             rc = self.fire.random_forest_cell(float(fc.get("random_ignition_max_km", 7)) * 1000, weights)
             if rc is None:
                 self.log("Aucune cellule de forêt disponible pour un départ de feu", "warn")
@@ -266,7 +275,7 @@ class Simulation:
         return s
 
     def sim_block(self) -> dict:
-        return {"paused": self.paused, "speed": self.speed, "speed_index": self.speed_index,
+        return {"paused": self.paused, "planning": self.coverage.busy, "speed": self.speed, "speed_index": self.speed_index,
                 "speeds": self.speeds, "engine": ENGINE_NAME}
 
     def run_start(self) -> dict:

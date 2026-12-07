@@ -42,7 +42,10 @@ class Model:
         self.name = s["nom"]
         self.role = s["role"]
         self.prefix = s["prefixe"]
-        self.fixed_wing = s["type"] == "voilure_fixe"
+        # « vtol » : avion à décollage vertical (quadplane ArduPilot 4+1) ; vole en avion (voilure fixe), et ne passe en
+        # vol stationnaire (rotors de sustentation) que pour décoller, atterrir et larguer
+        self.vtol = s["type"] == "vtol"
+        self.fixed_wing = s["type"] in ("voilure_fixe", "vtol")
         c, b, p = s["cellule"], s["batterie"], s["performances"]
         self.payload = s.get("charge_utile") or None
         self.payload_count = int(self.payload["nombre"]) if self.payload else 0
@@ -59,12 +62,18 @@ class Model:
         if self.fixed_wing:
             self.wing_area = float(c["surface_alaire_m2"])
             self.aspect = float(c["envergure_m"]) ** 2 / self.wing_area
-        else:
+        if not self.fixed_wing or self.vtol:
             r = float(c["helice_pouces"]) * 0.0254 / 2
             self.disk_area = int(c["rotors"]) * math.pi * r * r
+        self.eta_hover = float(aero.get("rendement_stationnaire", self.eta))
         self.v_cruise = float(p["vitesse_croisiere_ms"])
         self.v_max = float(p["vitesse_max_ms"])
         self.v_min = float(p.get("vitesse_min_ms", 0.0))
+        self.v_hover = float(p.get("vitesse_stationnaire_max_ms", self.v_cruise))     # VTOL : vitesse en mode multirotor
+        self.transition_m = float(p.get("distance_transition_m", 150.0))             # VTOL : passage avion <-> stationnaire
+        self.va_hover_max = float(p.get("vitesse_air_stationnaire_max_ms", self.v_max))  # VTOL : tenue face au vent
+        # perte de liaison : retour automatique (défaut) ou mission poursuivie en autonomie (FS_LONG_ACTN = 0)
+        self.link_loss_continue = s["electronique"].get("perte_liaison") == "continuer_mission"
         self.accel = float(p.get("acceleration_ms2", 2.0))
         self.climb = float(p["montee_ms"])
         self.descent = float(p["descente_ms"])
@@ -81,10 +90,11 @@ class Model:
         self.cost = sum(float(x.get("prix_eur", 0)) for x in s.get("nomenclature", []))
 
     # ------------------------------------------------------------- puissance
-    def power(self, mass: float, airspeed: float, rho: float, climb: float = 0.0) -> float:
-        """Puissance électrique totale (W) en vol, avionique comprise."""
+    def power(self, mass: float, airspeed: float, rho: float, climb: float = 0.0, hover: bool = False) -> float:
+        """Puissance électrique totale (W) en vol, avionique comprise. hover : VTOL en vol stationnaire (rotors de
+        sustentation), sinon en avion."""
         w = mass * G
-        if self.fixed_wing:
+        if self.fixed_wing and not (hover and self.vtol):
             v = max(airspeed, self.v_min)
             q = 0.5 * rho * v * v
             cl = w / (q * self.wing_area)
@@ -95,8 +105,14 @@ class Model:
             vi = vh
             for _ in range(8):                              # point fixe, converge vite
                 vi = vh * vh / math.sqrt(airspeed * airspeed + vi * vi)
-            p = (w * (vi + max(climb, 0.0)) + 0.5 * rho * airspeed ** 3 * self.cda) / self.eta
+            p = (w * (vi + max(climb, 0.0)) + 0.5 * rho * airspeed ** 3 * self.cda) / (self.eta_hover if self.vtol else self.eta)
         return p + self.avionics_w
+
+    def land_hover_wh(self, mass: float, rho: float) -> float:
+        """VTOL : énergie (Wh) de la transition et de la descente verticale à l'arrivée (0 pour les autres)."""
+        if not self.vtol:
+            return 0.0
+        return self.power(mass, 0.0, rho, hover=True) * (10.0 + self.mission_agl / max(self.descent, 0.5)) / 3600.0
 
     def cruise_airspeed(self, rho: float) -> float:
         """Vitesse air de croisière. Voilure fixe : même vitesse INDIQUÉE qu'au niveau de la mer

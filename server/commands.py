@@ -113,6 +113,31 @@ def validate(raw) -> tuple[dict, str]:
             a["step"] = _num(raw["step"], 30, 1000, "step")
         return a, "drone"
 
+    if kind == "coverage_analyse":   # planification : grande zone à surveiller, analysée par la simulation (sim/coverage.py)
+        pts = raw.get("polygon")
+        if not isinstance(pts, (list, tuple)) or not 3 <= len(pts) <= 60:
+            raise CommandError("la zone doit avoir de 3 à 60 sommets")
+        poly = [_point(p, "polygon") for p in pts]
+        area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1]))) / 2
+        if not 1.0e4 <= area <= 1.0e9:
+            raise CommandError("surface de la zone hors limites (1 ha à 1 000 km²)")
+        return {"type": kind, "polygon": poly}, "planification"
+
+    if kind == "coverage_plan":      # drones choisis par l'opérateur pour la surveillance
+        ids = raw.get("drones")
+        if not isinstance(ids, list) or not 1 <= len(ids) <= 40 or not all(isinstance(i, str) and DRONE_ID.match(i) for i in ids):
+            raise CommandError("liste de drones invalide")
+        a = {"type": kind, "drones": list(dict.fromkeys(ids))}
+        if raw.get("part_thermique") is not None:
+            a["part_thermique"] = _num(raw["part_thermique"], 0, 0.8, "part_thermique")
+        return a, "planification"
+
+    if kind in ("coverage_clear", "coverage_launch", "coverage_stop", "coverage_export"):   # effacer, lancer, arrêter, exporter
+        return {"type": kind}, "planification"
+
+    if kind == "coverage_single":    # passage unique (mission ponctuelle) ou surveillance en boucle
+        return {"type": kind, "on": bool(raw.get("on", True))}, "planification"
+
     if kind == "zone_cancel":
         zone = raw.get("zone")
         if not isinstance(zone, str) or not ZONE_ID.match(zone):

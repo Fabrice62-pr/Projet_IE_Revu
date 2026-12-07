@@ -26,7 +26,7 @@ async def sim_loop(sim: Simulation) -> None:
         real = now - last
         last = now
         sim.poll_links()                                # MAVLink : en temps réel, même en pause
-        if sim.paused:
+        if sim.paused or sim.coverage.busy:             # calcul du plan de couverture : temps simulé suspendu
             continue
         acc += real * sim.speed
         n = 0

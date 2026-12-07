@@ -155,6 +155,7 @@ def flights(n: int, minutes: float, seed: int) -> None:
         cfg["clock"]["start_hour"] = float(rng.choice([2, 7, 11, 13, 16, 19, 22]))
         cfg["civils"]["braconniers"]["actifs"] = False
         cfg["sources_chaudes"].update(actif=True, bivouacs_par_heure=2.0)
+        cfg.setdefault("planification", {})["attendre_plan"] = False   # patrouilles automatiques, sans plan tracé
         with contextlib.redirect_stdout(io.StringIO()):
             s = Simulation(cfg)
         last = {}

@@ -1,0 +1,150 @@
+{
+  "nom": "Plan de surveillance, feux dans les bosquets",
+  "description": "Même comparaison que « Plan de surveillance contre quadrillage », mais chaque feu part dans un bosquet de moins de 5 ha (tiré selon le risque dans le carré de 14 km du scénario) : mesure de la piste (b), bosquets à risque gardés dans le plan.",
+  "duree_min": 90,
+  "graines": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "scenario": [
+    {
+      "t": 600,
+      "action": {
+        "type": "ignite",
+        "position": "bosquet"
+      }
+    }
+  ],
+  "commun": {
+    "civils.braconniers.actifs": false
+  },
+  "variantes": [
+    {
+      "nom": "Quadrillage, convergence",
+      "description": "Référence : zones quadrillées dynamiques, réglage par défaut",
+      "modifs": {}
+    },
+    {
+      "nom": "Plan, 3 Sentinelles",
+      "description": "Plan de surveillance, 3 Sentinelles, 30 % du temps de jour en thermique",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3"
+          ],
+          "part_thermique": 0.3
+        }
+      }
+    },
+    {
+      "nom": "Plan, 3 Sentinelles, sans passages selon le risque",
+      "description": "Comme « Plan, 3 Sentinelles », sans les passages selon le risque (piste c désactivée : guet_repassage_part = 0)",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3"
+          ],
+          "part_thermique": 0.3
+        },
+        "planification.guet_repassage_part": 0
+      }
+    },
+    {
+      "nom": "Plan, 3 Sentinelles, sans bosquets",
+      "description": "Comme « Plan, 3 Sentinelles », sans les bosquets à risque (piste b désactivée)",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3"
+          ],
+          "part_thermique": 0.3
+        },
+        "planification.bosquets_risque": false
+      }
+    },
+    {
+      "nom": "Plan, 3 SEN + 2 ECL + 2 REL",
+      "description": "Plan de surveillance avec deux Éclaireurs en thermique et deux Relais posés sur des points hauts",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3",
+            "ECL-1",
+            "ECL-2",
+            "REL-1",
+            "REL-2"
+          ],
+          "part_thermique": 0.3
+        }
+      }
+    },
+    {
+      "nom": "Plan, 3 SEN + 2 ECL + 2 REL, sans passages selon le risque",
+      "description": "Comme « Plan, 3 SEN + 2 ECL + 2 REL », sans les passages selon le risque (piste c désactivée : guet_repassage_part = 0)",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3",
+            "ECL-1",
+            "ECL-2",
+            "REL-1",
+            "REL-2"
+          ],
+          "part_thermique": 0.3
+        },
+        "planification.guet_repassage_part": 0
+      }
+    },
+    {
+      "nom": "Plan, 3 SEN + 2 ECL + 2 REL, sans bosquets",
+      "description": "Sans les bosquets à risque",
+      "modifs": {
+        "planification.attendre_plan": true,
+        "planification.auto": {
+          "zone": "emprise",
+          "drones": [
+            "SEN-1",
+            "SEN-2",
+            "SEN-3",
+            "ECL-1",
+            "ECL-2",
+            "REL-1",
+            "REL-2"
+          ],
+          "part_thermique": 0.3
+        },
+        "planification.bosquets_risque": false
+      }
+    }
+  ]
+}

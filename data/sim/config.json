@@ -46,6 +46,7 @@
   "flotte": {
     "composition": { "sentinelle": 3, "eclaireur": 4, "relais": 2, "largueur": 8 },
     "mat_station_m": 10,
+    "cameras_laterales": true,
     "echange_batterie_s": 120,
     "postes_largueurs": 6,
     "largueurs_par_poste": 1,
@@ -81,6 +82,18 @@
     "balise_octets": 30,
     "message_octets": 24,
     "note": "communication entre drones (sim/v2v.py) : balises de position, demandes d'aide au drone libre le plus proche, veto du PC ; « actif » : false = décisions du PC seul"
+  },
+  "planification": {
+    "massif_min_ha": 5, "bosquets_risque": true, "bosquet_min_ha": 1, "bosquet_risque_min": 1.5, "fermeture_cellules": 1, "trouee_affichee_ha": 2, "simplification_m": 30,
+    "secteur_m": 1000, "recouvrement": 0.8, "guet_maille_m": 3000, "guet_portee_m": 6000, "fumee_hauteur_m": 85, "guet_orbite_tours": 1, "guet_repassage_part": 0.3, "demelage_poids": 2,
+    "part_thermique": 0.3,
+    "thermique_priorite": "foret",
+    "thermique_foret_min": 0.25,
+    "guet_regroupement_tol": 0.08,
+    "thermique_rotation": true,
+    "rotation_part_min": 0.2,
+    "attendre_plan": true, "decollage_atterrissage_s": 120,
+    "note": "planification de la surveillance (sim/coverage.py) : zone tracée par l'opérateur, massifs = forêt claire et dense d'au moins « massif_min_ha », trouées d'une cellule comblées"
   },
   "quadrillage": {
     "maille_aile_m": 500, "cote_aile": 6,
